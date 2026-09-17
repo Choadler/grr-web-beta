@@ -426,6 +426,7 @@ export async function onRequestPost({ request, env }) {
         )
         .bind(body.seasonId, event.format || 'standard')
         .first()
+      if (!pointRow) return json({ error: `Save the ${event.format || 'standard'} race format points table for this season before publishing.` }, 400)
       const drivers = body.drivers
       if (
         !Array.isArray(drivers) ||

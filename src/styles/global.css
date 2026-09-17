@@ -5589,3 +5589,79 @@ body {
     gap: 0.2rem;
   }
 }
+
+/* Home-only sponsor dialog; native top layer sits above all site stacking contexts. */
+@font-face { font-family: 'GRR Splash Aktiv'; src: url('/assets/simpatico/aktiv-bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'GRR Splash Aktiv'; src: url('/assets/simpatico/aktiv-bold-italic.ttf') format('truetype'); font-weight: 700; font-style: italic; font-display: swap; }
+.simpatico-splash { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; margin: 0; border: 0; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); overflow: auto; overscroll-behavior: contain; background: transparent; color: #f2f4f3; font-family: 'GRR Splash Aktiv', Helvetica, sans-serif; font-weight: 700; }
+.simpatico-splash[open] { display: flex; animation: simpatico-fade .25s ease both; }
+.simpatico-splash::backdrop { background: rgba(0,0,0,.72); backdrop-filter: blur(6px); }
+.simpatico-splash__panel { position: relative; width: min(1100px, 100%); flex: none; margin: auto; border-radius: 18px; border: 1px solid #232825; background: radial-gradient(60% 70% at 50% 50%,rgba(0,0,0,.45),transparent 70%), radial-gradient(90% 110% at 8% 4%,rgba(124,255,43,.30),rgba(124,255,43,.05) 34%,transparent 62%), radial-gradient(85% 105% at 96% 92%,rgba(230,0,46,.32),rgba(230,0,46,.06) 36%,transparent 64%), #000; box-shadow: 0 40px 120px rgba(0,0,0,.8); animation: simpatico-pop .34s cubic-bezier(.2,.7,.3,1) both; }
+.simpatico-splash__panel::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 0 0 18px 18px; background: linear-gradient(90deg,#7cff2b 0%,#7cff2b 26%,#e6002e 46%,#e6002e 58%,#0047ff 78%,#0047ff 100%); }
+.simpatico-splash__content { display: flex; flex-direction: column; align-items: center; text-align: center; gap: clamp(24px,3.2vw,38px); padding: clamp(64px,6vw,72px) clamp(18px,6vw,80px) clamp(40px,6vw,75px); }
+.simpatico-splash p { margin: 0; }
+.simpatico-splash button, .simpatico-splash a { font: inherit; cursor: pointer; min-height: 44px; }
+.simpatico-splash :is(button,a):focus-visible { outline: 3px solid white; outline-offset: 4px; }
+.simpatico-splash__close { position: absolute; top: 12px; right: 12px; z-index: 1; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #47504b; background: rgba(0,0,0,.6); color: #bcc4c0; font-size: 26px !important; }
+.simpatico-splash__logos { display: flex; align-items: center; justify-content: center; gap: clamp(24px,3.6vw,54px); flex-wrap: wrap; width: 100%; }
+.simpatico-splash__logos img { object-fit: contain; width: auto; height: auto; max-width: 100%; }
+.simpatico-splash__logos img:first-child { width: clamp(173px,21.6vw,274px); }
+.simpatico-splash__logos img:last-child { width: clamp(132px,15.9vw,203px); }
+.simpatico-splash__logos > span { color: #bec2c0; font-size: clamp(24px,2.7vw,38px); }
+.simpatico-splash__label { display: flex; align-items: center; gap: 12px; color: #7cff2b; font-style: italic; font-size: clamp(13px,1.2vw,18px); letter-spacing: .28em; text-transform: uppercase; }
+.simpatico-splash__label::before,.simpatico-splash__label::after { content: ''; width: clamp(12px,3vw,42px); height: 3px; flex-shrink: 0; background: #7cff2b; }
+.simpatico-splash__label::after { background: #e6002e; }
+.simpatico-splash h2 { margin: 0; font: 700 clamp(30px,3.7vw,52px)/1.08 'GRR Splash Aktiv',Helvetica,sans-serif; letter-spacing: -.02em; text-wrap: pretty; max-width: 18em; text-transform: none; }
+.simpatico-splash h2 span { color: #ff335c; }
+.simpatico-splash__discount { display: flex; align-items: center; gap: 14px; padding: clamp(11px,1.2vw,16px) clamp(18px,2.5vw,35px); background: rgba(230,0,46,.12); border: 1px solid #e6002e; border-radius: 999px; flex-wrap: wrap; justify-content: center; }
+.simpatico-splash__discount em { color: #ff5273; font-size: clamp(13px,1.2vw,18px); letter-spacing: .14em; text-transform: uppercase; }
+.simpatico-splash__discount strong { font-size: clamp(16px,1.35vw,21px); letter-spacing: .1em; }
+.simpatico-splash__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; }
+.simpatico-splash__actions a { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(16px,1.35vw,21px); letter-spacing: .06em; padding: 20px clamp(16px,3vw,38px); border-radius: 8px; background: #d9002b; color: #fff; text-decoration: none; }
+.simpatico-splash__actions a:hover { background: #bd0026; }
+.simpatico-splash__actions a:last-child { background: #7cff2b; color: #04120a; }
+.simpatico-splash__actions a:last-child:hover { background: #a6ff74; }
+.simpatico-splash__continue { font-size: clamp(13px,1.2vw,17px) !important; letter-spacing: .18em; text-transform: uppercase; color: #aab3ae; background: none; border: 0; padding: 8px 4px; overflow-wrap: anywhere; max-width: 100%; }
+.simpatico-splash__continue:hover,.simpatico-splash__close:hover { color: #fff; }
+.simpatico-splash__footer { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; font-style: italic; font-size: clamp(11px,1vw,15px); letter-spacing: .16em; text-transform: uppercase; color: #aab3ae; }
+.simpatico-splash__footer [aria-hidden] { color: #608cff; }
+@keyframes simpatico-pop { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes simpatico-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 480px) { .simpatico-splash__logos { flex-direction: column; gap: 16px; } .simpatico-splash__actions a { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .simpatico-splash[open], .simpatico-splash__panel { animation: none; } }
+
+/* Shared sponsor strip, in document flow below the site navigation. */
+.sponsor-marquee { display: flex; align-items: stretch; min-width: 0; background: #101510; color: #eef2ea; border-bottom: 1px solid #456c36; }
+.sponsor-marquee__link { display: flex; align-items: center; flex: 1; min-width: 0; text-decoration: none; }
+.sponsor-marquee__logo { flex: none; width: 68px; height: 55px; object-fit: contain; }
+.sponsor-marquee__window { min-width: 0; flex: 1; overflow: hidden; }
+.sponsor-marquee__track { display: flex; width: max-content; animation: sponsor-marquee-scroll 32s linear infinite; }
+.sponsor-marquee__group { display: flex; flex: none; }
+.sponsor-marquee__message { display: flex; align-items: center; flex: none; gap: .65rem; padding: 7px 1.5rem; white-space: nowrap; font-size: .85rem; line-height: 1.5; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.sponsor-marquee__message strong { color: #a3ef73; }
+.sponsor-marquee__separator { margin-left: 1rem; color: #a3ef73; }
+.sponsor-marquee a:focus-visible { outline: 2px solid #a3ef73; outline-offset: -3px; }
+@keyframes sponsor-marquee-scroll { to { transform: translateX(-50%); } }
+@media (max-width: 900px) {
+  .sponsor-marquee { margin-top: 70px; }
+  .sponsor-marquee + #main-content { padding-top: 0; }
+}
+@media (max-width: 768px), (max-height: 450px) {
+  .sponsor-marquee__link { min-height: 48px; }
+  .sponsor-marquee__logo { width: 48px; height: 39px; }
+  .sponsor-marquee__window { mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent); }
+  .sponsor-marquee__message { gap: .4rem; padding: 4px .75rem; font-size: .8125rem; letter-spacing: .025em; }
+  .sponsor-marquee__separator { margin-left: .5rem; }
+}
+@media (max-width: 360px) {
+  .sponsor-marquee__logo { width: 44px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sponsor-marquee__window { mask-image: none; padding-block: 0; }
+  .sponsor-marquee__track { width: auto; animation: none; }
+  .sponsor-marquee__group { flex: 1; min-width: 0; }
+  .sponsor-marquee__message { flex: 1; min-width: 0; flex-wrap: wrap; gap: .3rem .5rem; white-space: normal; padding: .75rem; overflow-wrap: anywhere; }
+  .sponsor-marquee__group + .sponsor-marquee__group,
+  .sponsor-marquee__message + .sponsor-marquee__message,
+  .sponsor-marquee__separator { display: none; }
+}

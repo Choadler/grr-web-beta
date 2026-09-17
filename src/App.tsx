@@ -17,6 +17,8 @@ import { SchedulePage } from './pages/SchedulePage'
 import { Seo } from './components/Seo'
 import { HomeGallery } from './components/gallery/HomeGallery'
 import { HomeStats } from './components/HomeStats'
+import { SimpaticoSplash } from './components/SimpaticoSplash'
+import { SponsorMarquee } from './components/SponsorMarquee'
 import { TurnstileWidget } from './components/gallery/TurnstileWidget'
 import {
   CupBroadcastPage,
@@ -429,7 +431,7 @@ function Home() {
             <div className="hero__content">
               <div>
                 <p className="welcome">Welcome to Grassroots Racing</p>
-                <h1 id="home-title">Free-to-Enter iRacing Leagues by Sim Racers, For Sim Racers</h1>
+                <h1 id="home-title" tabIndex={-1}>Free-to-Enter iRacing Leagues by Sim Racers, For Sim Racers</h1>
               </div>
               <HomeStats />
             </div>
@@ -704,7 +706,9 @@ function SiteApp() {
     <>
       <Seo />
       <Header identity={adminIdentity} />
-      <main id="main-content">
+      <SponsorMarquee />
+      <SimpaticoSplash />
+      <main id="main-content" tabIndex={-1}>
         <Routes>
           <Route index element={<Home />} />
           <Route path="schedule" element={<SchedulePage />} />

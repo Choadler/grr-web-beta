@@ -1369,6 +1369,8 @@ function Importer({
   const [eventId, setEventId] = useState('')
   const [viewId, setViewId] = useState('')
   const [source, setSource] = useState<ImportSource | null>(null)
+  const [publishError, setPublishError] = useState('')
+  const [publishing, setPublishing] = useState(false)
   const events = state.schedule.filter((item) => item.seasonId === seasonId)
   const unassigned = drivers.filter((item) => !item.classKey).length
   const read = async (file?: File) => {
@@ -1420,6 +1422,7 @@ function Importer({
       </label>
       {preview && (
         <div className="import-preview">
+          {publishError && <p className="admin-notice admin-notice--error" role="alert">{publishError}</p>}
           <div className="import-preview__summary">
             <strong>
               {preview.track} · {drivers.length} drivers
@@ -1526,24 +1529,32 @@ function Importer({
             <button
               className="button"
               type="button"
-              disabled={!eventId || unassigned > 0}
+              disabled={!eventId || unassigned > 0 || publishing}
               onClick={async () => {
-                await mutateGtAdmin({
-                  action: 'publishResults',
-                  seasonId,
-                  eventId,
-                  preview,
-                  drivers,
-                  rawJson,
-                  filename,
-                })
-                setPreview(null)
-                setDrivers([])
-                setEventId('')
-                await refresh('GT race published. All class standings were recalculated.')
+                setPublishing(true)
+                setPublishError('')
+                try {
+                  await mutateGtAdmin({
+                    action: 'publishResults',
+                    seasonId,
+                    eventId,
+                    preview,
+                    drivers,
+                    rawJson,
+                    filename,
+                  })
+                  setPreview(null)
+                  setDrivers([])
+                  setEventId('')
+                  await refresh('GT race published. All class standings were recalculated.')
+                } catch (reason) {
+                  setPublishError(reason instanceof Error ? reason.message : 'Could not publish GT race results.')
+                } finally {
+                  setPublishing(false)
+                }
               }}
             >
-              Publish race results
+              {publishing ? 'Publishing…' : 'Publish race results'}
             </button>
           </div>
         </div>
