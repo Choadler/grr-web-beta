@@ -69,7 +69,7 @@ export function MemberPage() {
     finally { setBusy(false) }
   }
 
-  return <section className="admin-dashboard member-page" aria-labelledby="my-grr-title">
+  return <section className="admin-dashboard member-page my-grr" aria-labelledby="my-grr-title">
     <div className="container">
       <p className="eyebrow">Grassroots Racing</p>
       <h1 id="my-grr-title">My GRR</h1>
@@ -86,19 +86,26 @@ export function MemberPage() {
             <a href="https://discord.com/register">Create a Discord account</a>
           </div>
         </div> : <>
-          <div className="member-panel">
-            <div className="member-identity">{dashboard.avatar && <img src={dashboard.avatar} alt="" width="48" height="48" referrerPolicy="no-referrer" />}<h2>{dashboard.name}</h2></div>
-            <p>GRR Discord member · {dashboard.links.length ? 'Verified driver' : dashboard.claims.some((claim) => claim.status === 'pending') ? 'Driver claim pending' : 'Driver identity unverified'}</p>
-            <h3>Active leagues</h3>
+          <div className="member-panel my-grr-profile">
+            <div className="member-identity">
+              {dashboard.avatar && <img src={dashboard.avatar} alt="" width="80" height="80" referrerPolicy="no-referrer" />}
+              <div>
+                <h2>{dashboard.name}</h2>
+                <p>GRR Discord member · {dashboard.links.length ? 'Verified driver' : dashboard.claims.some((claim) => claim.status === 'pending') ? 'Driver claim pending' : 'Driver identity unverified'}</p>
+              </div>
+            </div>
+            <div className="my-grr-leagues">
+              <h3>Active leagues</h3>
             {dashboard.memberships.length ? <ul>{dashboard.memberships.map((league) =>
               <li key={league}>{leagueNames[league]}{['cup', 'gt', 'indycar'].includes(league) && !dashboard.links.some((link) => link.league === league) && ' · Driver record not linked'}</li>)}</ul> : <p>No active league memberships.</p>}
+            </div>
             <div className="member-actions">
               <button className="button" disabled={busy} onClick={() => void action('/sync', {}, 'Discord membership refreshed.')}>Refresh Discord Membership</button>
               {dashboard.admin && <a className="button button--secondary" href={adminPanel}>Admin Panel</a>}
               <button className="button button--secondary" disabled={busy} onClick={() => void action('/sign-out', {}, 'Signed out.')}>Sign Out</button>
             </div>
           </div>
-          <div className="member-panel">
+          <div className="member-panel my-grr-verification">
             <h2>Driver Verification</h2>
             {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
             {showSuggestions && dashboard.suggestions.some((record) => !dashboard.links.some((link) => link.league === record.league)) &&
@@ -110,11 +117,11 @@ export function MemberPage() {
                   </li>)}</ul>
                 <div className="member-actions"><a href="#member-driver-search" onClick={() => setShowSuggestions(false)}>This Is Not Me — Find My Profile</a><button className="button button--secondary" onClick={() => setShowSuggestions(false)}>Continue Without Linking</button></div>
               </>}
-            <form className="member-actions" onSubmit={search} id="member-driver-search">
+            <form className="member-search-form" onSubmit={search} id="member-driver-search">
               <label>Driver name or iRacing customer ID<input required minLength={2} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-              <button className="button" disabled={busy}>Search Driver Records</button>
+              <button className="button" disabled={busy}>Search records</button>
             </form>
-            {matches && (matches.length ? <ul>{matches.map((record) => <li key={record.league + record.driver_key}><button className="button button--secondary" onClick={() => setSelected(record)}>{record.name} · {leagueNames[record.league]} · {record.driver_key}</button></li>)}</ul> : <p>No driver records matched.</p>)}
+            {matches && (matches.length ? <ul>{matches.map((record) => <li key={record.league + record.driver_key}><button className="button button--secondary" onClick={() => setSelected(record)}>{record.name} · {leagueNames[record.league]} · {record.driver_key}</button></li>)}</ul> : <p role="status">No driver records matched.</p>)}
             {selected && <form onSubmit={(event) => { event.preventDefault(); void action('/claims', { ...selected, explanation }, 'Driver claim recorded.') }}>
               <p>Request ownership of {selected.name} · {leagueNames[selected.league]}.</p>
               <label>Explanation (optional)<textarea maxLength={500} value={explanation} onChange={(event) => setExplanation(event.target.value)} /></label>
