@@ -2,4 +2,12 @@ name = "grr-web-beta"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-08-06"
 
-# Preview checkout. Configure isolated test bindings before enabling login.
+[vars]
+GRR_ACCOUNT_ORIGIN = "https://codex-my-grr-preview.grr-web-beta.pages.dev"
+GRR_ADMIN_ORIGIN = "https://codex-my-grr-preview.grr-web-beta.pages.dev"
+GRR_ADMIN_AUTH_MODE = "discord"
+
+[[d1_databases]]
+binding = "INDYCAR_DB"
+database_name = "grr-my-grr-preview"
+database_id = "d67fde3b-225a-4bd3-b979-874a4f9be3d8"
