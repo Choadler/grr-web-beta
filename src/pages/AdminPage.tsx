@@ -867,6 +867,12 @@ export function AdminPage() {
         <p className="eyebrow">Grassroots Racing Administration</p>
         <h1 id="admin-title">Admin Dashboard</h1>
         <div className="admin-dashboard-grid">
+          <Link className="admin-module" to="/admin/accounts">
+            <span>Community</span>
+            <strong>Member Accounts</strong>
+            <p>Manage accounts, driver claims, and administrative access.</p>
+            <span className="admin-module__action">Open member accounts →</span>
+          </Link>
           <Link className="admin-module" to="/admin/indycar">
             <span>IndyCar</span>
             <strong>Manage IndyCar</strong>

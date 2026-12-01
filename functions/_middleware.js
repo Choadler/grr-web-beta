@@ -1,3 +1,6 @@
+import { session } from './_shared/member-auth.js'
+import { AccountError, json, privateHeaders, redirect, sameOrigin } from './_shared/member-security.js'
+
 const publicHostname = 'www.grassrootsracing.org'
 const adminHostname = 'grassrootsracing.org'
 
@@ -37,7 +40,9 @@ export async function onRequest(context) {
   // Access protects the canonical admin hostname, but Pages also serves the
   // same Functions from its public pages.dev hostname. Never allow an admin
   // request to reach a Function through an unprotected deployment hostname.
-  if (adminPath && url.hostname !== adminHostname && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') {
+  const discordAdminMode = context.env?.GRR_ADMIN_AUTH_MODE === 'discord'
+  const previewAdmin = discordAdminMode && context.env?.GRR_ADMIN_ORIGIN === url.origin
+  if (adminPath && url.hostname !== adminHostname && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1' && !previewAdmin) {
     return new Response('Not found.', { status: 404 })
   }
 
@@ -48,11 +53,29 @@ export async function onRequest(context) {
     return Response.redirect(url.toString(), 308)
   }
 
+  const accountApi = url.pathname === '/admin/api/accounts' || url.pathname.startsWith('/admin/api/accounts/')
+  if (adminPath && discordAdminMode && !accountApi && url.pathname !== '/admin/sign-in') {
+    const api = url.pathname.startsWith('/admin/api/')
+    const mutation = !['GET','HEAD','OPTIONS'].includes(context.request.method)
+    try {
+      if (mutation) sameOrigin(context.request)
+      context.data.memberAdmin = await session(context.request, context.env, 'admin', { required: mutation })
+    } catch (error) {
+      const code = error instanceof AccountError ? error.message : 'unavailable'
+      return api ? json({ error: code }, error instanceof AccountError ? error.status : 503) :
+        redirect('/admin/sign-in?account=' + encodeURIComponent(code))
+    }
+  }
+
   const response = await context.next()
-  if (adminPath || url.pathname.startsWith('/api/')) {
+  if (url.pathname === '/my-grr' || url.pathname === '/privacy' || adminPath) {
+    const headers = new Headers(response.headers)
+    for (const [key, value] of Object.entries(privateHeaders)) headers.set(key, value)
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+  }
+  if (url.pathname.startsWith('/api/')) {
     const headers = new Headers(response.headers)
     headers.set('X-Robots-Tag', 'noindex, nofollow')
-    if (adminPath) headers.set('Referrer-Policy', 'no-referrer')
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
   }
 

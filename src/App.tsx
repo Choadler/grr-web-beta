@@ -14,6 +14,11 @@ import { GalleryAdminPage } from './pages/GalleryAdminPage'
 import { SponsorshipAdminPage } from './pages/SponsorshipAdminPage'
 import { DriverComparisonPage } from './pages/DriverComparisonPage'
 import { SchedulePage } from './pages/SchedulePage'
+import { MemberPage, AccountPrivacyPage } from './pages/MemberPage'
+import { MemberAdminPage, MemberAdminSignIn } from './pages/MemberAdminPage'
+import { MemberNavigation } from './components/MemberNavigation'
+import { useMemberProfile } from './services/useMemberProfile'
+import type { MemberProfile } from './services/memberAccount'
 import { Seo } from './components/Seo'
 import { HomeGallery } from './components/gallery/HomeGallery'
 import { HomeStats } from './components/HomeStats'
@@ -235,7 +240,7 @@ function AdminSessionControls({ identity, className = '' }: { identity: AdminIde
   )
 }
 
-function Header({ identity }: { identity: AdminIdentity | null }) {
+function Header({ identity, member }: { identity: AdminIdentity | null; member: MemberProfile | null | undefined }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null)
@@ -348,8 +353,10 @@ function Header({ identity }: { identity: AdminIdentity | null }) {
             })}
           </ul>
           <AdminSessionControls identity={identity} className="admin-session--mobile" />
+          {window.location.hostname !== adminHostname && <MemberNavigation member={member} placement="mobile" />}
         </nav>
         <AdminSessionControls identity={identity} className="admin-session--desktop" />
+        {window.location.hostname !== adminHostname && <MemberNavigation member={member} placement="desktop" />}
         <button
           className="menu-toggle"
           type="button"
@@ -700,10 +707,11 @@ function Missing() {
 }
 function SiteApp() {
   const adminIdentity = useAdminIdentity()
+  const member = useMemberProfile(window.location.hostname !== adminHostname)
   return (
     <>
       <Seo />
-      <Header identity={adminIdentity} />
+      <Header identity={adminIdentity} member={member} />
       <main id="main-content">
         <Routes>
           <Route index element={<Home />} />
@@ -736,7 +744,11 @@ function SiteApp() {
           <Route path="gallery" element={<GalleryPage />} />
           <Route path="driver-comparison" element={<DriverComparisonPage />} />
           <Route path="driver-history" element={<DriverComparisonPage />} />
+          <Route path="my-grr" element={<MemberPage />} />
+          <Route path="privacy" element={<AccountPrivacyPage />} />
           <Route path="admin" element={<AdminPage />} />
+          <Route path="admin/accounts" element={<MemberAdminPage />} />
+          <Route path="admin/sign-in" element={<MemberAdminSignIn />} />
           <Route path="admin/indycar/:tool?" element={<IndycarAdminPage />} />
           <Route path="admin/cup/:tool?" element={<CupAdminPage />} />
           <Route path="admin/gt/:tool?" element={<GtAdminPage />} />

@@ -1,0 +1,74 @@
+.member-nav {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+  position: relative;
+  font-size: .8rem;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.member-nav > summary, .member-nav-signin {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.member-nav img, .member-identity img { object-fit: cover; }
+.member-nav-menu {
+  display: grid;
+  padding: .5rem;
+  position: absolute;
+  right: 0;
+  top: 100%;
+  min-width: 11rem;
+  z-index: 10;
+  background: #22241b;
+  border: 1px solid #505344;
+}
+.member-nav-menu a, .member-nav-menu button {
+  padding: .7rem;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.member-nav--mobile { display: none; }
+.member-page .member-panel {
+  max-width: 70rem;
+  margin: 1rem 0;
+  padding: clamp(.85rem, 2vw, 1.4rem);
+  background: #22241b;
+  border: 1px solid #505344;
+  overflow-wrap: anywhere;
+}
+.member-page .member-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin: .8rem 0;
+}
+.member-page .member-actions .button, .member-page li .button { min-height: 44px; }
+.member-page .member-identity { display: flex; align-items: center; gap: .75rem; }
+.member-page .member-identity h2 { margin: 0; }
+.member-page label { display: grid; gap: .3rem; margin: .5rem 0; }
+.member-page input:not([type="checkbox"]), .member-page select, .member-page textarea {
+  min-height: 44px;
+  max-width: 100%;
+  padding: .55rem;
+  color: inherit;
+  background: #181a15;
+  border: 1px solid #777a64;
+  font: inherit;
+}
+.member-page textarea { width: min(100%, 38rem); }
+.member-page li { margin: .45rem 0; }
+.member-page .comparison-race-table { display: block; overflow-x: auto; }
+.member-page td { max-width: 25rem; white-space: normal; }
+@media (max-width: 900px) {
+  .member-nav--mobile { display: block; }
+  .member-nav--desktop { display: none; }
+  .member-nav--mobile .member-nav-menu { position: static; }
+}

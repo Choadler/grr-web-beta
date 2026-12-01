@@ -1,0 +1,81 @@
+import { oauth, oauthOrigin, session, signOut, synchronize } from '../../_shared/member-auth.js'
+import { memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
+import { AccountError, audit, bind, json, limit, now, readInput } from '../../_shared/member-security.js'
+
+async function dashboard(db, env, account) {
+  const config = await settings(db, env)
+  const [links, claims] = await db.batch([
+    bind(db, 'SELECT league,driver_key,name FROM member_driver_links WHERE account_id=? ORDER BY league', account.id),
+    bind(db, 'SELECT id,league,name,status,reason,dispute,created_at FROM member_claims WHERE account_id=? ORDER BY created_at DESC LIMIT 25', account.id),
+  ])
+  const suggestions = account.nickname ? await searchDrivers(db, account.nickname, true) : []
+  const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
+    `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
+  return {
+    name: account.nickname || account.display_name || account.username, avatar,
+    memberships: memberships(JSON.parse(account.roles), config.mappings),
+    verifiedAt: account.verified_at, admin: account.permission !== 'user',
+    links: links.results, claims: claims.results, suggestions,
+  }
+}
+
+export async function onRequest({ request, env, params }) {
+  const path = (params.path ?? []).join('/')
+  try {
+    if (request.method === 'GET' && (path === 'auth/start' || path === 'auth/callback')) {
+      return oauth(request, env, 'member', path.slice(5))
+    }
+    if (new URL(request.url).origin !== oauthOrigin(env, 'member')) return json({ error: 'configuration' }, 503)
+    if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'method' }, 405)
+    const input = request.method === 'POST' ? await readInput(request) : null
+    if (input && path === 'sign-out') return json({}, 200, { 'Set-Cookie': await signOut(request, env, 'member') })
+    const db = env.INDYCAR_DB
+    const account = await session(request, env, 'member', { required: Boolean(input && path === 'claims'), sync: path !== 'sync' && path !== 'delete' })
+    if (!input && path === 'session') {
+      const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
+        `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
+      const link = await bind(db, 'SELECT name FROM member_driver_links WHERE account_id=? ORDER BY league LIMIT 1', account.id).first()
+      return json({ name: account.nickname || account.display_name || account.username, avatar, admin: account.permission !== 'user', driver: link?.name })
+    }
+    if (!input && path === '') return json(await dashboard(db, env, account))
+    if (!input && path === 'drivers') {
+      await limit(db, 'search:' + account.id, 2)
+      const query = new URL(request.url).searchParams.get('q') ?? ''
+      if (query.trim().length < 2 || query.length > 100) throw new AccountError('invalid_search')
+      return json(await searchDrivers(db, query))
+    }
+    if (input && path === 'sync') {
+      await limit(db, 'sync:' + account.id, 30)
+      const refreshed = await synchronize(env, account, true, true)
+      return json(await dashboard(db, env, refreshed))
+    }
+    if (input && path === 'claims') {
+      await limit(db, 'claim:' + account.id, 30)
+      await normalizeIndex(db, 25)
+      await submitClaim(db, env, account, input)
+      return json(await dashboard(db, env, account), 201)
+    }
+    if (input && path === 'withdraw') {
+      if (typeof input.id !== 'string') throw new AccountError('invalid_input')
+      await db.batch([
+        bind(db, "UPDATE member_claims SET status='withdrawn',reviewed_at=? WHERE id=? AND account_id=? AND status='pending'", now(), input.id, account.id),
+        bind(db, `INSERT INTO member_audit(actor_id,subject_id,action,detail,created_at)
+          SELECT ?,?,'claim_withdrawn',json_object('id',?),? WHERE changes()=1`, account.id, account.id, input.id, now()),
+      ])
+      return json(await dashboard(db, env, account))
+    }
+    if (input && path === 'delete' && input.confirm === true) {
+      await db.batch([
+        bind(db, 'UPDATE member_accounts SET deletion_requested=?,oauth_cipher=NULL WHERE id=?', now(), account.id),
+        bind(db, 'DELETE FROM member_sessions WHERE account_id=?', account.id),
+        audit(db, account.id, account.id, 'deletion_requested'),
+      ])
+      return json({}, 200, { 'Set-Cookie': await signOut(request, env, 'member') })
+    }
+    return json({ error: 'not_found' }, 404)
+  } catch (error) {
+    if (error instanceof AccountError) return json({ error: error.message }, error.status)
+    if (String(error).includes('last operational super admin')) return json({ error: 'last_super' }, 409)
+    return json({ error: 'unavailable' }, 503)
+  }
+}

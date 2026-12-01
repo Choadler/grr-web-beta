@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState } from 'react'
+import { accountMessage, accountRequest, leagueNames } from '../services/memberAccount'
+import type { Claim, DriverRecord } from '../services/memberAccount'
+
+const api = '/admin/api/accounts'
+const start = api + '/auth/start'
+interface AdminUser {
+  id: string; discord_id: string; username: string; nickname?: string; display_name?: string
+  permission: string; status: string; membership: string; roles: string; created_at: number; verified_at: number
+  deletion_requested?: number
+}
+interface AdminData {
+  accounts: AdminUser[]
+  claims: (Claim & { username: string; nickname?: string; driver_key: string; explanation: string })[]
+  links: DriverRecord[]
+  history: Claim[]
+  logs: { id: number; actor_id?: string; subject_id?: string; action: string; detail?: string; created_at: number }[]
+  more: boolean
+  nextLog: number | null
+  lastSignIn: number | null
+  config: { mappings: Record<string, string[]>; automatic: boolean }
+}
+const date = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+
+export function MemberAdminSignIn() {
+  const error = new URLSearchParams(window.location.search).get('account')
+  return <section className="admin-dashboard member-page"><div className="container">
+    <p className="eyebrow">Grassroots Racing Administration</p><h1>Administrator Sign In</h1>
+    {error && <p role="alert">{accountMessage(error)}</p>}
+    <a className="button" href={start}>Sign In with Discord</a>
+  </div></section>
+}
+
+export function MemberAdminPage() {
+  const [data, setData] = useState<AdminData>()
+  const [permission, setPermission] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [before, setBefore] = useState(0)
+  const [subject, setSubject] = useState('')
+  const [reason, setReason] = useState('')
+  const [league, setLeague] = useState('cup')
+  const [driver, setDriver] = useState('')
+  const [mappings, setMappings] = useState<string>()
+  const [automatic, setAutomatic] = useState<boolean>()
+
+  const reload = useCallback(async () => {
+    const params = new URLSearchParams({ q: filter, subject, offset: String(offset), before: String(before) })
+    try {
+      const actor = await accountRequest<{ permission: string }>(api + '/session')
+      const results = await accountRequest<AdminData>(api + '?' + params)
+      setPermission(actor.permission)
+      setData(results)
+    } catch (failure) {
+      setData(undefined)
+      setError((failure as Error).message)
+    }
+  }, [filter, subject, offset, before])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void reload() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [reload])
+
+  async function run(action: string, values: object = {}) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await accountRequest(api, { subject, reason, ...values, action })
+      setNotice('Account action recorded.')
+      await reload()
+    } catch (failure) { setError((failure as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  const user = data?.accounts.find((item) => item.id === subject)
+  return <section className="admin-dashboard member-page"><div className="container">
+    <p className="eyebrow">Grassroots Racing Administration</p><h1>Member Accounts</h1>
+    <div className="member-actions"><a href="/admin">Admin Dashboard</a>
+      <a href={start}>{data ? 'Renew Discord Session' : 'Sign In with Discord'}</a>
+      {data && <button className="button button--secondary" onClick={() => {
+        void accountRequest(api + '/sign-out', {}).then(() => window.location.assign('/admin/sign-in')).catch((failure: Error) => setError(failure.message))
+      }}>Sign Out of Admin</button>}
+    </div>
+    {error && <p role="alert">{accountMessage(error)}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {data && <>
+      <section className="member-panel"><h2>User Management</h2>
+        <form className="member-actions" onSubmit={(event) => { event.preventDefault(); setOffset(0); setFilter(query.trim()); setSubject('') }}>
+          <label>Discord username or user ID<input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} /></label>
+          <button className="button">Search Accounts</button>
+        </form>
+        <div className="comparison-race-table"><table><thead><tr><th>Discord username</th><th>Status</th><th>Membership</th><th>Permission</th></tr></thead>
+          <tbody>{data.accounts.map((item) => <tr key={item.id}><td><button className="button button--secondary" onClick={() => setSubject(item.id)}>{item.username}</button></td>
+            <td>{item.status}{item.deletion_requested ? ' · Deletion requested' : ''}</td><td>{item.membership}</td><td>{item.permission}</td></tr>)}</tbody>
+        </table></div>
+        {!data.accounts.length && <p>No accounts found.</p>}
+        {user && <div>
+          <h3>{user.username}</h3><p>Discord ID {user.discord_id} · {user.nickname || user.display_name || user.username}</p>
+          <p>Created {date(user.created_at)} · Last Discord verification {date(user.verified_at)}{data.lastSignIn && ' · Last sign-in ' + date(data.lastSignIn)}</p>
+          <p>Discord roles {JSON.parse(user.roles).join(', ') || 'None'}</p>
+          <p>Mapped memberships {Object.entries(data.config.mappings).filter(([, ids]) => ids.some((id) => JSON.parse(user.roles).includes(id))).map(([key]) => leagueNames[key]).join(', ') || 'None'}</p>
+          <div className="member-actions">
+            <button className="button" disabled={busy} onClick={() => void run('refresh')}>Refresh Discord</button>
+            <button className="button button--secondary" disabled={busy} onClick={() => void run(user.status === 'suspended' ? 'reinstate' : 'suspend')}>{user.status === 'suspended' ? 'Reinstate' : 'Suspend'}</button>
+            <button className="button button--secondary" disabled={busy} onClick={() => void run('revoke_sessions')}>Revoke Sessions</button>
+            {permission === 'super' && <label>Administrative access<select value={user.permission} disabled={busy} onChange={(event) => void run('permission', { permission: event.target.value })}><option value="user">User</option><option value="admin">Admin</option><option value="super">Super Admin</option></select></label>}
+            {permission === 'super' && !!user.deletion_requested && <button className="button button--secondary" disabled={busy} onClick={() => { if (window.confirm('Remove private profile data for this account?')) void run('complete_deletion') }}>Complete Deletion</button>}
+          </div>
+          <h3>Driver associations</h3>
+          <ul>{data.links.map((link) => <li key={link.league}>{link.name} · {leagueNames[link.league]} · {link.driver_key}{' '}<button className="button button--secondary" disabled={busy} onClick={() => void run('unlink', link)}>Revoke Association</button></li>)}</ul>
+          <form className="member-actions" onSubmit={(event) => { event.preventDefault(); void run('link', { league, driver_key: driver }) }}>
+            <label>League<select value={league} onChange={(event) => setLeague(event.target.value)}><option value="cup">Cup Series</option><option value="gt">GT League</option><option value="indycar">IndyCar</option></select></label>
+            <label>Driver record ID<input required value={driver} onChange={(event) => setDriver(event.target.value)} /></label>
+            <button className="button" disabled={busy}>Link Driver Record</button>
+          </form>
+          <h3>Claim history</h3><ul>{data.history.map((claim) => <li key={claim.id}>{claim.name} · {claim.status}{claim.reason && ' · ' + claim.reason}</li>)}</ul>
+        </div>}
+      </section>
+      <section className="member-panel"><h2>Driver Verification</h2>
+        <label>Reason for denial or association change<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
+        {data.claims.length ? <ul>{data.claims.map((claim) => <li key={claim.id}><p>{claim.nickname || claim.username} · {claim.name} · {leagueNames[claim.league]} · {claim.driver_key}{claim.dispute ? ' · Disputed ownership' : ''}</p>
+          {claim.explanation && <p>{claim.explanation}</p>}
+          <div className="member-actions"><button className="button" disabled={busy} onClick={() => void run('approve', { id: claim.id })}>Approve</button>
+            <button className="button button--secondary" disabled={busy} onClick={() => void run('deny', { id: claim.id })}>Deny</button></div></li>)}</ul> : <p>No claims awaiting review.</p>}
+        <div className="member-actions"><button className="button button--secondary" disabled={offset === 0} onClick={() => { setSubject(''); setOffset(offset - 25) }}>Previous Accounts and Claims</button>
+          <button className="button button--secondary" disabled={!data.more} onClick={() => { setSubject(''); setOffset(offset + 25) }}>Next Accounts and Claims</button></div>
+      </section>
+      {permission === 'super' && <section className="member-panel"><h2>Discord Configuration</h2>
+        <form onSubmit={(event) => {
+          event.preventDefault()
+          try { void run('config', { mappings: JSON.parse(mappings ?? JSON.stringify(data.config.mappings)), automatic: automatic ?? data.config.automatic }) }
+          catch { setError('invalid_input') }
+        }}>
+          <label>Role mappings (JSON)<textarea rows={6} value={mappings ?? JSON.stringify(data.config.mappings, null, 2)} onChange={(event) => setMappings(event.target.value)} /></label>
+          <label><input type="checkbox" checked={automatic ?? data.config.automatic} onChange={(event) => setAutomatic(event.target.checked)} /> Automatic approval with trusted server nicknames</label>
+          <button className="button" disabled={busy}>Save Configuration</button>
+        </form>
+        <button className="button button--secondary" disabled={busy} onClick={() => void run('index')}>Normalize Next Driver Search Batch</button>
+      </section>}
+      <section className="member-panel"><h2>Account Audit Log</h2>
+        <div className="comparison-race-table"><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Account</th><th>Details</th></tr></thead><tbody>
+          {data.logs.map((log) => <tr key={log.id}><td>{date(log.created_at)}</td><td>{log.action.replaceAll('_', ' ')}</td><td>{log.actor_id || 'System'}</td><td>{log.subject_id || '—'}</td><td>{log.detail || '—'}</td></tr>)}
+        </tbody></table></div>
+        <div className="member-actions"><button className="button button--secondary" disabled={!before} onClick={() => setBefore(0)}>Newest Events</button>
+          <button className="button button--secondary" disabled={!data.nextLog} onClick={() => setBefore(data.nextLog ?? 0)}>Older Events</button></div>
+      </section>
+    </>}
+  </div></section>
+}
