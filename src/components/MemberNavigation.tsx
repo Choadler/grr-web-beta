@@ -1,20 +1,66 @@
+import { useEffect, useId, useRef, useState } from 'react'
 import { accountRequest, adminPanel, driverHistory } from '../services/memberAccount'
 import type { MemberProfile } from '../services/memberAccount'
 
-export function MemberNavigation({ member, placement }: { member: MemberProfile | null | undefined; placement: 'mobile' | 'desktop' }) {
+interface MemberNavigationProps {
+  member: MemberProfile | null | undefined
+  placement: 'mobile' | 'desktop'
+  onNavigate?: () => void
+}
+
+export function MemberNavigation({ member, placement, onNavigate }: MemberNavigationProps) {
+  const [expanded, setExpanded] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
+  const desktop = placement === 'desktop'
   const className = 'member-nav member-nav--' + placement
+
+  useEffect(() => {
+    if (!expanded) return
+    function dismissOutside(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setExpanded(false)
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    return () => document.removeEventListener('pointerdown', dismissOutside)
+  }, [expanded])
+
   if (member === undefined) return <span className={className} aria-hidden="true" />
   if (!member) return <a className={className + ' member-nav-signin'} href="/api/account/auth/start">Sign In</a>
-  return <details className={className}>
-    <summary aria-label="GRR account menu">{member.avatar && <img src={member.avatar} width="26" height="26" alt="" referrerPolicy="no-referrer" />}<span>My GRR</span></summary>
-    <div className="member-nav-menu">
-      <a href="/my-grr">My GRR</a>
-      {member.driver && <a href={driverHistory(member.driver)}>My Driver Profile</a>}
-      <a href="/my-grr#account-settings">Account Settings</a>
-      {member.admin && <a href={adminPanel}>Admin Panel</a>}
-      <button type="button" onClick={() => {
+
+  function closeAfterSelection() {
+    setExpanded(false)
+    onNavigate?.()
+  }
+
+  return <div
+    className={className + (desktop ? ' nav-group' : '')}
+    ref={root}
+    onPointerEnter={(event) => { if (desktop && event.pointerType === 'mouse') setExpanded(true) }}
+    onPointerLeave={(event) => { if (desktop && event.pointerType === 'mouse') setExpanded(false) }}
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false) }}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape' && expanded) {
+        event.stopPropagation()
+        setExpanded(false)
+        trigger.current?.focus()
+      }
+    }}
+  >
+    <button className="member-nav-trigger" ref={trigger} type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)}>
+      {member.avatar && <img src={member.avatar} width="26" height="26" alt="" referrerPolicy="no-referrer" />}
+      <span>My GRR</span>
+      <span className="member-nav-chevron" aria-hidden="true">{desktop ? '▾' : expanded ? '−' : '+'}</span>
+    </button>
+    <ul id={panelId} className={desktop ? 'dropdown member-nav-menu' : 'mobile-nav-submenu member-nav-menu'} hidden={!expanded}>
+      <li><a href="/my-grr" onClick={closeAfterSelection}>My GRR</a></li>
+      {member.driver && <li><a href={driverHistory(member.driver)} onClick={closeAfterSelection}>My Driver Profile</a></li>}
+      <li><a href="/my-grr#account-settings" onClick={closeAfterSelection}>Account Settings</a></li>
+      {member.admin && <li><a href={adminPanel} onClick={closeAfterSelection}>Admin Panel</a></li>}
+      <li><button type="button" onClick={() => {
+        closeAfterSelection()
         void accountRequest('/api/account/sign-out', {}).then(() => window.location.assign('/')).catch(() => window.location.assign('/my-grr#account-settings'))
-      }}>Sign Out</button>
-    </div>
-  </details>
+      }}>Sign Out</button></li>
+    </ul>
+  </div>
 }
