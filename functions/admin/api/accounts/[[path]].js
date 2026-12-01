@@ -17,7 +17,9 @@ async function view(db, env, url) {
   const users = idPattern.test(query)
     ? bind(db, 'SELECT ' + columns + ' FROM member_accounts WHERE discord_id=?', query)
     : bind(db, `SELECT ${columns} FROM member_accounts WHERE username LIKE ? ESCAPE '\\'
-      ORDER BY username COLLATE NOCASE,id LIMIT 26 OFFSET ?`, prefix, offset)
+        OR display_name LIKE ? ESCAPE '\\'
+        OR nickname LIKE ? ESCAPE '\\'
+      ORDER BY username COLLATE NOCASE,id LIMIT 26 OFFSET ?`, prefix, prefix, prefix, offset)
   const pending = bind(db, `SELECT c.*,a.username,a.nickname FROM member_claims c JOIN member_accounts a ON a.id=c.account_id
     WHERE c.status='pending' ORDER BY c.created_at DESC LIMIT 26 OFFSET ?`, offset)
   const activity = cursor
