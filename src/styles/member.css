@@ -67,8 +67,157 @@
 .member-page li { margin: .45rem 0; }
 .member-page .comparison-race-table { display: block; overflow-x: auto; }
 .member-page td { max-width: 25rem; white-space: normal; }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .member-nav--mobile { display: block; }
   .member-nav--desktop { display: none; }
   .member-nav--mobile .member-nav-menu { position: static; }
+}
+
+/* Keep account controls in the header's width budget. */
+@media (min-width: 1101px) {
+  .site-header .header-inner {
+    padding-inline: clamp(1rem, 2vw, 2rem);
+    gap: clamp(.45rem, 1.15vw, 1.5rem);
+  }
+  .site-header .brand {
+    flex-basis: clamp(88px, 8vw, 132px);
+  }
+  .site-header .brand img {
+    width: 100%;
+  }
+  .site-header .main-nav > .desktop-nav-list {
+    gap: clamp(.1rem, .45vw, .5rem);
+  }
+  .site-header .desktop-nav-list > li > a {
+    padding-inline: clamp(.3rem, .62vw, .75rem);
+    font-size: clamp(.72rem, .95vw, .94rem);
+    letter-spacing: .045em;
+    white-space: nowrap;
+  }
+  .site-header .desktop-nav-list > li > a.discord-button {
+    padding-inline: clamp(.6rem, 1vw, 1.2rem);
+  }
+  .site-header .member-nav--desktop {
+    white-space: nowrap;
+  }
+  .site-header .admin-session__identity {
+    max-width: 10rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .site-header .menu-toggle__icon {
+    display: grid;
+    gap: 4px;
+  }
+  .site-header .menu-toggle__icon i {
+    display: block;
+    width: 20px;
+    height: 2px;
+    background: currentColor;
+  }
+  .site-header .menu-toggle__label {
+    display: none;
+  }
+}
+
+.member-page .member-actions > label {
+  margin-block: 0;
+}
+
+.admin-dashboard.my-grr {
+  padding-block: clamp(1.5rem, 3.3vw, 3rem) clamp(2rem, 5vw, 4rem);
+}
+
+.my-grr h1 {
+  font-size: clamp(2.5rem, 5.4vw, 4.5rem);
+  margin-block: .25rem 1.25rem;
+}
+
+.my-grr .eyebrow {
+  margin-block: 0;
+}
+
+.my-grr .member-panel {
+  padding: clamp(1rem, 2.3vw, 1.6rem);
+}
+
+.my-grr .member-panel > h2 {
+  margin-block: 0 .85rem;
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+}
+
+.my-grr .my-grr-profile {
+  border-top: 3px solid var(--green);
+}
+
+.my-grr .member-identity {
+  gap: clamp(.75rem, 2vw, 1.25rem);
+}
+
+.my-grr .member-identity img {
+  width: clamp(56px, 8vw, 80px);
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+  border: 1px solid var(--border-strong);
+}
+
+.my-grr .member-identity h2 {
+  font-size: clamp(1.4rem, 3.2vw, 2.4rem);
+  line-height: 1.1;
+}
+
+.my-grr .member-identity p,
+.my-grr-leagues p {
+  margin-block: .4rem 0;
+}
+
+.my-grr-leagues {
+  margin-block: 1rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--border);
+}
+
+.my-grr-leagues h3 {
+  margin-block: 0;
+  font-size: 1rem;
+}
+
+.my-grr .member-actions {
+  margin-bottom: 0;
+}
+
+.member-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .75rem;
+  max-width: 40rem;
+}
+
+.member-search-form > label {
+  min-width: 0;
+  margin: 0;
+}
+
+.member-search-form input,
+.member-search-form > .button {
+  box-sizing: border-box;
+  height: 48px;
+  margin: 0;
+}
+
+.member-search-form > .button {
+  padding-block: 0;
+}
+
+@media (max-width: 480px) {
+  .member-search-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .member-search-form > .button {
+    justify-self: start;
+  }
 }
