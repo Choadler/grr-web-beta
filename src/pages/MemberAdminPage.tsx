@@ -92,11 +92,11 @@ export function MemberAdminPage() {
     {data && <>
       <section className="member-panel"><h2>User Management</h2>
         <form className="member-actions" onSubmit={(event) => { event.preventDefault(); setOffset(0); setFilter(query.trim()); setSubject('') }}>
-          <label>Discord username or user ID<input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} /></label>
+          <label>Discord name, username, or user ID<input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} /></label>
           <button className="button">Search Accounts</button>
         </form>
         <div className="comparison-race-table"><table><thead><tr><th>Discord username</th><th>Status</th><th>Membership</th><th>Permission</th></tr></thead>
-          <tbody>{data.accounts.map((item) => <tr key={item.id}><td><button className="button button--secondary" onClick={() => setSubject(item.id)}>{item.username}</button></td>
+          <tbody>{data.accounts.map((item) => <tr key={item.id}><td><button className="button button--secondary" onClick={() => setSubject(item.id)}>{item.username}</button>{(item.nickname || item.display_name) && <div>{item.nickname || item.display_name}</div>}</td>
             <td>{item.status}{item.deletion_requested ? ' · Deletion requested' : ''}</td><td>{item.membership}</td><td>{item.permission}</td></tr>)}</tbody>
         </table></div>
         {!data.accounts.length && <p>No accounts found.</p>}
