@@ -90,17 +90,34 @@ export function MemberAdminPage() {
     {error && <p role="alert">{accountMessage(error)}</p>}
     {notice && <p role="status">{notice}</p>}
     {data && <>
-      <section className="member-panel"><h2>User Management</h2>
-        <form className="member-actions" onSubmit={(event) => { event.preventDefault(); setOffset(0); setFilter(query.trim()); setSubject('') }}>
+      <section className="member-panel member-directory" aria-labelledby="member-directory-title"><h2 id="member-directory-title">User Management</h2>
+        <form className="member-search-form member-directory-search" onSubmit={(event) => { event.preventDefault(); setOffset(0); setFilter(query.trim()); setSubject('') }}>
           <label>Discord name, username, or user ID<input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} /></label>
           <button className="button">Search Accounts</button>
         </form>
-        <div className="comparison-race-table"><table><thead><tr><th>Discord username</th><th>Status</th><th>Membership</th><th>Permission</th></tr></thead>
-          <tbody>{data.accounts.map((item) => <tr key={item.id}><td><button className="button button--secondary" onClick={() => setSubject(item.id)}>{item.username}</button>{(item.nickname || item.display_name) && <div>{item.nickname || item.display_name}</div>}</td>
-            <td>{item.status}{item.deletion_requested ? ' · Deletion requested' : ''}</td><td>{item.membership}</td><td>{item.permission}</td></tr>)}</tbody>
-        </table></div>
-        {!data.accounts.length && <p>No accounts found.</p>}
-        {user && <div>
+        {data.accounts.length ? (
+          <div className="comparison-race-table member-directory-table" role="region" aria-label="Member accounts" tabIndex={0}>
+            <table>
+              <thead><tr><th scope="col">Account</th><th scope="col">Status</th><th scope="col">Membership</th><th scope="col">Role</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>{data.accounts.map((item) => {
+                const name = item.nickname || item.display_name || item.username
+                const selected = item.id === subject
+                return <tr key={item.id} className={selected ? 'is-selected' : undefined}>
+                  <th scope="row"><strong>{name}</strong><small>@{item.username}</small></th>
+                  <td><span className={item.status === 'active' ? 'member-directory-active' : undefined}>{item.status === 'active' ? 'Active' : 'Suspended'}</span>{item.deletion_requested && <small>Deletion requested</small>}</td>
+                  <td>{item.membership === 'member' ? 'Discord member' : 'Former member'}</td>
+                  <td><span className={item.permission !== 'user' ? 'member-directory-staff' : undefined}>{item.permission === 'super' ? 'Super Admin' : item.permission === 'admin' ? 'Admin' : 'Member'}</span></td>
+                  <td className="member-directory-action">
+                    <button type="button" className="button button--secondary" aria-label={`View account for ${name}`} aria-expanded={selected} aria-controls={selected ? 'member-account-details' : undefined} onClick={() => setSubject(selected ? '' : item.id)}>
+                      {selected ? 'Close' : 'View'}
+                    </button>
+                  </td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div>
+        ) : <p role="status">No accounts found.</p>}
+        {user && <div id="member-account-details" className="member-directory-details">
           <h3>{user.username}</h3><p>Discord ID {user.discord_id} · {user.nickname || user.display_name || user.username}</p>
           <p>Created {date(user.created_at)} · Last Discord verification {date(user.verified_at)}{data.lastSignIn && ' · Last sign-in ' + date(data.lastSignIn)}</p>
           <p>Discord roles {JSON.parse(user.roles).join(', ') || 'None'}</p>
