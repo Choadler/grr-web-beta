@@ -1,0 +1,152 @@
+import { AccountError, bind, now } from './member-security.js'
+
+export const leagues = ['cup', 'gt', 'indycar']
+const roles = ['cup', 'gt', 'indycar', 'gt3-am', 'gt3-pro', 'gtp']
+export function normalizeDriverName(value) {
+  return value.normalize('NFKC')
+    .replace(/[“”„‟]/gu, '"')
+    .replace(/[‘’ʼ]/gu, "'")
+    .replace(/["][^"]*["]|\([^()]*\)|\[[^[\]]*\]/gu, ' ')
+    .replace(/(^|\s)'[^']+'(?=\s|$)/gu, ' ')
+    .replace(/(^|\s)#\s*\d{1,4}(?=\s|$)/gu, ' ')
+    .replace(/[‐‑‒–—]/gu, '-')
+    .replace(/[\p{Cf}\uFE0E\uFE0F]/gu, '')
+    .replace(/[^\p{L}\p{M}\p{N}'-]+/gu, ' ')
+    .replace(/(^|\s)['-]+|['-]+(?=\s|$)/gu, '$1')
+    .trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US')
+}
+
+export function validateMappings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AccountError('invalid_mappings')
+  for (const [league, ids] of Object.entries(value)) {
+    if (!roles.includes(league) || !Array.isArray(ids) || ids.length > 30 || ids.some((id) => typeof id !== 'string' || !/^\d{17,20}$/.test(id))) {
+      throw new AccountError('invalid_mappings')
+    }
+  }
+  return value
+}
+
+export async function settings(db, env) {
+  const rows = (await bind(db, "SELECT key,value FROM member_settings WHERE key IN ('role_mappings','automatic_claims')").all()).results
+  const stored = Object.fromEntries(rows.map(({ key, value }) => [key, value]))
+  let mappings = {}
+  try { mappings = validateMappings(JSON.parse(stored.role_mappings ?? env.GRR_DISCORD_ROLE_MAPPINGS ?? '{}')) } catch { /* Disable unmatched roles. */ }
+  return { mappings, automatic: stored.automatic_claims === 'true' && env.GRR_TRUST_DISCORD_NICKNAMES === 'true' }
+}
+
+export function memberships(roleIds, mappings) {
+  const matched = roles.filter((league) => mappings[league]?.some((role) => roleIds.includes(role)))
+  if (!matched.includes('gt') && matched.some((league) => ['gt3-am', 'gt3-pro', 'gtp'].includes(league))) {
+    matched.splice(matched.includes('cup') ? 1 : 0, 0, 'gt')
+  }
+  return matched
+}
+
+export async function normalizeIndex(db, count = 50) {
+  const rows = (await bind(db, 'SELECT rowid,name FROM member_driver_names WHERE normalized IS NULL LIMIT ?', count).all()).results
+  if (rows.length) await db.batch(rows.map((row) =>
+    bind(db, 'UPDATE member_driver_names SET normalized=? WHERE rowid=? AND normalized IS NULL', normalizeDriverName(row.name), row.rowid)))
+  return rows.length
+}
+
+const distinct = (rows) => [...new Map(rows.map((row) => [row.league + ':' + row.driver_key, row])).values()]
+export async function searchDrivers(db, input, exact = false) {
+  const match = normalizeDriverName(input)
+  if (!match || match.length > 100) return []
+  if (exact) {
+    const rows = await bind(db, `SELECT league,driver_key,name FROM member_driver_names
+      WHERE normalized=? OR (normalized IS NULL AND name_key=?) LIMIT 100`, match, match).all()
+    return distinct(rows.results)
+  }
+  const prefix = match.replace(/[\\%_]/g, '\\$&') + '%'
+  if (/^\d{1,12}$/.test(match)) {
+    const rows = await db.batch(leagues.map((league) =>
+      bind(db, 'SELECT league,driver_key,name FROM member_driver_names WHERE league=? AND driver_key=? LIMIT 1', league, match)))
+    return rows.flatMap((result) => result.results)
+  }
+  const rows = await db.batch([
+    bind(db, "SELECT league,driver_key,name FROM member_driver_names WHERE name_key LIKE ? ESCAPE '\\' ORDER BY name_key LIMIT 35", prefix),
+    bind(db, `SELECT league,driver_key,name FROM member_driver_names
+      WHERE normalized>=? AND normalized<? ORDER BY normalized LIMIT 35`, match, match + '\u{10ffff}'),
+  ])
+  return distinct(rows.flatMap((result) => result.results)).slice(0, 25)
+}
+
+export function automaticCandidate(candidates, target) {
+  if (candidates.length >= 100 || !candidates.some((row) => row.league === target.league && row.driver_key === target.driver_key)) return false
+  const customerIds = new Set(candidates.filter((row) => row.league !== 'cup').map((row) => row.driver_key))
+  // Cup's SimRacerHub IDs provide no proof that a same-name iRacing ID is the same person.
+  const cup = candidates.filter((row) => row.league === 'cup')
+  return cup.length === 0 ? customerIds.size === 1 : cup.length === 1 && customerIds.size === 0
+}
+
+export async function driverRecord(db, league, key) {
+  if (!leagues.includes(league) || typeof key !== 'string' || !/^\d{1,12}$/.test(key)) throw new AccountError('invalid_driver')
+  const driver = await bind(db, 'SELECT league,driver_key,name FROM member_driver_names WHERE league=? AND driver_key=? LIMIT 1', league, key).first()
+  if (!driver) throw new AccountError('invalid_driver', 404)
+  return driver
+}
+
+export async function submitClaim(db, env, account, data) {
+  const driver = await driverRecord(db, data.league, data.driver_key)
+  if (data.explanation != null && (typeof data.explanation !== 'string' || data.explanation.length > 500)) throw new AccountError('invalid_explanation')
+  const id = crypto.randomUUID()
+  const existing = await bind(db, `SELECT account_id FROM member_driver_links WHERE (league=? AND driver_key=?)
+    OR (league IN ('gt','indycar') AND ? IN ('gt','indycar') AND driver_key=?) LIMIT 1`,
+    driver.league, driver.driver_key, driver.league, driver.driver_key).first()
+  const dispute = Number(Boolean(existing && existing.account_id !== account.id))
+  const [inserted] = await db.batch([
+    bind(db, `INSERT INTO member_claims(id,account_id,league,driver_key,name,explanation,dispute,status,created_at)
+      SELECT ?,id,?,?,?,?,?,'pending',? FROM member_accounts WHERE id=? AND status='active'
+        AND membership='member' AND deletion_requested IS NULL ON CONFLICT DO NOTHING`,
+      id, driver.league, driver.driver_key, driver.name, data.explanation?.trim() ?? '', dispute, now(), account.id),
+    bind(db, `INSERT INTO member_audit(actor_id,subject_id,action,detail,created_at)
+      SELECT ?,?,'claim_submitted',json_object('id',?,'league',?,'key',?,'dispute',?),? WHERE changes()=1`,
+      account.id, account.id, id, driver.league, driver.driver_key, dispute, now()),
+  ])
+  const pending = inserted.meta.changes
+  if (!pending) throw new AccountError('claim_pending', 409)
+  const config = await settings(db, env)
+  const nicknameParts = account.nickname ? normalizeDriverName(account.nickname).split(' ') : []
+  if (data.confirmed === true && !dispute && config.automatic && account.nickname &&
+      memberships(JSON.parse(account.roles), config.mappings).includes(driver.league) &&
+      nicknameParts.length > 1 && nicknameParts.every((part) => part.length > 1) &&
+      !await bind(db, 'SELECT 1 FROM member_driver_names WHERE normalized IS NULL LIMIT 1').first()) {
+    const candidates = await searchDrivers(db, account.nickname, true)
+    if (automaticCandidate(candidates, driver)) {
+      try { await approveClaim(db, account.id, id, account) } catch (error) {
+        if (!(error instanceof AccountError) || !['ownership_conflict', 'claim_unavailable'].includes(error.message)) throw error
+      }
+    }
+  }
+  return id
+}
+
+export async function approveClaim(db, actor, id, verifiedSnapshot = null) {
+  const time = now()
+  const automatic = Boolean(verifiedSnapshot)
+  const nicknameKey = automatic ? normalizeDriverName(verifiedSnapshot.nickname) : ''
+  try {
+    const result = await db.batch([
+      bind(db, `INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at)
+        SELECT c.league,c.driver_key,c.account_id,c.name,? FROM member_claims c JOIN member_accounts a ON a.id=c.account_id
+        WHERE c.id=? AND c.status='pending' AND a.status='active' AND a.membership='member' AND a.deletion_requested IS NULL
+        AND (?=0 OR (a.nickname=? AND a.roles=? AND a.verified_at=? AND
+          EXISTS (SELECT 1 FROM member_settings WHERE key='automatic_claims' AND value='true') AND
+          NOT EXISTS (SELECT 1 FROM member_driver_names WHERE normalized IS NULL) AND
+          NOT EXISTS (SELECT 1 FROM member_driver_names n WHERE n.normalized=? AND
+            NOT ((n.league=c.league AND n.driver_key=c.driver_key) OR
+                 (n.league<>'cup' AND c.league<>'cup' AND n.driver_key=c.driver_key)))))`,
+        time, id, Number(automatic), verifiedSnapshot?.nickname ?? null, verifiedSnapshot?.roles ?? null,
+        verifiedSnapshot?.verified_at ?? null, nicknameKey),
+      bind(db, `INSERT INTO member_audit(actor_id,subject_id,action,detail,created_at)
+        SELECT ?,account_id,?,json_object('id',id,'league',league,'key',driver_key),? FROM member_claims
+        WHERE id=? AND changes()=1`, actor, automatic ? 'claim_auto_approved' : 'claim_approved', time, id),
+      bind(db, "UPDATE member_claims SET status='approved',reviewed_at=? WHERE id=? AND changes()=1", time, id),
+    ])
+    if (!result[0].meta.changes) throw new AccountError('claim_unavailable', 409)
+  } catch (error) {
+    if (/constraint|driver ownership/i.test(String(error))) throw new AccountError('ownership_conflict', 409)
+    throw error
+  }
+}

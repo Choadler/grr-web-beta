@@ -5,6 +5,11 @@ import routes from '../../seo-routes.json'
 const publicOrigin = 'https://www.grassrootsracing.org'
 const defaultImage = '/assets/branding/grr-logo.webp'
 
+const accountPages = new Map([
+  ['/my-grr', { title: 'My GRR | Grassroots Racing', description: 'Manage your Grassroots Racing account.' }],
+  ['/privacy', { title: 'Account Privacy | Grassroots Racing', description: 'Learn how Grassroots Racing handles account data.' }],
+])
+
 type SeoRoute = (typeof routes)[number]
 
 function upsertMeta(selector: string, attributes: Record<string, string>) {
@@ -36,9 +41,9 @@ export function Seo() {
   useEffect(() => {
     const admin = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
     const route = routes.find((item) => item.path === location.pathname)
-    const missing = !admin && !route
-    const title = admin ? 'Grassroots Racing Administration' : route?.title ?? 'Page Not Found | Grassroots Racing'
-    const description = route?.description ?? 'The requested Grassroots Racing page is not available.'
+    const accountPage = accountPages.get(location.pathname.replace(/\/+$/, ''))
+    const title = admin ? 'Grassroots Racing Administration' : accountPage?.title ?? route?.title ?? 'Page Not Found | Grassroots Racing'
+    const description = accountPage?.description ?? route?.description ?? 'The requested Grassroots Racing page is not available.'
     const input = new URLSearchParams(location.search)
     const canonicalParams = new URLSearchParams()
     if (input.get('season')) canonicalParams.set('season', input.get('season')!)
@@ -49,7 +54,7 @@ export function Seo() {
 
     document.title = title
     upsertMeta('meta[name="description"]', { name: 'description', content: description })
-    upsertMeta('meta[name="robots"]', { name: 'robots', content: admin || missing ? 'noindex, nofollow' : 'index, follow' })
+    upsertMeta('meta[name="robots"]', { name: 'robots', content: admin || accountPage || !route ? 'noindex, nofollow' : 'index, follow' })
     upsertMeta('meta[property="og:title"]', { property: 'og:title', content: title })
     upsertMeta('meta[property="og:description"]', { property: 'og:description', content: description })
     upsertMeta('meta[property="og:url"]', { property: 'og:url', content: canonical })

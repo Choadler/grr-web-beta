@@ -4833,7 +4833,7 @@ tbody > tr:hover > .table-name-cell {
   display: contents;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .site-header {
     position: fixed;
     inset: 0 0 auto;
@@ -4872,6 +4872,15 @@ tbody > tr:hover > .table-name-cell {
     height: 48px;
     margin-left: auto;
     padding: 0;
+  }
+  .site-header .menu-toggle {
+    flex: 0 0 48px;
+  }
+  .site-header .menu-toggle__icon {
+    flex: 0 0 18px;
+  }
+  .site-header .menu-toggle__label {
+    display: none;
   }
   .admin-session--desktop {
     display: none;

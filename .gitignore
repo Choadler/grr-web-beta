@@ -5,3 +5,6 @@ dist
 !.env.example
 *.local
 *.tsbuildinfo
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

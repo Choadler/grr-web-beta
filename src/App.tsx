@@ -16,6 +16,11 @@ import { GalleryAdminPage } from './pages/GalleryAdminPage'
 import { SponsorshipAdminPage } from './pages/SponsorshipAdminPage'
 import { DriverComparisonPage } from './pages/DriverComparisonPage'
 import { SchedulePage } from './pages/SchedulePage'
+import { MemberPage, AccountPrivacyPage } from './pages/MemberPage'
+import { MemberAdminPage, MemberAdminSignIn } from './pages/MemberAdminPage'
+import { MemberNavigation } from './components/MemberNavigation'
+import { useMemberProfile } from './services/useMemberProfile'
+import type { MemberProfile } from './services/memberAccount'
 import { Seo } from './components/Seo'
 import { HomeGallery } from './components/gallery/HomeGallery'
 import { loadGallery } from './services/gallery'
@@ -242,7 +247,7 @@ function AdminSessionControls({ identity, className = '' }: { identity: AdminIde
   )
 }
 
-function Header({ identity }: { identity: AdminIdentity | null }) {
+function Header({ identity, member }: { identity: AdminIdentity | null; member: MemberProfile | null | undefined }) {
   const { isActive } = useLeagueStatus()
   const activeNavigation = navigation.filter(({ league }) => !league || isActive(league))
   const location = useLocation()
@@ -357,8 +362,10 @@ function Header({ identity }: { identity: AdminIdentity | null }) {
             })}
           </ul>
           <AdminSessionControls identity={identity} className="admin-session--mobile" />
+          {window.location.hostname !== adminHostname && <MemberNavigation key={String(open)} member={member} placement="mobile" onNavigate={closeMenu} />}
         </nav>
         <AdminSessionControls identity={identity} className="admin-session--desktop" />
+        {window.location.hostname !== adminHostname && <MemberNavigation member={member} placement="desktop" />}
         <button
           className="menu-toggle"
           type="button"
@@ -374,7 +381,7 @@ function Header({ identity }: { identity: AdminIdentity | null }) {
     </header>
   )
 }
-function Footer() {
+function Footer({ showAdmin }: { showAdmin: boolean }) {
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
@@ -391,7 +398,7 @@ function Footer() {
           <External href={externalLinks.twitch}>Cup on Twitch</External>
           <External href={externalLinks.youtube}>GT on YouTube</External>
           <External href={externalLinks.merchandise}>Merch</External>
-          <Link to="/admin">Admin</Link>
+          {showAdmin && <Link to="/admin">Admin</Link>}
         </nav>
       </div>
       <p className="copyright">Grassroots Racing © 2026. Website software developed and owned by Corey Mason Knoedler and licensed for use by Grassroots Racing. GRR names, logos, racing content, and other GRR-owned materials remain the property of their respective owners.</p>
@@ -742,10 +749,11 @@ function Missing() {
 }
 function SiteApp() {
   const adminIdentity = useAdminIdentity()
+  const member = useMemberProfile(window.location.hostname !== adminHostname)
   return (
     <>
       <Seo />
-      <Header identity={adminIdentity} />
+      <Header identity={member?.admin || window.location.hostname === adminHostname ? adminIdentity : null} member={member} />
       <SponsorMarquee />
       <SimpaticoSplash />
       <main id="main-content" tabIndex={-1}>
@@ -780,7 +788,11 @@ function SiteApp() {
           <Route path="gallery" element={<GalleryPage />} />
           <Route path="driver-comparison" element={<DriverComparisonPage />} />
           <Route path="driver-history" element={<DriverComparisonPage />} />
+          <Route path="my-grr" element={<MemberPage />} />
+          <Route path="privacy" element={<AccountPrivacyPage />} />
           <Route path="admin" element={<AdminPage />} />
+          <Route path="admin/accounts" element={<MemberAdminPage />} />
+          <Route path="admin/sign-in" element={<MemberAdminSignIn />} />
           <Route path="admin/indycar/:tool?" element={<IndycarAdminPage />} />
           <Route path="admin/cup/:tool?" element={<CupAdminPage />} />
           <Route path="admin/gt/:tool?" element={<GtAdminPage />} />
@@ -789,7 +801,7 @@ function SiteApp() {
           <Route path="*" element={<Missing />} />
         </Routes>
       </main>
-      <Footer />
+      <Footer showAdmin={member?.admin === true} />
     </>
   )
 }
