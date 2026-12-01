@@ -82,19 +82,26 @@ export function MemberPage() {
     <div className="container">
       <p className="eyebrow">Grassroots Racing</p>
       <h1 id="my-grr-title">My GRR</h1>
-      {error && error !== 'membership_required' && <p className="member-message" role="alert">{accountMessage(error)}</p>}
+      {error && error !== 'membership_required' && error !== 'sign_in_required' && <p className="member-message" role="alert">{accountMessage(error)}</p>}
       {notice && <p className="member-message" role="status">{notice}</p>}
       {loading ? <p role="status">Checking your session…</p> : !dashboard ?
-        <div className="member-panel">
-          <h2>{error === 'membership_required' ? 'Discord membership required' : 'Sign in with Discord'}</h2>
-          <p>Membership in the Grassroots Racing Discord is required for a website account.</p>
-          <div className="member-actions">
+        <section className="member-panel member-signin" aria-labelledby="member-signin-title">
+          <h2 id="member-signin-title">{error === 'membership_required' ? 'Join the GRR Discord' : 'Sign in to My GRR'}</h2>
+          <p>{error === 'membership_required'
+            ? 'Join the server, then verify your membership to open your account.'
+            : 'Use your Discord account to link your driver records and manage your GRR profile.'}</p>
+          <div className="member-signin-actions">
             {error === 'membership_required' && <a className="button discord-button" href={externalLinks.discord}>Join GRR Discord</a>}
-            <a className="button" href={start}>{error === 'membership_required' ? 'I’ve Joined — Verify Membership' : 'Sign In with Discord'}</a>
-            <a className="button button--secondary" href="/">Return to the website</a>
-            <a href="https://discord.com/register">Create a Discord account</a>
+            <a className={error === 'membership_required' ? 'button button--secondary' : 'button discord-button'} href={start}>
+              {error === 'membership_required' ? 'Verify Membership' : 'Sign In with Discord'}
+            </a>
           </div>
-        </div> : <>
+          <div className="member-signin-links">
+            {error !== 'membership_required' && <a href={externalLinks.discord}>Join GRR Discord</a>}
+            <a href="https://discord.com/register">Create a Discord account</a>
+            <a href="/">Return to home</a>
+          </div>
+        </section> : <>
           <div className="member-panel my-grr-profile">
             <div className="member-identity">
               {dashboard.avatar && <img src={dashboard.avatar} alt="" width="80" height="80" referrerPolicy="no-referrer" />}
