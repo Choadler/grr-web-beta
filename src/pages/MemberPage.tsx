@@ -109,26 +109,29 @@ export function MemberPage() {
             <h2>Driver Verification</h2>
             {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
             {showSuggestions && dashboard.suggestions.some((record) => !dashboard.links.some((link) => link.league === record.league)) &&
-              <><p>These profiles match your GRR Discord nickname.</p>
-                <ul>{dashboard.suggestions.filter((record) => !dashboard.links.some((link) => link.league === record.league))
+              <section className="driver-group"><h3>Suggested profiles</h3><p>Based on your GRR Discord nickname.</p>
+                <ul className="driver-rows">{dashboard.suggestions.filter((record) => !dashboard.links.some((link) => link.league === record.league))
                   .map((record) => <li key={record.league + record.driver_key}>
-                    {record.name} · {leagueNames[record.league]}{' '}
+                    <div><strong>{record.name}</strong><span>{leagueNames[record.league]}</span></div>
                     <button className="button button--secondary" disabled={busy} onClick={() => void action('/claims', { ...record, confirmed: true }, 'Driver claim recorded.')}>Yes, This Is Me</button>
                   </li>)}</ul>
-                <div className="member-actions"><a href="#member-driver-search" onClick={() => setShowSuggestions(false)}>This Is Not Me — Find My Profile</a><button className="button button--secondary" onClick={() => setShowSuggestions(false)}>Continue Without Linking</button></div>
-              </>}
+                <button className="driver-dismiss" onClick={() => setShowSuggestions(false)}>Continue without linking</button>
+              </section>}
+            <section className="driver-group">
+            <h3>Find a driver record</h3>
             <form className="member-search-form" onSubmit={search} id="member-driver-search">
               <label>Driver name or iRacing customer ID<input required minLength={2} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
               <button className="button" disabled={busy}>Search records</button>
             </form>
-            {matches && (matches.length ? <ul>{matches.map((record) => <li key={record.league + record.driver_key}><button className="button button--secondary" onClick={() => setSelected(record)}>{record.name} · {leagueNames[record.league]} · {record.driver_key}</button></li>)}</ul> : <p role="status">No driver records matched.</p>)}
-            {selected && <form onSubmit={(event) => { event.preventDefault(); void action('/claims', { ...selected, explanation }, 'Driver claim recorded.') }}>
+            {matches && (matches.length ? <ul className="driver-rows">{matches.map((record) => <li key={record.league + record.driver_key}><div><strong>{record.name}</strong><span>{leagueNames[record.league]} · {record.driver_key}</span></div><button className="button button--secondary" disabled={busy} onClick={() => setSelected(record)} aria-label={'Select ' + record.name + ', ' + leagueNames[record.league] + ', ' + record.driver_key}>Select record</button></li>)}</ul> : <p role="status">No driver records matched.</p>)}
+            {selected && <form className="driver-claim-form" onSubmit={(event) => { event.preventDefault(); void action('/claims', { ...selected, explanation }, 'Driver claim recorded.') }}>
               <p>Request ownership of {selected.name} · {leagueNames[selected.league]}.</p>
               <label>Explanation (optional)<textarea maxLength={500} value={explanation} onChange={(event) => setExplanation(event.target.value)} /></label>
               <button className="button" disabled={busy}>Submit Claim</button>
             </form>}
-            {dashboard.claims.length > 0 && <><h3>Claim status</h3><ul>{dashboard.claims.map((claim) =>
-              <li key={claim.id}>{claim.name} · {leagueNames[claim.league]} · {claim.status}{claim.dispute ? ' · Dispute' : ''}{claim.reason && <p>{claim.reason}</p>}{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')}>Withdraw</button>}</li>)}</ul></>}
+            </section>
+            {dashboard.claims.length > 0 && <section className="driver-group"><h3>Claim status</h3><ul className="driver-rows">{dashboard.claims.map((claim) =>
+              <li key={claim.id}><div><strong>{claim.name}</strong><span>{leagueNames[claim.league]}{claim.dispute ? ' · Dispute' : ''}</span>{claim.reason && <p>{claim.reason}</p>}</div><div className="driver-claim-actions"><span className="driver-status" data-status={claim.status}>{claim.status}</span>{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')}>Withdraw</button>}</div></li>)}</ul></section>}
           </div>
           <div className="member-panel" id="account-settings">
             <h2>Account Settings</h2>
