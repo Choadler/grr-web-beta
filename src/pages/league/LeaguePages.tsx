@@ -1,3 +1,4 @@
+import { DriverProfileLink } from '../../components/DriverProfileLink'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { DataTable, EmptyTableRow } from '../../components/league/DataTable'
@@ -212,7 +213,7 @@ function GtArchiveSection() {
         <div className="gt-archive-card__heading"><span>Archived season</span><h3>{season.name}</h3></div>
         <div className="gt-archive-champions" aria-label={`${season.name} champions`}>
           {season.champions?.map((champion) => <div key={champion.classKey}>
-            <span>{champion.classLabel} Champion</span><strong>{champion.driver}</strong>
+            <span>{champion.classLabel} Champion</span><strong><DriverProfileLink name={champion.driver} /></strong>
           </div>)}
         </div>
         <div className="gt-archive-links">
@@ -443,9 +444,9 @@ function CupPlayoffHistory({ seasonId }: { seasonId: string }) {
   if (!playoffs) return null
   const outcomeLabel = { champion: 'Champion', 'championship-four': 'Championship 4', 'round-of-8': 'Eliminated — Round of 8', 'round-of-12': 'Eliminated — Round of 12' }
   return <section className="cup-playoffs" aria-labelledby="cup-playoffs-title">
-    <div className="cup-playoffs__heading"><div><span>Season 1 historical format</span><h2 id="cup-playoffs-title">{playoffs.formatName}</h2></div><div className="cup-playoffs__champion"><span>Champion</span><strong>{playoffs.champion}</strong></div></div>
+    <div className="cup-playoffs__heading"><div><span>Season 1 historical format</span><h2 id="cup-playoffs-title">{playoffs.formatName}</h2></div><div className="cup-playoffs__champion"><span>Champion</span><strong><DriverProfileLink name={playoffs.champion} series="cup" /></strong></div></div>
     <div className="cup-playoffs__rounds">{playoffs.rounds.map((round) => <article key={round.roundKey}><span>Rounds {round.startRound === round.endRound ? round.startRound : `${round.startRound}–${round.endRound}`}</span><h3>{round.label}</h3><p>{round.tracks.join(' · ')}</p></article>)}</div>
-    <div className="cup-playoffs__table-wrap"><table className="cup-playoffs__table"><caption>Season 1 playoff driver and cutoff snapshot</caption><thead><tr><th>Driver</th><th>Wins</th><th>Total Pts</th><th>R12 W</th><th>R12 Pts</th><th>R8 W</th><th>R8 Pts</th><th>Final Cutoff</th><th>Playoff Pts</th><th>Outcome</th></tr></thead><tbody>{playoffs.drivers.map((driver) => <tr key={driver.driverId} className={driver.outcome === 'champion' ? 'is-champion' : ''}><th scope="row">{driver.driver}</th><td>{driver.wins}</td><td>{driver.totalPoints}</td><td>{driver.roundOf12Wins}</td><td>{driver.roundOf12Points}</td><td>{driver.roundOf8Wins}</td><td>{driver.roundOf8Points}</td><td><strong>{driver.finalCutoff}</strong></td><td>{driver.playoffPoints}</td><td><span className={`cup-playoffs__outcome cup-playoffs__outcome--${driver.outcome}`}>{outcomeLabel[driver.outcome]}</span></td></tr>)}</tbody></table></div>
+    <div className="cup-playoffs__table-wrap"><table className="cup-playoffs__table"><caption>Season 1 playoff driver and cutoff snapshot</caption><thead><tr><th>Driver</th><th>Wins</th><th>Total Pts</th><th>R12 W</th><th>R12 Pts</th><th>R8 W</th><th>R8 Pts</th><th>Final Cutoff</th><th>Playoff Pts</th><th>Outcome</th></tr></thead><tbody>{playoffs.drivers.map((driver) => <tr key={driver.driverId} className={driver.outcome === 'champion' ? 'is-champion' : ''}><th scope="row"><DriverProfileLink name={driver.driver} series="cup" /></th><td>{driver.wins}</td><td>{driver.totalPoints}</td><td>{driver.roundOf12Wins}</td><td>{driver.roundOf12Points}</td><td>{driver.roundOf8Wins}</td><td>{driver.roundOf8Points}</td><td><strong>{driver.finalCutoff}</strong></td><td>{driver.playoffPoints}</td><td><span className={`cup-playoffs__outcome cup-playoffs__outcome--${driver.outcome}`}>{outcomeLabel[driver.outcome]}</span></td></tr>)}</tbody></table></div>
     <p className="cup-playoffs__note">Final Cutoff records each driver’s supplied status at elimination or advancement. Race wins automatically advanced Austin Gaccione and Blake Doyle2 from the Round of 8.</p>
   </section>
 }
@@ -508,7 +509,7 @@ export const CupSchedulePage = () => (
       { key: 'track', label: 'Track' },
       { key: 'type', label: 'Type' },
       { key: 'winner', label: 'Winner' },
-      { key: 'pole', label: 'Pole' },
+      { key: 'pole', label: 'Pole', driverProfile: true },
     ]}
   />
 )
@@ -585,7 +586,7 @@ export const CupStatsPage = () => <PageShell league="cup" title="Cup Series Stat
 
 export const CupArchivePage = () => {
   const seasons = useCupSeasons().filter((season) => season.status !== 'active')
-  return <PageShell league="cup" title="Cup Series Archive" eyebrow="Historical seasons, standings, schedules, and race results" compact><section className="gt-archive"><div className="gt-archive-grid">{seasons.map((season)=><article className="gt-archive-card" key={season.id}><div className="gt-archive-card__heading"><span>{season.status} season</span><h3>{season.name}</h3></div><div className="gt-archive-champions"><div><span>Champion</span><strong>{season.champion ?? 'Not determined'}</strong></div><div><span>Record</span><strong>{season.races ?? 0} races · {season.drivers ?? 0} drivers</strong></div></div><div className="gt-archive-links"><Link to={`/pages/cupstandings?season=${season.id}`}>Standings <span>→</span></Link><Link to={`/pages/cup-series-schedule?season=${season.id}`}>Schedule <span>→</span></Link><Link to={`/pages/cup-latest-race-results?season=${season.id}`}>Race Results <span>→</span></Link></div></article>)}</div></section></PageShell>
+  return <PageShell league="cup" title="Cup Series Archive" eyebrow="Historical seasons, standings, schedules, and race results" compact><section className="gt-archive"><div className="gt-archive-grid">{seasons.map((season)=><article className="gt-archive-card" key={season.id}><div className="gt-archive-card__heading"><span>{season.status} season</span><h3>{season.name}</h3></div><div className="gt-archive-champions"><div><span>Champion</span><strong>{season.champion ? <DriverProfileLink name={season.champion} series="cup" /> : 'Not determined'}</strong></div><div><span>Record</span><strong>{season.races ?? 0} races · {season.drivers ?? 0} drivers</strong></div></div><div className="gt-archive-links"><Link to={`/pages/cupstandings?season=${season.id}`}>Standings <span>→</span></Link><Link to={`/pages/cup-series-schedule?season=${season.id}`}>Schedule <span>→</span></Link><Link to={`/pages/cup-latest-race-results?season=${season.id}`}>Race Results <span>→</span></Link></div></article>)}</div></section></PageShell>
 }
 export function CupBroadcastPage() {
   return (
@@ -636,7 +637,7 @@ export const GtSchedulePage = () => {
       { key: 'date', label: 'Date' },
       { key: 'track', label: 'Track' },
       { key: 'raceType', label: 'Race Type' },
-      ...classes.map((item) => ({ key: winnerKey[item.key], label: `${item.label} Winner` })),
+      ...classes.map((item) => ({ key: winnerKey[item.key], label: `${item.label} Winner`, driverProfile: true })),
     ]}
   />
 }
@@ -901,7 +902,7 @@ export const IndySchedulePage = () => {
         { key: 'track', label: 'Track' },
         { key: 'laps', label: 'Laps' },
         { key: 'winner', label: 'Winner' },
-        { key: 'pole', label: 'Pole' },
+        { key: 'pole', label: 'Pole', driverProfile: true },
       ]}
     />
   )

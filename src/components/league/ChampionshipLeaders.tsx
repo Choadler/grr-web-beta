@@ -1,3 +1,4 @@
+import { DriverProfileLink } from '../DriverProfileLink'
 import { useEffect, useState } from 'react'
 import type { DataLoader } from '../../types/league'
 
@@ -30,7 +31,7 @@ export function ChampionshipLeaders({ sources }: { sources: LeaderSource[] }) {
     {status === 'loading' && <strong>Loading standings…</strong>}
     {status === 'error' && <strong>Standings unavailable</strong>}
     {status === 'ready' && leaders.map((leader) => <strong key={leader.label ?? leader.name}>
-      {leader.label && <small>{leader.label}</small>}{leader.name}
+      {leader.label && <small>{leader.label}</small>}<DriverProfileLink name={leader.name} />
     </strong>)}
     {status === 'ready' && !leaders.length && <strong>{emptyMessage ?? 'Standings unavailable'}</strong>}
   </div>

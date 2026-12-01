@@ -1,3 +1,4 @@
+import { DriverProfileLink } from '../DriverProfileLink'
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,6 +9,7 @@ import { ErrorState, LoadingState } from './States'
 import { clearSuccessfulResponseCache } from '../../services/http'
 
 export type LiveColumn = {
+  driverProfile?: boolean
   key: string
   label: string
   link?: boolean
@@ -226,7 +228,7 @@ export function LiveDataTable({
                   </a>
                 ) : (
                   <>
-                    {row[column.key]}
+                    {(column.key === 'driver' || column.key === 'winner' || column.driverProfile) && row[column.key] ? <DriverProfileLink name={String(row[column.key])} /> : row[column.key]}
                     {column.key === 'driver' && Number(row.champion) === 1 && <span className="champion-badge"><span aria-hidden="true">★</span> Champion</span>}
                     {column.key === 'driver' && Boolean(row.fastestLap) && (
                       <span className="fastest-lap-dot" title="Fastest lap">
@@ -241,7 +243,9 @@ export function LiveDataTable({
               {expanded && detailColumn && <tr className="data-table__details" id={detailId}>
                 <td colSpan={columns.length}>
                   <strong>Drivers</strong>
-                  <span>{row[detailColumn.expandDetailsKey!] || 'No drivers listed.'}</span>
+                  <span>{row[detailColumn.expandDetailsKey!] ? String(row[detailColumn.expandDetailsKey!]).split(', ').map((name, index) =>
+                    <Fragment key={index}>{index > 0 && ', '}<DriverProfileLink name={name} series="gt" /></Fragment>
+                  ) : 'No drivers listed.'}</span>
                 </td>
               </tr>}
             </Fragment>

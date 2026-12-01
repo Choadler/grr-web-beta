@@ -1,3 +1,4 @@
+import { DriverProfileLink } from '../DriverProfileLink'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { SeasonChampionship } from '../../types/league'
@@ -68,7 +69,7 @@ export function SeasonChampionCelebration({ championship }: { championship?: Sea
       <div className="champion-banner__grid">
         {championship.champions.map((champion) => <article className="champion-card" key={champion.classKey ?? champion.label}>
           <span className="champion-card__trophy" aria-hidden="true">★</span>
-          <div><span>{champion.label}</span><strong>{champion.driver}</strong></div>
+          <div><span>{champion.label}</span><strong><DriverProfileLink name={champion.driver} /></strong></div>
         </article>)}
       </div>
     </section>
