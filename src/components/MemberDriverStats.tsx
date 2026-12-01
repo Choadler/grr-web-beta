@@ -22,7 +22,7 @@ export function MemberDriverStats({ links, publicProfile = false }: { links: Dri
     return () => controller.abort()
   }, [hasLinks])
 
-  return <section className="member-panel member-driver-stats" aria-labelledby="member-driver-stats-title">
+  return <section className={publicProfile ? 'member-panel member-driver-stats public-driver-stats' : 'member-panel member-driver-stats'} aria-labelledby="member-driver-stats-title">
     <h2 id="member-driver-stats-title">{publicProfile ? 'Career Stats' : 'My Driver Stats'}</h2>
     {!hasLinks ? <p>Your stats will appear here when a driver record is linked.</p> :
       history === 'unavailable' ? <p role="status">Driver stats are temporarily unavailable.</p> :
@@ -62,7 +62,7 @@ export function MemberDriverStats({ links, publicProfile = false }: { links: Dri
                       <a href={race.resultsUrl}>{race.track || 'Race results'}</a>
                       <p>{Number.isFinite(date.getTime()) && <><time dateTime={race.date}>{raceDate.format(date)}</time> · </>}{race.seasonName}{result.className && ' · ' + result.className}</p>
                     </div>
-                    <span className="member-stats-position">{finishLabel} <strong>{result.finish > 0 ? result.finish : 'Unavailable'}</strong></span>
+                    <span className="member-stats-position"><span>{finishLabel}</span> <strong>{result.finish > 0 ? result.finish : 'Unavailable'}</strong></span>
                   </li>
                 })}
               </ul>

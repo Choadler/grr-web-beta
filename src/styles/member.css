@@ -596,3 +596,85 @@
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
+
+.public-driver-profile .member-identity {
+  align-items: center;
+}
+
+.public-driver-profile h1 {
+  margin: .2rem 0 .35rem;
+  font-size: clamp(1.65rem, 5vw, 3.45rem);
+  overflow-wrap: anywhere;
+}
+
+.public-driver-profile .member-identity > div {
+  min-width: 0;
+}
+
+.public-driver-initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: clamp(56px, 8vw, 80px);
+  aspect-ratio: 1;
+  border: 1px solid var(--border-strong);
+  background: #181a15;
+  color: #d5dfcf;
+  font-size: clamp(1.1rem, 3vw, 1.75rem);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.public-driver-profile .public-driver-claim {
+  margin: 0;
+  color: #c5cfbf;
+}
+
+.public-driver-profile .public-driver-claim[data-claimed="true"] {
+  color: var(--green);
+}
+
+.public-driver-leagues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: 1rem 0 0;
+  padding: .85rem 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.member-page .public-driver-leagues li {
+  margin: 0;
+  padding: .3rem .6rem;
+  background: #181a15;
+  border: 1px solid var(--border-strong);
+  font-size: .85rem;
+}
+
+.public-driver-stats .member-stats-recent {
+  margin: .15rem 1rem .7rem;
+  padding: .75rem;
+  border: 1px solid var(--border);
+  background: #20251d;
+}
+
+.public-driver-stats .member-stats-recent li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.public-driver-stats .member-stats-position {
+  display: grid;
+  gap: .15rem;
+  min-width: 4.5rem;
+  padding: .3rem .5rem;
+  border: 1px solid var(--border);
+  background: #181a15;
+  text-align: center;
+}
+
+.public-driver-stats .member-stats-position strong {
+  margin-left: 0;
+  font-size: 1rem;
+}

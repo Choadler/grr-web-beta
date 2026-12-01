@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { MemberDriverStats } from '../components/MemberDriverStats'
 import { fetchJson } from '../services/http'
+import { leagueNames } from '../services/memberAccount'
 import type { DriverRecord } from '../services/memberAccount'
 
-type PublicProfile = { name: string; claimed: boolean | null; records: DriverRecord[] }
+type PublicProfile = { name: string; claimed: boolean | null; avatar: string | null; records: DriverRecord[] }
 
 export function DriverProfilePage() {
   const [params] = useSearchParams()
@@ -28,15 +29,28 @@ export function DriverProfilePage() {
 
   return <section className="admin-dashboard member-page my-grr" aria-labelledby="public-driver-title">
     <div className="container">
-      <p className="eyebrow">Driver Profile</p>
-      <h1 id="public-driver-title">{profile?.name || name || 'Find a Driver'}</h1>
-      {profile ? <>
-        <div className="driver-profile-status">
-          <p>{profile.claimed === null ? 'Multiple driver records match this name' : profile.claimed ? 'Claimed profile' : 'Unclaimed profile'}</p>
+      <div className="member-panel my-grr-profile public-driver-profile">
+        <div className="member-identity">
+          {profile?.avatar
+            ? <img src={profile.avatar} alt="" width="80" height="80" referrerPolicy="no-referrer" />
+            : <span className="public-driver-initials" aria-hidden="true">
+                {(profile?.name || name).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => [...part][0]).join('')}
+              </span>}
+          <div>
+            <p className="eyebrow">Driver Profile</p>
+            <h1 id="public-driver-title">{profile?.name || name || 'Find a Driver'}</h1>
+            {profile && <p className="public-driver-claim" data-claimed={profile.claimed === true}>
+              {profile.claimed === null ? 'Multiple driver records match this name' : profile.claimed ? 'Claimed profile' : 'Unclaimed profile'}
+            </p>}
+          </div>
         </div>
-        {profile.records.length > 0 && <MemberDriverStats links={profile.records} publicProfile />}
-      </> : name && !current ? <p role="status">Loading driver profile…</p> : <p>Driver profile unavailable.</p>}
-      <Link to="/driver-history">Browse Driver History</Link>
+        {profile && profile.records.length > 0 && <ul className="public-driver-leagues" aria-label="Racing series">
+          {profile.records.map((record) => <li key={record.league}>{leagueNames[record.league]}</li>)}
+        </ul>}
+        {!profile && (name && !current ? <p role="status">Loading driver profile…</p> : <p>Driver profile unavailable.</p>)}
+      </div>
+      {profile && profile.records.length > 0 && <MemberDriverStats links={profile.records} publicProfile />}
+      <Link className="button button--secondary" to="/driver-history">Browse Driver History</Link>
     </div>
   </section>
 }
