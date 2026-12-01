@@ -353,7 +353,7 @@ function Header({ identity, member }: { identity: AdminIdentity | null; member: 
             })}
           </ul>
           <AdminSessionControls identity={identity} className="admin-session--mobile" />
-          {window.location.hostname !== adminHostname && <MemberNavigation member={member} placement="mobile" />}
+          {window.location.hostname !== adminHostname && <MemberNavigation key={String(open)} member={member} placement="mobile" onNavigate={closeMenu} />}
         </nav>
         <AdminSessionControls identity={identity} className="admin-session--desktop" />
         {window.location.hostname !== adminHostname && <MemberNavigation member={member} placement="desktop" />}
