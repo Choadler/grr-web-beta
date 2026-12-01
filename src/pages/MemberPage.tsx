@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { externalLinks } from '../config/site'
 import { accountMessage, accountRequest, adminPanel, driverHistory, leagueNames } from '../services/memberAccount'
 import type { Dashboard } from '../services/memberAccount'
+import { MemberDriverStats } from '../components/MemberDriverStats'
 import '../styles/member.css'
 
 const api = '/api/account'
@@ -102,6 +103,7 @@ export function MemberPage() {
               <button className="button button--secondary" disabled={busy} onClick={() => void action('/sign-out', {}, 'Signed out.')}>Sign Out</button>
             </div>
           </div>
+          <MemberDriverStats links={dashboard.links} />
           <div className="member-panel my-grr-verification">
             <h2>Driver Verification</h2>
             {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}

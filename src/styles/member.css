@@ -475,3 +475,60 @@
 @media (max-width: 480px) {
   .member-signin-actions .button { width: 100%; }
 }
+
+.member-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: .85rem;
+}
+
+.member-stats-league {
+  min-width: 0;
+  padding: 1rem;
+  background: #181a15;
+  border: 1px solid var(--border);
+}
+
+.member-stats-league h3 {
+  margin: 0;
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.member-stats-caption {
+  margin: .25rem 0 0;
+  font-size: .85rem;
+}
+
+.member-stats-league dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  margin: .85rem 0;
+}
+
+.member-stats-league dt {
+  font-size: .85rem;
+}
+
+.member-stats-league dd {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.member-stats-latest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .65rem;
+  margin: .75rem 0;
+  padding-top: .65rem;
+  border-top: 1px solid var(--border);
+}
+
+.member-stats-latest span {
+  color: var(--green);
+  font-weight: 700;
+}

@@ -121,10 +121,11 @@ export function calculateDriverHistory(
   dataset: ComparisonDataset,
   driver: DriverOption,
   filters: ComparisonFilters,
+  sourceDriverId?: string,
 ) {
   const races = filteredRaces(dataset, filters)
     .flatMap((race) => {
-      const result = race.results.find((item) => item.driverKey === driver.key)
+      const result = race.results.find((item) => sourceDriverId === undefined ? item.driverKey === driver.key : item.sourceDriverId === sourceDriverId)
       return result ? [{ race, result }] : []
     })
     .sort((a, b) => b.race.date.localeCompare(a.race.date) || (b.race.round ?? 0) - (a.race.round ?? 0))
