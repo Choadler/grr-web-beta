@@ -94,7 +94,7 @@ export async function onRequestGet({ env, params }) {
   return json({ photos: await listPhotos(env.INDYCAR_DB) })
 }
 
-export async function onRequestPost({ request, env, params, waitUntil }) {
+export async function onRequestPost({ request, env, params, waitUntil, data }) {
   const missing = missingBinding(env)
   if (missing) return json({ error: missing }, 503)
   if (pathParts(params).length) return json({ error: 'Gallery admin route not found.' }, 404)
@@ -106,7 +106,7 @@ export async function onRequestPost({ request, env, params, waitUntil }) {
       ).all()
       const photos = pending.results
       if (photos.length) {
-        const reviewer = request.headers.get('Cf-Access-Authenticated-User-Email') || 'admin'
+        const reviewer = 'discord:' + data.memberAdmin.discord_id
         const statement = env.INDYCAR_DB.prepare(
           "UPDATE gallery_photos SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=? AND status='pending'",
         )
@@ -132,7 +132,7 @@ export async function onRequestPost({ request, env, params, waitUntil }) {
     if (!photo) return json({ error: 'Photo not found.' }, 404)
 
     if (body.action === 'approve' || body.action === 'reject') {
-      const reviewer = request.headers.get('Cf-Access-Authenticated-User-Email') || 'admin'
+      const reviewer = 'discord:' + data.memberAdmin.discord_id
       await env.INDYCAR_DB.prepare(
         'UPDATE gallery_photos SET status=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=?',
       )

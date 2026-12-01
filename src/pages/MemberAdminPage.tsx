@@ -3,7 +3,7 @@ import { accountMessage, accountRequest, leagueNames } from '../services/memberA
 import type { Claim, DriverRecord } from '../services/memberAccount'
 
 const api = '/admin/api/accounts'
-const start = api + '/auth/start'
+const start = '/api/account/auth/start'
 interface AdminUser {
   id: string; discord_id: string; username: string; nickname?: string; display_name?: string
   permission: string; status: string; membership: string; roles: string; created_at: number; verified_at: number
@@ -27,7 +27,10 @@ export function MemberAdminSignIn() {
   return <section className="admin-dashboard member-page"><div className="container">
     <p className="eyebrow">Grassroots Racing Administration</p><h1>Administrator Sign In</h1>
     {error && <p role="alert">{accountMessage(error)}</p>}
-    <a className="button" href={start}>Sign In with Discord</a>
+    <div className="member-actions">
+      {error !== 'admin_required' && <a className="button" href={start}>Sign In with Discord</a>}
+      <a className="button button--secondary" href="/my-grr">My GRR</a>
+    </div>
   </div></section>
 }
 
@@ -83,9 +86,6 @@ export function MemberAdminPage() {
     <p className="eyebrow">Grassroots Racing Administration</p><h1>Member Accounts</h1>
     <div className="member-actions"><a href="/admin">Admin Dashboard</a>
       <a href={start}>{data ? 'Renew Discord Session' : 'Sign In with Discord'}</a>
-      {data && <button className="button button--secondary" onClick={() => {
-        void accountRequest(api + '/sign-out', {}).then(() => window.location.assign('/admin/sign-in')).catch((failure: Error) => setError(failure.message))
-      }}>Sign Out of Admin</button>}
     </div>
     {error && <p role="alert">{accountMessage(error)}</p>}
     {notice && <p role="status">{notice}</p>}

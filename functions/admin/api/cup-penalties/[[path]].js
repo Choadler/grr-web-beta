@@ -38,14 +38,14 @@ export async function onRequestGet({ env, request }) {
   }
 }
 
-export async function onRequestPost({ env, request }) {
+export async function onRequestPost({ env, request, data }) {
   if (!env.INDYCAR_DB) return json({ error: 'Cup penalty data is not configured.' }, 503)
   const db = env.INDYCAR_DB
   try {
     const body = await request.json()
     const seasonId = text(body.seasonId)
     if (!seasonId) return json({ error: 'A Cup season is required.' }, 400)
-    const actor = request.headers.get('Cf-Access-Authenticated-User-Email') || 'GRR administrator'
+    const actor = 'discord:' + data.memberAdmin.discord_id
 
     if (body.action === 'createPenalty') {
       const driverId = integer(body.driverId), adjustment = integer(body.adjustment), eventId = text(body.eventId)

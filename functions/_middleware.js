@@ -1,4 +1,4 @@
-import { session } from './_shared/member-auth.js'
+import { adminSession, oauthOrigin } from './_shared/member-auth.js'
 import { AccountError, json, privateHeaders, redirect, sameOrigin } from './_shared/member-security.js'
 
 const publicHostname = 'www.grassrootsracing.org'
@@ -32,36 +32,24 @@ export async function onRequest(context) {
     return Response.redirect(target.toString(), 308)
   }
 
-  if (adminPath && url.hostname === publicHostname) {
-    url.hostname = adminHostname
-    return Response.redirect(url.toString(), 308)
-  }
-
-  // Access protects the canonical admin hostname, but Pages also serves the
-  // same Functions from its public pages.dev hostname. Never allow an admin
-  // request to reach a Function through an unprotected deployment hostname.
-  const discordAdminMode = context.env?.GRR_ADMIN_AUTH_MODE === 'discord'
-  const previewAdmin = discordAdminMode && context.env?.GRR_ADMIN_ORIGIN === url.origin
-  if (adminPath && url.hostname !== adminHostname && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1' && !previewAdmin) {
-    return new Response('Not found.', { status: 404 })
-  }
-
-  // The www hostname is the canonical public origin. Keep administration on
-  // the bare hostname, where Cloudflare Access protects the dashboard and API.
-  if (url.hostname === adminHostname && !adminPath && !isStaticAssetPath(url.pathname)) {
+  if (url.hostname === adminHostname && !isStaticAssetPath(url.pathname)) {
     url.hostname = publicHostname
     return Response.redirect(url.toString(), 308)
   }
 
-  const accountApi = url.pathname === '/admin/api/accounts' || url.pathname.startsWith('/admin/api/accounts/')
-  if (adminPath && discordAdminMode && !accountApi && url.pathname !== '/admin/sign-in') {
-    const api = url.pathname.startsWith('/admin/api/')
-    const mutation = !['GET','HEAD','OPTIONS'].includes(context.request.method)
+  if (adminPath) {
     try {
-      if (mutation) sameOrigin(context.request)
-      context.data.memberAdmin = await session(context.request, context.env, 'admin', { required: mutation })
+      if (url.origin !== oauthOrigin(context.env, 'member')) {
+        return new Response('Not found.', { status: 404, headers: privateHeaders })
+      }
+      if (url.pathname !== '/admin/sign-in') {
+        const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(context.request.method)
+        if (mutation) sameOrigin(context.request)
+        context.data.memberAdmin = await adminSession(context.request, context.env, { required: mutation })
+      }
     } catch (error) {
       const code = error instanceof AccountError ? error.message : 'unavailable'
+      const api = url.pathname === '/admin/api' || url.pathname.startsWith('/admin/api/')
       return api ? json({ error: code }, error instanceof AccountError ? error.status : 503) :
         redirect('/admin/sign-in?account=' + encodeURIComponent(code))
     }

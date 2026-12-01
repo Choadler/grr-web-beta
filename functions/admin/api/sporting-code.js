@@ -59,7 +59,7 @@ export async function onRequestGet({ request, env }) {
   return json(await state(env.INDYCAR_DB, league))
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, data }) {
   const league = leagueFrom(request)
   if (!league) return json({ error: 'Unknown league.' }, 400)
   if (!env.INDYCAR_DB) return json({ error: 'Sporting codes are not configured.' }, 503)
@@ -76,7 +76,7 @@ export async function onRequestPost({ request, env }) {
       await db.prepare(`INSERT INTO sporting_code_documents (league,draft_json,draft_updated_at) VALUES (?,?,?)
         ON CONFLICT(league) DO UPDATE SET draft_json=excluded.draft_json,draft_updated_at=excluded.draft_updated_at`).bind(league, encoded, now).run()
     } else {
-      const publishedBy = request.headers.get('Cf-Access-Authenticated-User-Email') || 'GRR administrator'
+      const publishedBy = 'discord:' + data.memberAdmin.discord_id
       await db.batch([
         db.prepare(`INSERT INTO sporting_code_documents (league,draft_json,published_json,draft_updated_at,published_at,published_by) VALUES (?,?,?,?,?,?)
           ON CONFLICT(league) DO UPDATE SET draft_json=excluded.draft_json,published_json=excluded.published_json,draft_updated_at=excluded.draft_updated_at,published_at=excluded.published_at,published_by=excluded.published_by`).bind(league, encoded, encoded, now, now, publishedBy),

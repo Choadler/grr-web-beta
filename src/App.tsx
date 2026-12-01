@@ -54,69 +54,16 @@ import {
   IndyStandingsPage,
 } from './pages/league/LeaguePages'
 
-type AdminIdentity = {
-  email: string
-  name?: string
-}
-
 const publicHostname = 'www.grassrootsracing.org'
 const adminHostname = 'grassrootsracing.org'
-const adminSessionMarker = 'grr_admin_session'
-
-type StoredAdminIdentity = AdminIdentity & {
-  expiresAt: number
-}
-
-function readAdminSessionMarker(): AdminIdentity | null {
-  if (typeof document === 'undefined') return null
-
-  const encoded = document.cookie
-    .split('; ')
-    .find((cookie) => cookie.startsWith(`${adminSessionMarker}=`))
-    ?.slice(adminSessionMarker.length + 1)
-
-  if (!encoded) return null
-
-  try {
-    const stored = JSON.parse(decodeURIComponent(encoded)) as Partial<StoredAdminIdentity>
-    if (typeof stored.email !== 'string' || typeof stored.expiresAt !== 'number') return null
-    if (stored.expiresAt <= Date.now()) {
-      clearAdminSessionMarker()
-      return null
-    }
-    return { email: stored.email, name: stored.name }
-  } catch {
-    clearAdminSessionMarker()
-    return null
-  }
-}
-
-function writeAdminSessionMarker(identity: AdminIdentity, expiresAt: number) {
-  const value = encodeURIComponent(JSON.stringify({ ...identity, expiresAt }))
-  const domain = window.location.hostname.endsWith('grassrootsracing.org')
-    ? '; Domain=.grassrootsracing.org; Secure'
-    : ''
-  document.cookie = `${adminSessionMarker}=${value}; Path=/; Expires=${new Date(expiresAt).toUTCString()}; SameSite=Lax${domain}`
-}
-
-function clearAdminSessionMarker() {
-  const domain = window.location.hostname.endsWith('grassrootsracing.org')
-    ? '; Domain=.grassrootsracing.org; Secure'
-    : ''
-  document.cookie = `${adminSessionMarker}=; Path=/; Max-Age=0; SameSite=Lax${domain}`
-}
-
-const isAdminPath = (pathname: string) =>
-  pathname === '/admin' || pathname.startsWith('/admin/')
 
 function canonicalProductionUrl(location: ReturnType<typeof useLocation>) {
   const { hostname } = window.location
   if (hostname !== publicHostname && hostname !== adminHostname) return null
 
-  const targetHostname = isAdminPath(location.pathname) ? adminHostname : publicHostname
-  if (hostname === targetHostname) return null
+  if (hostname === publicHostname) return null
 
-  return `https://${targetHostname}${location.pathname}${location.search}${location.hash}`
+  return `https://${publicHostname}${location.pathname}${location.search}${location.hash}`
 }
 
 function NavigationBoundary({ children }: { children: React.ReactNode }) {
@@ -132,8 +79,7 @@ function NavigationBoundary({ children }: { children: React.ReactNode }) {
     if (!targetUrl && !preserveScroll) window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
   }, [location.pathname, location.search, preserveScroll, targetUrl])
 
-  // Do not mount a public page on the Access-protected admin origin (or vice
-  // versa). Mounting it briefly can start API calls against the wrong origin.
+  // Wait for the canonical origin before rendering routes that call its APIs.
   if (targetUrl) {
     return (
       <main id="main-content" className="container">
@@ -143,63 +89,6 @@ function NavigationBoundary({ children }: { children: React.ReactNode }) {
   }
 
   return children
-}
-
-function useAdminIdentity() {
-  const [identity, setIdentity] = useState<AdminIdentity | null>(() => readAdminSessionMarker())
-
-  useEffect(() => {
-    // The Access identity endpoint is available on the protected admin host.
-    // Public pages live on www, so they use the short-lived shared marker that
-    // was written after Access verified the session on the admin host.
-    if (window.location.hostname === publicHostname) {
-      return
-    }
-
-    const controller = new AbortController()
-    fetch('/cdn-cgi/access/get-identity', {
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) return null
-        const payload = (await response.json()) as Record<string, unknown>
-        if (typeof payload.email !== 'string') return null
-
-        const expirationSeconds = Number(payload.exp)
-        const expiresAt = Number.isFinite(expirationSeconds)
-          ? expirationSeconds * 1000
-          : Date.now() + 24 * 60 * 60 * 1000
-
-        return {
-          identity: {
-            email: payload.email,
-            name: typeof payload.name === 'string' ? payload.name : undefined,
-          },
-          expiresAt,
-        }
-      })
-      .then((admin) => {
-        if (controller.signal.aborted) return
-        if (!admin) {
-          clearAdminSessionMarker()
-          setIdentity(null)
-          return
-        }
-        writeAdminSessionMarker(admin.identity, admin.expiresAt)
-        setIdentity(admin.identity)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted && window.location.hostname === adminHostname) {
-          clearAdminSessionMarker()
-          setIdentity(null)
-        }
-      })
-    return () => controller.abort()
-  }, [])
-
-  return identity
 }
 
 const External = ({
@@ -225,29 +114,7 @@ const External = ({
     <span className="sr-only"> (opens in a new tab)</span>
   </a>
 )
-function AdminSessionControls({ identity, className = '' }: { identity: AdminIdentity | null; className?: string }) {
-  if (!identity) return null
-  return (
-    <div className={`admin-session ${className}`.trim()} aria-label="Administrator session">
-      <span className="admin-session__identity" title={identity.email}>
-        <small>Signed in</small>
-        <strong>Admin</strong>
-      </span>
-      <Link className="admin-session__dashboard" to="/admin">
-        Dashboard
-      </Link>
-      <a
-        className="admin-session__signout"
-        href={`https://${adminHostname}/cdn-cgi/access/logout`}
-        onClick={clearAdminSessionMarker}
-      >
-        Sign out
-      </a>
-    </div>
-  )
-}
-
-function Header({ identity, member }: { identity: AdminIdentity | null; member: MemberProfile | null | undefined }) {
+function Header({ member }: { member: MemberProfile | null | undefined }) {
   const { isActive } = useLeagueStatus()
   const activeNavigation = navigation.filter(({ league }) => !league || isActive(league))
   const location = useLocation()
@@ -361,11 +228,9 @@ function Header({ identity, member }: { identity: AdminIdentity | null; member: 
               )
             })}
           </ul>
-          <AdminSessionControls identity={identity} className="admin-session--mobile" />
-          {window.location.hostname !== adminHostname && <MemberNavigation key={String(open)} member={member} placement="mobile" onNavigate={closeMenu} />}
+          <MemberNavigation key={String(open)} member={member} placement="mobile" onNavigate={closeMenu} />
         </nav>
-        <AdminSessionControls identity={identity} className="admin-session--desktop" />
-        {window.location.hostname !== adminHostname && <MemberNavigation member={member} placement="desktop" />}
+        <MemberNavigation member={member} placement="desktop" />
         <button
           className="menu-toggle"
           type="button"
@@ -748,12 +613,11 @@ function Missing() {
   )
 }
 function SiteApp() {
-  const adminIdentity = useAdminIdentity()
-  const member = useMemberProfile(window.location.hostname !== adminHostname)
+  const member = useMemberProfile(true)
   return (
     <>
       <Seo />
-      <Header identity={member?.admin || window.location.hostname === adminHostname ? adminIdentity : null} member={member} />
+      <Header member={member} />
       <SponsorMarquee />
       <SimpaticoSplash />
       <main id="main-content" tabIndex={-1}>

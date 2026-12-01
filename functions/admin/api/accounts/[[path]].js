@@ -1,11 +1,11 @@
-import { oauth, oauthOrigin, session, signOut, synchronize } from '../../../_shared/member-auth.js'
+import { synchronize } from '../../../_shared/member-auth.js'
 import { approveClaim, driverRecord, normalizeIndex, settings, validateMappings } from '../../../_shared/member-drivers.js'
 import { AccountError, audit, bind, idPattern, json, now, readInput } from '../../../_shared/member-security.js'
 
 const accountId = (value) => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value)
 const columns = 'id,discord_id,username,display_name,nickname,roles,membership,verified_at,status,permission,deletion_requested,created_at'
 const superOnly = (actor) => {
-  if (actor.permission !== 'super' || now() - actor.session_at > 3600) throw new AccountError('super_reauth_required', 403)
+  if (actor.permission !== 'super' || !Number.isFinite(actor.session_at) || now() - actor.session_at > 3600) throw new AccountError('super_reauth_required', 403)
 }
 
 async function view(db, env, url) {
@@ -118,15 +118,13 @@ async function manage(db, env, actor, input) {
   await db.batch(mutations)
 }
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest({ request, env, params, data }) {
   const path = (params.path ?? []).join('/')
   try {
-    if (request.method === 'GET' && (path === 'auth/start' || path === 'auth/callback')) return oauth(request, env, 'admin', path.slice(5))
+    const actor = data?.memberAdmin
+    if (!actor) throw new AccountError('sign_in_required', 401)
     const url = new URL(request.url)
-    if (url.origin !== oauthOrigin(env, 'admin')) throw new AccountError('configuration', 503)
     const input = request.method === 'POST' ? await readInput(request) : null
-    if (input && path === 'sign-out') return json({}, 200, { 'Set-Cookie': await signOut(request, env, 'admin') })
-    const actor = await session(request, env, 'admin', { required: Boolean(input) })
     if (request.method === 'GET' && path === 'session') return json({ permission: actor.permission, name: actor.nickname || actor.username })
     if (path === '' && request.method === 'GET') return json(await view(env.INDYCAR_DB, env, url))
     if (path === '' && input) {

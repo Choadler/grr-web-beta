@@ -22,8 +22,7 @@ export function driverHistory(name: string) {
   return '/driver-history?' + new URLSearchParams({ driver1: driverKey(name) })
 }
 
-export const adminPanel = window.location.hostname === 'www.grassrootsracing.org'
-  ? 'https://grassrootsracing.org/admin' : '/admin'
+export const adminPanel = '/admin'
 
 const messages: Record<string, string> = {
   sign_in_required: 'Sign in to access your account.',

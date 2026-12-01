@@ -2,83 +2,11 @@ import {
   announcementHistory, enqueueManual, requestAnnouncementDelivery, retryAnnouncement,
 } from '../../../_shared/gtDiscord.js'
 
-const origin = 'https://grassrootsracing.org'
 const json = (value, status = 200) => Response.json(value, {
   status, headers: { 'Cache-Control': 'no-store' },
 })
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 const validId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 200
-
-const decode = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0))
-
-async function accessKeys(host) {
-  try {
-    const response = await fetch(host + '/cdn-cgi/access/certs', {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(3000),
-      headers: { Accept: 'application/json' },
-    })
-    if (!response.ok) return null
-    const { keys } = await response.json()
-    return Array.isArray(keys) ? keys : null
-  } catch {
-    return null
-  }
-}
-
-async function administrator(request, env) {
-  // The canonical host is Access-protected. Validate the same application's
-  // signed identity before allowing the webhook side effect.
-  const headerToken = request.headers.get('Cf-Access-Jwt-Assertion')
-  const cookieTokens = (request.headers.get('Cookie') ?? '').split(';')
-    .map((cookie) => cookie.trim())
-    .filter((cookie) => cookie.startsWith('CF_Authorization='))
-    .map((cookie) => cookie.slice('CF_Authorization='.length))
-  const team = env.GT_DISCORD_ACCESS_TEAM?.trim()
-  const audience = env.GT_DISCORD_ACCESS_AUD?.trim()
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team ?? '') || !audience) return { reason: 'ACCESS-CONFIG' }
-  const issuer = 'https://' + team
-  let reason = 'ACCESS-TOKEN-MISSING'
-  let teamKeys
-  let siteKeys
-  for (const assertion of new Set([headerToken, ...cookieTokens])) {
-    if (!assertion) continue
-    reason = 'ACCESS-TOKEN-FORMAT'
-    try {
-      const [header, payload, signature, extra] = assertion.split('.')
-      if (!signature || extra !== undefined) continue
-      const decoder = new TextDecoder()
-      const claims = JSON.parse(decoder.decode(decode(payload)))
-      const { alg, kid } = JSON.parse(decoder.decode(decode(header)))
-      const now = Date.now() / 1000
-      if (alg !== 'RS256') continue
-      reason = 'ACCESS-ISSUER'
-      if (claims.iss !== issuer && claims.iss !== issuer + '/') continue
-      reason = 'ACCESS-AUDIENCE'
-      if (!Array.isArray(claims.aud) || !claims.aud.includes(audience)) continue
-      reason = 'ACCESS-TOKEN-TIME'
-      if (!(claims.exp > now) || (claims.nbf && claims.nbf > now)) continue
-      reason = 'ACCESS-KEYS'
-      const findKey = (keys) => keys?.find((key) => key.kid === kid && key.kty === 'RSA')
-      const primary = await (teamKeys ??= accessKeys(issuer))
-      // Cloudflare also serves the team's rotating Access keys on the protected host.
-      const secondary = findKey(primary) ? null : await (siteKeys ??= accessKeys(origin))
-      const jwk = findKey(primary) ?? findKey(secondary)
-      if (primary || secondary) reason = 'ACCESS-KEY-ID'
-      if (!jwk) continue
-      reason = 'ACCESS-SIGNATURE'
-      const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-      const key = await crypto.subtle.importKey('jwk', jwk, algorithm, false, ['verify'])
-      const verified = await crypto.subtle.verify(algorithm, key, decode(signature), new TextEncoder().encode(header + '.' + payload))
-      if (!verified) continue
-      reason = 'ACCESS-IDENTITY'
-      if (validId(claims.email)) return { actor: claims.email.toLowerCase() }
-    } catch {
-      // Try the other signed token supplied by Access, if present.
-    }
-  }
-  return { reason }
-}
 
 async function readBody(request) {
   const reader = request.body?.getReader()
@@ -103,12 +31,11 @@ async function readBody(request) {
   }
 }
 
-export async function onRequest({ env, request }) {
-  if (new URL(request.url).origin !== origin) return json({ error: 'Use the canonical GRR admin site.' }, 403)
-  if (!env.GT_DISCORD_ACCESS_TEAM || !env.GT_DISCORD_ACCESS_AUD)
-    return json({ error: 'Configure the GT Discord Cloudflare Access settings.' }, 503)
-  const { actor, reason } = await administrator(request, env)
-  if (!actor) return json({ error: `A valid GRR administrator session is required. (${reason})` }, 403)
+export async function onRequest({ env, request, data }) {
+  const admin = data?.memberAdmin
+  if (!admin) return json({ error: 'A valid GRR administrator session is required.' }, 403)
+  const actor = 'discord:' + admin.discord_id
+  const origin = new URL(request.url).origin
   const db = env.INDYCAR_DB
   if (!db) return json({ error: 'The GT scoring database is unavailable.' }, 503)
   try {

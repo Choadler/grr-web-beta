@@ -28,7 +28,7 @@ export async function onRequestGet({ env, params }) {
   return json({ inquiries: await listInquiries(env.INDYCAR_DB) })
 }
 
-export async function onRequestPost({ request, env, params }) {
+export async function onRequestPost({ request, env, params, data }) {
   if (!env.INDYCAR_DB || !env.GALLERY_BUCKET) return json({ error: 'Sponsorship storage is not configured.' }, 503)
   if (parts(params).length) return json({ error: 'Sponsorship admin route not found.' }, 404)
   try {
@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env, params }) {
       const status = String(body.status || '')
       const notes = String(body.adminNotes || '').trim().slice(0, 4000)
       if (!statuses.has(status)) return json({ error: 'Select a valid inquiry status.' }, 400)
-      const reviewer = request.headers.get('Cf-Access-Authenticated-User-Email') || 'admin'
+      const reviewer = 'discord:' + data.memberAdmin.discord_id
       await env.INDYCAR_DB.prepare('UPDATE sponsorship_inquiries SET status=?,admin_notes=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=?').bind(status, notes, reviewer, id).run()
     } else if (body.action === 'delete') {
       const logos = await env.INDYCAR_DB.prepare('SELECT object_key AS objectKey FROM sponsorship_logos WHERE inquiry_id=?').bind(id).all()

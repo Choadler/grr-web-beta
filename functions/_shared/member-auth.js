@@ -239,7 +239,13 @@ export async function session(request, env, audience, { required = false, sync =
   if (!sync) return row
   const fresh = await synchronize(env, row, required)
   if (audience === 'admin' && fresh.permission === 'user') throw new AccountError('admin_required', 403)
-  return fresh
+  return { ...fresh, session_at: row.session_at }
+}
+
+export async function adminSession(request, env, options) {
+  const actor = await session(request, env, 'member', options)
+  if (!['admin', 'super'].includes(actor.permission)) throw new AccountError('admin_required', 403)
+  return actor
 }
 
 export async function signOut(request, env, audience) {
