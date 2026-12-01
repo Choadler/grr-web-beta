@@ -30,8 +30,9 @@ function discordFailure(diagnostic) {
 async function discord(stage, url, options = {}) {
   let response
   try {
-    response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(6000) })
+    response = await fetch(url, { ...options, redirect: 'manual', signal: AbortSignal.timeout(6000) })
   } catch { throw discordFailure(stage + '_network') }
+  if (response.status >= 300 && response.status < 400) throw discordFailure(stage + '_redirect')
   if (response.status === 429) {
     const error = discordFailure(stage + '_http_429')
     const retry = Number(response.headers.get('Retry-After')) || Number((await response.json().catch(() => ({}))).retry_after)
