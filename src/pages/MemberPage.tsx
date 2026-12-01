@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
 import { externalLinks } from '../config/site'
 import { accountMessage, accountRequest, adminPanel, driverHistory, leagueNames } from '../services/memberAccount'
-import type { Dashboard, DriverRecord } from '../services/memberAccount'
+import type { Dashboard } from '../services/memberAccount'
 import '../styles/member.css'
 
 const api = '/api/account'
@@ -15,15 +14,12 @@ export function MemberPage() {
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [query, setQuery] = useState('')
-  const [matches, setMatches] = useState<DriverRecord[]>()
-  const [selected, setSelected] = useState<DriverRecord>()
-  const [explanation, setExplanation] = useState('')
-  const [showSuggestions, setShowSuggestions] = useState(true)
   const [confirmDeletion, setConfirmDeletion] = useState(false)
 
   const refresh = useCallback(() => {
-    void accountRequest<Dashboard>(api).then(setDashboard).catch((failure: Error) => {
+    void accountRequest<Dashboard>(api).then((result) => setDashboard((previous) =>
+      result.matching === 'unchecked' && previous ? { ...result, matching: previous.matching } : result
+    )).catch((failure: Error) => {
       if (['membership_required', 'sign_in_required', 'suspended', 'deletion_requested'].includes(failure.message)) setDashboard(undefined)
       setError((existing) => existing || failure.message)
     }).finally(() => setLoading(false))
@@ -50,8 +46,7 @@ export function MemberPage() {
         window.dispatchEvent(new Event('grr-session-change'))
       } else {
         setDashboard(result)
-        setSelected(undefined)
-        if (path === '/claims') window.dispatchEvent(new Event('grr-session-change'))
+        if (path === '/sync') window.dispatchEvent(new Event('grr-session-change'))
       }
       setNotice(success)
     } catch (failure) {
@@ -63,20 +58,6 @@ export function MemberPage() {
       setError(code)
     } finally { setBusy(false) }
   }
-
-  async function search(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try { setMatches(await accountRequest<DriverRecord[]>(api + '/drivers?' + new URLSearchParams({ q: query }))) }
-    catch (failure) { setError((failure as Error).message) }
-    finally { setBusy(false) }
-  }
-
-  const suggestions = dashboard?.suggestions.filter((record) =>
-    !dashboard.links.some((link) => link.league === record.league) &&
-    !dashboard.claims.some((claim) => claim.league === record.league && claim.status === 'pending')
-  ) ?? []
 
   return <section className="admin-dashboard member-page my-grr" aria-labelledby="my-grr-title">
     <div className="container">
@@ -124,28 +105,21 @@ export function MemberPage() {
           <div className="member-panel my-grr-verification">
             <h2>Driver Verification</h2>
             {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
-            {showSuggestions && suggestions.length > 0 &&
-              <section className="driver-group"><h3>Suggested profiles</h3><p>Based on your Discord name.</p>
-                <ul className="driver-rows">{suggestions
-                  .map((record) => <li key={record.league + record.driver_key}>
-                    <div><strong>{record.name}</strong><span>{leagueNames[record.league]}</span></div>
-                    <button className="button button--secondary" disabled={busy} onClick={() => void action('/claims', { ...record, confirmed: true }, 'Driver claim recorded.')}>Yes, This Is Me</button>
-                  </li>)}</ul>
-                <button className="driver-dismiss" onClick={() => setShowSuggestions(false)}>Continue without linking</button>
-              </section>}
-            <section className="driver-group">
-            <h3>Find a driver record</h3>
-            <form className="member-search-form" onSubmit={search} id="member-driver-search">
-              <label>Driver name or iRacing customer ID<input required minLength={2} maxLength={100} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-              <button className="button" disabled={busy}>Search records</button>
-            </form>
-            {matches && (matches.length ? <ul className="driver-rows">{matches.map((record) => <li key={record.league + record.driver_key}><div><strong>{record.name}</strong><span>{leagueNames[record.league]} · {record.driver_key}</span></div><button className="button button--secondary" disabled={busy} onClick={() => setSelected(record)} aria-label={'Select ' + record.name + ', ' + leagueNames[record.league] + ', ' + record.driver_key}>Select record</button></li>)}</ul> : <p role="status">No driver records matched.</p>)}
-            {selected && <form className="driver-claim-form" onSubmit={(event) => { event.preventDefault(); void action('/claims', { ...selected, explanation }, 'Driver claim recorded.') }}>
-              <p>Request ownership of {selected.name} · {leagueNames[selected.league]}.</p>
-              <label>Explanation (optional)<textarea maxLength={500} value={explanation} onChange={(event) => setExplanation(event.target.value)} /></label>
-              <button className="button" disabled={busy}>Submit Claim</button>
-            </form>}
-            </section>
+            {dashboard.matching === 'name_required' && <p>
+              We need your first and last name to link your driver records. Add both to your nickname in the GRR Discord server.
+              You can keep a quoted nickname or a car number with a #, such as Alex “Ace” Morgan #41.
+              Then refresh your Discord membership above.
+            </p>}
+            {dashboard.matching === 'no_match' && <p>
+              We couldn’t find a driver record for your Discord nickname. Check that it includes your first and last name
+              as they appear in the race results, then refresh your Discord membership above.
+            </p>}
+            {!dashboard.links.length && dashboard.matching === 'matched' && <p>
+              We found a possible match that couldn’t be linked automatically. Contact GRR staff for help.
+            </p>}
+            {!dashboard.links.length && ['indexing', 'unchecked'].includes(dashboard.matching) && <p>
+              Automatic matching hasn’t finished. Refresh your Discord membership above to try again.
+            </p>}
             {dashboard.claims.length > 0 && <section className="driver-group"><h3>Claim status</h3><ul className="driver-rows">{dashboard.claims.map((claim) =>
               <li key={claim.id}><div><strong>{claim.name}</strong><span>{leagueNames[claim.league]}{claim.dispute ? ' · Dispute' : ''}</span>{claim.reason && <p>{claim.reason}</p>}</div><div className="driver-claim-actions"><span className="driver-status" data-status={claim.status}>{claim.status}</span>{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')}>Withdraw</button>}</div></li>)}</ul></section>}
           </div>

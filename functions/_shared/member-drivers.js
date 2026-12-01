@@ -81,19 +81,25 @@ export function automaticCandidate(candidates, target) {
 }
 
 
+export function driverMatchKey(account) {
+  const name = account.nickname || account.display_name
+  const key = name ? normalizeDriverName(name) : ''
+  const parts = key.split(' ')
+  return key.length <= 100 && parts.length >= 2 &&
+    parts.every((part) => /^[\p{L}\p{M}'-]{2,}$/u.test(part)) ? key : ''
+}
+
 export async function linkMatchingDrivers(db, account) {
   const name = account.nickname || account.display_name
-  if (!name) return
-  const key = normalizeDriverName(name)
-  const parts = key.split(' ')
-  if (key.length > 100 || parts.length < 2 || !parts.every((part) => /^[\p{L}\p{M}'-]{2,}$/u.test(part))) return
+  const key = driverMatchKey(account)
+  if (!key) return 'name_required'
 
   // Work through a bounded backlog before deciding whether a name is unique.
   const batchSize = 50
   for (let batch = 0; batch < 10; batch++) {
     if (await normalizeIndex(db, batchSize) < batchSize) break
   }
-  if (await bind(db, 'SELECT 1 FROM member_driver_names WHERE normalized IS NULL LIMIT 1').first()) return
+  if (await bind(db, 'SELECT 1 FROM member_driver_names WHERE normalized IS NULL LIMIT 1').first()) return 'indexing'
   const matches = await searchDrivers(db, name, true)
   const customerIds = new Set(matches.filter((record) => record.league !== 'cup').map((record) => record.driver_key))
   for (const league of leagues) {
@@ -125,6 +131,7 @@ export async function linkMatchingDrivers(db, account) {
         time, account.id, league, driver.driver_key),
     ])
   }
+  return matches.length ? 'matched' : 'no_match'
 }
 
 export async function driverRecord(db, league, key) {

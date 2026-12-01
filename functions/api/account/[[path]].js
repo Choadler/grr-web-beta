@@ -1,22 +1,21 @@
 import { oauth, oauthOrigin, session, signOut, synchronize } from '../../_shared/member-auth.js'
-import { linkMatchingDrivers, memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
+import { driverMatchKey, linkMatchingDrivers, memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
 import { AccountError, audit, bind, json, limit, now, readInput } from '../../_shared/member-security.js'
 
-async function dashboard(db, env, account) {
+async function dashboard(db, env, account, matching) {
   const config = await settings(db, env)
   const [links, claims] = await db.batch([
     bind(db, 'SELECT league,driver_key,name FROM member_driver_links WHERE account_id=? ORDER BY league', account.id),
     bind(db, 'SELECT id,league,name,status,reason,dispute,created_at FROM member_claims WHERE account_id=? ORDER BY created_at DESC LIMIT 25', account.id),
   ])
-  const matchName = account.nickname || account.display_name
-  const suggestions = matchName ? await searchDrivers(db, matchName, true) : []
   const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
     `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
   return {
     name: account.nickname || account.display_name || account.username, avatar,
     memberships: memberships(JSON.parse(account.roles), config.mappings),
     verifiedAt: account.verified_at, admin: account.permission !== 'user',
-    links: links.results, claims: claims.results, suggestions,
+    links: links.results, claims: claims.results,
+    matching: matching ?? (driverMatchKey(account) ? 'unchecked' : 'name_required'),
   }
 }
 
@@ -40,8 +39,8 @@ export async function onRequest({ request, env, params }) {
     }
     if (input && path === 'link-matches') {
       await limit(db, 'link-matches:' + account.id, 5)
-      await linkMatchingDrivers(db, account)
-      return json(await dashboard(db, env, account))
+      const matching = await linkMatchingDrivers(db, account)
+      return json(await dashboard(db, env, account, matching))
     }
     if (!input && path === '') return json(await dashboard(db, env, account))
     if (!input && path === 'drivers') {
@@ -53,7 +52,8 @@ export async function onRequest({ request, env, params }) {
     if (input && path === 'sync') {
       await limit(db, 'sync:' + account.id, 30)
       const refreshed = await synchronize(env, account, true, true)
-      return json(await dashboard(db, env, refreshed))
+      const matching = await linkMatchingDrivers(db, refreshed)
+      return json(await dashboard(db, env, refreshed, matching))
     }
     if (input && path === 'claims') {
       await limit(db, 'claim:' + account.id, 30)

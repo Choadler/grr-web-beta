@@ -15,7 +15,7 @@ export interface Dashboard extends MemberProfile {
   memberships: string[]
   links: DriverRecord[]
   claims: Claim[]
-  suggestions: DriverRecord[]
+  matching: 'unchecked' | 'name_required' | 'indexing' | 'matched' | 'no_match'
   verifiedAt: number
 }
 export function driverHistory(name: string) {
