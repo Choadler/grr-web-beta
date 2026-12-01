@@ -23,13 +23,17 @@ async function configuration(env, request, audience) {
   return tokenCipher(env.GRR_OAUTH_ENCRYPTION_KEY)
 }
 
-async function discord(url, options = {}) {
+function discordFailure(diagnostic) { 
+  return Object.assign(new AccountError('discord_unavailable', 503), { diagnostic })
+}
+
+async function discord(stage, url, options = {}) {
   let response
   try {
     response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(6000) })
-  } catch { throw new AccountError('discord_unavailable', 503) }
+  } catch { throw discordFailure(stage + '_network') }
   if (response.status === 429) {
-    const error = new AccountError('discord_unavailable', 503)
+    const error = discordFailure(stage + '_http_429')
     const retry = Number(response.headers.get('Retry-After')) || Number((await response.json().catch(() => ({}))).retry_after)
     error.retryAfter = Math.ceil(Math.max(1, retry || 60))
     throw error
@@ -38,17 +42,18 @@ async function discord(url, options = {}) {
 }
 
 async function exchange(env, params) {
-  const response = await discord(tokenEndpoint, {
+  const response = await discord('token', tokenEndpoint, {
     method: 'POST',
     body: new URLSearchParams({ ...params, client_id: clientId, client_secret: env.GRR_DISCORD_CLIENT_SECRET }),
   })
-  if (response.status === 400) {
+  if (!response.ok) {
     const error = await response.json().catch(() => ({}))
     if (error.error === 'invalid_grant') throw new AccountError('reauthenticate', 401)
+    if (error.error === 'invalid_client') throw discordFailure('token_invalid_client')
+    throw discordFailure('token_http_' + response.status)
   }
-  if (!response.ok) throw new AccountError('discord_unavailable', 503)
   const value = await response.json()
-  if (!value.access_token || !value.refresh_token || !(value.expires_in > 0)) throw new AccountError('discord_unavailable', 503)
+  if (!value.access_token || !value.refresh_token || !(value.expires_in > 0)) throw discordFailure('token_payload')
   return { access: value.access_token, refresh: value.refresh_token, expires: now() + value.expires_in }
 }
 
@@ -56,18 +61,18 @@ async function profile(env, token) {
   const headers = { Authorization: 'Bearer ' + token.access }
   const base = 'https://discord.com/api/v10/users/@me'
   const [userResponse, memberResponse] = await Promise.all([
-    discord(base, { headers }),
-    discord(base + '/guilds/' + env.GRR_DISCORD_GUILD_ID + '/member', { headers }),
+    discord('identity', base, { headers }),
+    discord('membership', base + '/guilds/' + env.GRR_DISCORD_GUILD_ID + '/member', { headers }),
   ])
   if (userResponse.status === 401 || memberResponse.status === 401) throw new AccountError('reauthenticate', 401)
-  if (!userResponse.ok) throw new AccountError('discord_unavailable', 503)
+  if (!userResponse.ok) throw discordFailure('identity_http_' + userResponse.status)
   const user = await userResponse.json()
-  if (!idPattern.test(user.id) || typeof user.username !== 'string') throw new AccountError('discord_unavailable', 503)
+  if (!idPattern.test(user.id) || typeof user.username !== 'string') throw discordFailure('identity_payload')
   if (memberResponse.status === 404 && (await memberResponse.json().catch(() => ({}))).code === 10007) return { user, member: null }
-  if (!memberResponse.ok) throw new AccountError('discord_unavailable', 503)
+  if (!memberResponse.ok) throw discordFailure('membership_http_' + memberResponse.status)
   const member = await memberResponse.json()
   if (!Array.isArray(member.roles) || !member.roles.every((role) => idPattern.test(role)) ||
-      (member.user && member.user.id !== user.id)) throw new AccountError('discord_unavailable', 503)
+      (member.user && member.user.id !== user.id)) throw discordFailure('membership_payload')
   return { user, member }
 }
 
@@ -170,7 +175,11 @@ export async function oauth(request, env, audience, action) {
     return redirect(target(audience), [setCookie(stateCookie, '', 0), setCookie(sessionCookie(audience), session, durations[audience])])
   } catch (error) {
     const code = error instanceof AccountError ? error.message : 'unavailable'
-    return redirect((audience === 'admin' ? '/admin/sign-in' : target(audience)) + '?account=' + encodeURIComponent(code),
+    const query = new URLSearchParams({ account: code })
+    if (env.GRR_ACCOUNT_ORIGIN === 'https://codex-my-grr-preview.grr-web-beta.pages.dev' && error instanceof AccountError && error.diagnostic) {
+      query.set('discord_check', error.diagnostic)
+    }
+    return redirect((audience === 'admin' ? '/admin/sign-in' : target(audience)) + '?' + query,
       [setCookie(stateCookie, '', 0)])
   }
 }
