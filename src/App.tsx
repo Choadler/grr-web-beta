@@ -372,7 +372,7 @@ function Header({ identity, member }: { identity: AdminIdentity | null; member: 
     </header>
   )
 }
-function Footer() {
+function Footer({ showAdmin }: { showAdmin: boolean }) {
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
@@ -388,7 +388,7 @@ function Footer() {
           <External href={externalLinks.discord} highlightDiscord={false}>Discord</External>
           <External href={externalLinks.twitch}>Twitch</External>
           <External href={externalLinks.merchandise}>Merch</External>
-          <Link to="/admin">Admin</Link>
+          {showAdmin && <Link to="/admin">Admin</Link>}
         </nav>
       </div>
       <p className="copyright">Grassroots Racing © 2026. Website software developed and owned by Corey Mason Knoedler and licensed for use by Grassroots Racing. GRR names, logos, racing content, and other GRR-owned materials remain the property of their respective owners.</p>
@@ -711,7 +711,7 @@ function SiteApp() {
   return (
     <>
       <Seo />
-      <Header identity={adminIdentity} member={member} />
+      <Header identity={member?.admin || window.location.hostname === adminHostname ? adminIdentity : null} member={member} />
       <main id="main-content">
         <Routes>
           <Route index element={<Home />} />
@@ -757,7 +757,7 @@ function SiteApp() {
           <Route path="*" element={<Missing />} />
         </Routes>
       </main>
-      <Footer />
+      <Footer showAdmin={member?.admin === true} />
     </>
   )
 }
