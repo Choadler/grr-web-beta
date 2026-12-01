@@ -88,7 +88,11 @@ export async function linkMatchingDrivers(db, account) {
   const parts = key.split(' ')
   if (key.length > 100 || parts.length < 2 || !parts.every((part) => /^[\p{L}\p{M}'-]{2,}$/u.test(part))) return
 
-  await normalizeIndex(db, 50)
+  // Work through a bounded backlog before deciding whether a name is unique.
+  const batchSize = 50
+  for (let batch = 0; batch < 10; batch++) {
+    if (await normalizeIndex(db, batchSize) < batchSize) break
+  }
   if (await bind(db, 'SELECT 1 FROM member_driver_names WHERE normalized IS NULL LIMIT 1').first()) return
   const matches = await searchDrivers(db, name, true)
   const customerIds = new Set(matches.filter((record) => record.league !== 'cup').map((record) => record.driver_key))
