@@ -80,6 +80,49 @@ export function automaticCandidate(candidates, target) {
   return cup.length === 0 ? customerIds.size === 1 : cup.length === 1 && customerIds.size === 0
 }
 
+
+export async function linkMatchingDrivers(db, account) {
+  const name = account.nickname || account.display_name
+  if (!name) return
+  const key = normalizeDriverName(name)
+  const parts = key.split(' ')
+  if (key.length > 100 || parts.length < 2 || !parts.every((part) => /^[\p{L}\p{M}'-]{2,}$/u.test(part))) return
+
+  await normalizeIndex(db, 50)
+  if (await bind(db, 'SELECT 1 FROM member_driver_names WHERE normalized IS NULL LIMIT 1').first()) return
+  const matches = await searchDrivers(db, name, true)
+  const customerIds = new Set(matches.filter((record) => record.league !== 'cup').map((record) => record.driver_key))
+  for (const league of leagues) {
+    const candidates = matches.filter((record) => record.league === league)
+    if (candidates.length !== 1 || matches.length >= 100 || (league !== 'cup' && customerIds.size > 1)) continue
+    const [driver] = candidates
+    const time = now()
+    await db.batch([
+      bind(db, `INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at)
+        SELECT ?,?,a.id,?,? FROM member_accounts a
+        WHERE a.id=? AND a.status='active' AND a.membership='member' AND a.deletion_requested IS NULL
+        AND coalesce(nullif(a.nickname,''),a.display_name)=?
+        AND EXISTS (SELECT 1 FROM member_driver_names WHERE league=? AND driver_key=? AND normalized=?)
+        AND NOT EXISTS (SELECT 1 FROM member_driver_names WHERE normalized IS NULL OR (league=? AND normalized=? AND driver_key<>?))
+        AND NOT EXISTS (SELECT 1 FROM member_claims WHERE account_id=a.id AND league=?
+          AND (status='pending' AND (driver_key<>? OR dispute=1) OR driver_key=? AND status IN ('denied','withdrawn','revoked')))
+        AND NOT EXISTS (SELECT 1 FROM member_driver_links l WHERE
+          (l.league=? AND (l.driver_key=? OR l.account_id=a.id))
+          OR (?<>'cup' AND l.league<>'cup' AND (l.driver_key=? AND l.account_id<>a.id OR l.account_id=a.id AND l.driver_key<>?)))
+        ON CONFLICT DO NOTHING`,
+        league, driver.driver_key, driver.name, time, account.id, name, league, driver.driver_key, key,
+        league, key, driver.driver_key, league, driver.driver_key, driver.driver_key,
+        league, driver.driver_key, league, driver.driver_key, driver.driver_key),
+      bind(db, `INSERT INTO member_audit(actor_id,subject_id,action,detail,created_at)
+        SELECT ?,?,'driver_auto_linked',json_object('league',?,'key',?,'discord_name',?),? WHERE changes()=1`,
+        account.id, account.id, league, driver.driver_key, name, time),
+      bind(db, `UPDATE member_claims SET status='approved',reviewed_at=?
+        WHERE changes()=1 AND account_id=? AND league=? AND driver_key=? AND status='pending'`,
+        time, account.id, league, driver.driver_key),
+    ])
+  }
+}
+
 export async function driverRecord(db, league, key) {
   if (!leagues.includes(league) || typeof key !== 'string' || !/^\d{1,12}$/.test(key)) throw new AccountError('invalid_driver')
   const driver = await bind(db, 'SELECT league,driver_key,name FROM member_driver_names WHERE league=? AND driver_key=? LIMIT 1', league, key).first()

@@ -30,7 +30,11 @@ export function MemberPage() {
   }, [])
 
   useEffect(() => {
-    refresh()
+    void accountRequest<Dashboard>(api + '/link-matches', {}).then((result) => {
+      setDashboard(result)
+      setLoading(false)
+      if (result.links.length) window.dispatchEvent(new Event('grr-session-change'))
+    }).catch(refresh)
     const timer = window.setInterval(() => { if (!document.hidden) refresh() }, 60_000)
     return () => window.clearInterval(timer)
   }, [refresh])
@@ -68,6 +72,11 @@ export function MemberPage() {
     catch (failure) { setError((failure as Error).message) }
     finally { setBusy(false) }
   }
+
+  const suggestions = dashboard?.suggestions.filter((record) =>
+    !dashboard.links.some((link) => link.league === record.league) &&
+    !dashboard.claims.some((claim) => claim.league === record.league && claim.status === 'pending')
+  ) ?? []
 
   return <section className="admin-dashboard member-page my-grr" aria-labelledby="my-grr-title">
     <div className="container">
@@ -108,9 +117,9 @@ export function MemberPage() {
           <div className="member-panel my-grr-verification">
             <h2>Driver Verification</h2>
             {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
-            {showSuggestions && dashboard.suggestions.some((record) => !dashboard.links.some((link) => link.league === record.league)) &&
-              <section className="driver-group"><h3>Suggested profiles</h3><p>Based on your GRR Discord nickname.</p>
-                <ul className="driver-rows">{dashboard.suggestions.filter((record) => !dashboard.links.some((link) => link.league === record.league))
+            {showSuggestions && suggestions.length > 0 &&
+              <section className="driver-group"><h3>Suggested profiles</h3><p>Based on your Discord name.</p>
+                <ul className="driver-rows">{suggestions
                   .map((record) => <li key={record.league + record.driver_key}>
                     <div><strong>{record.name}</strong><span>{leagueNames[record.league]}</span></div>
                     <button className="button button--secondary" disabled={busy} onClick={() => void action('/claims', { ...record, confirmed: true }, 'Driver claim recorded.')}>Yes, This Is Me</button>

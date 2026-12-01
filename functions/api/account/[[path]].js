@@ -1,5 +1,5 @@
 import { oauth, oauthOrigin, session, signOut, synchronize } from '../../_shared/member-auth.js'
-import { memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
+import { linkMatchingDrivers, memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
 import { AccountError, audit, bind, json, limit, now, readInput } from '../../_shared/member-security.js'
 
 async function dashboard(db, env, account) {
@@ -8,7 +8,8 @@ async function dashboard(db, env, account) {
     bind(db, 'SELECT league,driver_key,name FROM member_driver_links WHERE account_id=? ORDER BY league', account.id),
     bind(db, 'SELECT id,league,name,status,reason,dispute,created_at FROM member_claims WHERE account_id=? ORDER BY created_at DESC LIMIT 25', account.id),
   ])
-  const suggestions = account.nickname ? await searchDrivers(db, account.nickname, true) : []
+  const matchName = account.nickname || account.display_name
+  const suggestions = matchName ? await searchDrivers(db, matchName, true) : []
   const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
     `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
   return {
@@ -30,12 +31,17 @@ export async function onRequest({ request, env, params }) {
     const input = request.method === 'POST' ? await readInput(request) : null
     if (input && path === 'sign-out') return json({}, 200, { 'Set-Cookie': await signOut(request, env, 'member') })
     const db = env.INDYCAR_DB
-    const account = await session(request, env, 'member', { required: Boolean(input && path === 'claims'), sync: path !== 'sync' && path !== 'delete' })
+    const account = await session(request, env, 'member', { required: Boolean(input && ['claims', 'link-matches'].includes(path)), sync: path !== 'sync' && path !== 'delete' })
     if (!input && path === 'session') {
       const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
         `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
       const link = await bind(db, 'SELECT name FROM member_driver_links WHERE account_id=? ORDER BY league LIMIT 1', account.id).first()
       return json({ name: account.nickname || account.display_name || account.username, avatar, admin: account.permission !== 'user', driver: link?.name })
+    }
+    if (input && path === 'link-matches') {
+      await limit(db, 'link-matches:' + account.id, 5)
+      await linkMatchingDrivers(db, account)
+      return json(await dashboard(db, env, account))
     }
     if (!input && path === '') return json(await dashboard(db, env, account))
     if (!input && path === 'drivers') {
