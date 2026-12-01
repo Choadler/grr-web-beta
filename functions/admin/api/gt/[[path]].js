@@ -1,5 +1,6 @@
 import { canonicalGtTrackName } from '../../../_shared/gtTrackNames.js'
 import { canonicalGtCarName } from '../../../_shared/gtCarNames.js'
+import { automaticGroup, enqueueAutomatic, requestAnnouncementDelivery } from '../../../_shared/gtDiscord.js'
 
 const json = (value, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -191,7 +192,8 @@ export async function onRequestGet({ env, request }) {
   return json(await state(env.INDYCAR_DB))
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(context) {
+  const { request, env } = context
   if (!env.INDYCAR_DB) return json({ error: 'INDYCAR_DB is not configured.' }, 503)
   const db = env.INDYCAR_DB
   const body = await request.json()
@@ -379,25 +381,20 @@ export async function onRequestPost({ request, env }) {
         : []
       if (!items.length) return json({ error: 'No valid driver assignments were supplied.' }, 400)
       await db.batch(
-        items.flatMap((item) => [
-          db
-            .prepare(
-              'UPDATE gt_driver_assignments SET is_active=0,updated_at=CURRENT_TIMESTAMP WHERE season_id=? AND customer_id=? AND class_key<>? AND is_active=1',
-            )
-            .bind(item.seasonId, item.customerId, item.classKey),
-          db
-            .prepare(
-              `INSERT INTO gt_driver_assignments(season_id,customer_id,driver_name,class_key,team_name,car_name,is_active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(season_id,customer_id,class_key) DO UPDATE SET driver_name=excluded.driver_name,team_name=excluded.team_name,car_name=excluded.car_name,is_active=1,updated_at=CURRENT_TIMESTAMP`,
-            )
-            .bind(
-              item.seasonId,
-              item.customerId,
-              item.driver,
-              item.classKey,
-              item.team || '',
-              canonicalGtCarName(item.car),
-            ),
-        ]),
+        items.map((item) =>
+          db.prepare(
+            'INSERT INTO gt_driver_assignments(season_id,customer_id,driver_name,class_key,team_name,car_name) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM gt_driver_assignments WHERE season_id=? AND customer_id=?)',
+          ).bind(
+            item.seasonId,
+            item.customerId,
+            item.driver,
+            item.classKey,
+            item.team || '',
+            canonicalGtCarName(item.car),
+            item.seasonId,
+            item.customerId,
+          ),
+        ),
       )
     } else if (body.action === 'deleteAssignment')
       await db
@@ -437,6 +434,7 @@ export async function onRequestPost({ request, env }) {
       const scored = scoreRows(drivers, pointRow ? JSON.parse(pointRow.config_json) : null)
       const importId = crypto.randomUUID()
       const statements = [
+        enqueueAutomatic(db, body.eventId, body.seasonId),
         db.prepare('DELETE FROM gt_results WHERE event_id=?').bind(body.eventId),
         db.prepare('DELETE FROM gt_imports WHERE event_id=?').bind(body.eventId),
         db
@@ -458,29 +456,6 @@ export async function onRequestPost({ request, env }) {
           .bind(body.preview?.subsessionId ?? null, body.eventId),
       ]
       for (const driver of scored) {
-        if (driver.customerId) {
-          statements.push(
-            db
-              .prepare(
-                'UPDATE gt_driver_assignments SET is_active=0,updated_at=CURRENT_TIMESTAMP WHERE season_id=? AND customer_id=? AND class_key<>? AND is_active=1',
-              )
-              .bind(body.seasonId, driver.customerId, driver.classKey),
-          )
-          statements.push(
-            db
-              .prepare(
-                `INSERT INTO gt_driver_assignments(season_id,customer_id,driver_name,class_key,team_name,car_name,is_active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(season_id,customer_id,class_key) DO UPDATE SET driver_name=excluded.driver_name,team_name=excluded.team_name,car_name=excluded.car_name,is_active=1,updated_at=CURRENT_TIMESTAMP`,
-              )
-              .bind(
-                body.seasonId,
-                driver.customerId,
-                driver.driver,
-                driver.classKey,
-                driver.team || '',
-                canonicalGtCarName(driver.car),
-              ),
-          )
-        }
         statements.push(
           db
             .prepare(
@@ -513,7 +488,12 @@ export async function onRequestPost({ request, env }) {
             ),
         )
       }
-      await db.batch(statements)
+      const [announcement] = await db.batch(statements)
+      if (announcement.meta.changes) {
+        context.waitUntil(requestAnnouncementDelivery(env, automaticGroup(body.eventId)).catch(() => {
+          console.error('GT Discord delivery processing failed.')
+        }))
+      }
     } else if (body.action === 'saveResults') {
       const event = await db
         .prepare('SELECT season_id AS seasonId,race_format AS format FROM gt_events WHERE id=?')

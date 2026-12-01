@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import routes from '../seo-routes.json' with { type: 'json' }
@@ -6,6 +6,20 @@ import routes from '../seo-routes.json' with { type: 'json' }
 const origin = 'https://www.grassrootsracing.org'
 const dist = new URL('../dist/', import.meta.url)
 const template = await readFile(new URL('index.html', dist), 'utf8')
+
+// Every generated route inherits the built entry document's bundle references.
+const bundlePaths = [...template.matchAll(/(?:src|href)="(\/assets\/[^"?#]+\.(?:css|m?js))(?:[?#][^"]*)?"/g)]
+  .map(([, bundlePath]) => bundlePath)
+if (!bundlePaths.some((bundlePath) => bundlePath.endsWith('.css')) ||
+    !bundlePaths.some((bundlePath) => /\.m?js$/.test(bundlePath))) {
+  throw new Error('Built index.html must reference a Vite stylesheet and script.')
+}
+for (const bundlePath of new Set(bundlePaths)) {
+  const file = await stat(new URL(`.${bundlePath}`, dist), { throwIfNoEntry: false })
+  if (!file?.isFile() || file.size === 0) {
+    throw new Error(`Built index.html references a missing or empty asset: ${bundlePath}`)
+  }
+}
 
 const escapeHtml = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const escapeJson = (value) => JSON.stringify(value).replaceAll('<', '\\u003c')

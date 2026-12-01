@@ -4,30 +4,31 @@ const json = (value, status = 200) =>
 const leagueKeys = new Set(['cup', 'gt', 'indycar'])
 const leagueLabels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar' }
 
-const notifyGalleryPublic = async ({ webhookUrl, count, photographer, league }) => {
-  if (!webhookUrl || count < 1) return
-  const attribution =
-    count === 1 && photographer && league
-      ? `Photo by **${photographer}** from **${leagueLabels[league] || league}**.`
-      : `${count} community race photos have been approved.`
+const notifyGalleryPublic = async ({ webhookUrl, photos }) => {
+  if (!webhookUrl || !photos.length) return
   try {
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'GRR Gallery',
-        allowed_mentions: { parse: [] },
-        embeds: [
-          {
-            title: `\u{1F4F8} ${count} new ${count === 1 ? 'photo is' : 'photos are'} live in the GRR Gallery!`,
-            description: `${attribution}\n\nView the latest community photos in the gallery.`,
-            color: 0x37ae0f,
-            url: 'https://grassrootsracing.org/gallery',
-          },
-        ],
-      }),
-    })
-    if (!response.ok) console.error('Discord public gallery notification failed.', response.status)
+    // Discord accepts at most ten embeds per webhook message.
+    for (let offset = 0; offset < photos.length; offset += 10) {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: 'GRR Gallery',
+          allowed_mentions: { parse: [] },
+          embeds: photos.slice(offset, offset + 10).map((photo) => (
+            {
+              title: 'A new picture has been added to the gallery!',
+              author: { name: `Photo by ${photo.photographer}` },
+              description: `${leagueLabels[photo.league] || photo.league}\n\nHave race photos to share? [Add your photos to the gallery!](https://www.grassrootsracing.org/gallery)`,
+              color: 0x37ae0f,
+              url: 'https://www.grassrootsracing.org/gallery',
+              image: { url: `https://www.grassrootsracing.org/api/gallery/display/${encodeURIComponent(photo.id)}` },
+            }
+          )),
+        }),
+      })
+      if (!response.ok) console.error('Discord public gallery notification failed.', response.status)
+    }
   } catch (error) {
     console.error('Discord public gallery notification failed.', error)
   }
@@ -101,19 +102,18 @@ export async function onRequestPost({ request, env, params, waitUntil }) {
     const body = await request.json()
     if (body.action === 'approveAll') {
       const pending = await env.INDYCAR_DB.prepare(
-        "SELECT COUNT(*) AS count FROM gallery_photos WHERE status='pending'",
-      ).first()
-      const count = Number(pending?.count || 0)
-      if (count) {
+        "SELECT id,photographer_name AS photographer,league FROM gallery_photos WHERE status='pending' ORDER BY submitted_at,id",
+      ).all()
+      const photos = pending.results
+      if (photos.length) {
         const reviewer = request.headers.get('Cf-Access-Authenticated-User-Email') || 'admin'
-        await env.INDYCAR_DB.prepare(
-          "UPDATE gallery_photos SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE status='pending'",
+        const statement = env.INDYCAR_DB.prepare(
+          "UPDATE gallery_photos SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=? AND status='pending'",
         )
-          .bind(reviewer)
-          .run()
+        await env.INDYCAR_DB.batch(photos.map((photo) => statement.bind(reviewer, photo.id)))
         const notification = notifyGalleryPublic({
           webhookUrl: env.DISCORD_GALLERY_PUBLIC_WEBHOOK_URL,
-          count,
+          photos,
         })
         if (typeof waitUntil === 'function') waitUntil(notification)
         else await notification
@@ -141,9 +141,7 @@ export async function onRequestPost({ request, env, params, waitUntil }) {
       if (body.action === 'approve' && photo.status !== 'approved') {
         const notification = notifyGalleryPublic({
           webhookUrl: env.DISCORD_GALLERY_PUBLIC_WEBHOOK_URL,
-          count: 1,
-          photographer: photo.photographer,
-          league: photo.league,
+          photos: [{ id, photographer: photo.photographer, league: photo.league }],
         })
         if (typeof waitUntil === 'function') waitUntil(notification)
         else await notification

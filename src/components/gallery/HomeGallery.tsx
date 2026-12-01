@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useLeagueStatus } from '../../services/leagueStatus'
 import { loadGallery } from '../../services/gallery'
 import type { GalleryLeague, GalleryPhoto } from '../../types/gallery'
 import { galleryAuthorKey, selectAuthorBalancedPhotos } from '../../utils/gallerySelection'
@@ -13,17 +14,21 @@ const labels: Record<GalleryLeague, string> = {
 }
 
 export function HomeGallery() {
+  const { isActive } = useLeagueStatus()
+  const activeLeagueCount = leagues.filter(isActive).length
   const [photos, setPhotos] = useState<GalleryPhoto[]>([])
   const [selected, setSelected] = useState<GalleryPhoto | null>(null)
 
   useEffect(() => {
+    if (!activeLeagueCount) return
+    const photosPerLeague = Math.ceil(6 / activeLeagueCount)
     let active = true
     Promise.all(leagues.map((league) => loadGallery(league, 30, true)))
       .then((groups) => {
         if (!active) return
         const usedAuthors = new Set<string>()
         const balanced = groups.flatMap((group) => {
-          const selected = selectAuthorBalancedPhotos(group, 2, usedAuthors)
+          const selected = selectAuthorBalancedPhotos(group, photosPerLeague, usedAuthors)
           selected.forEach((photo) => usedAuthors.add(galleryAuthorKey(photo)))
           return selected
         })
@@ -35,9 +40,10 @@ export function HomeGallery() {
     return () => {
       active = false
     }
-  }, [])
+  }, [activeLeagueCount])
 
-  if (!photos.length) return null
+  const visiblePhotos = photos.filter((photo) => isActive(photo.league))
+  if (!visiblePhotos.length) return null
 
   return (
     <section className="home-gallery-section section" aria-labelledby="home-gallery-title">
@@ -52,7 +58,7 @@ export function HomeGallery() {
           </Link>
         </div>
         <div className="home-gallery-grid">
-          {photos.map((photo) => (
+          {visiblePhotos.map((photo) => (
             <figure key={photo.id}>
               <button
                 className="gallery-photo-button"
@@ -75,7 +81,7 @@ export function HomeGallery() {
           ))}
         </div>
       </div>
-      <PhotoLightbox photo={selected} onClose={() => setSelected(null)} />
+      <PhotoLightbox photo={selected && isActive(selected.league) ? selected : null} onClose={() => setSelected(null)} />
     </section>
   )
 }

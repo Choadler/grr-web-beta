@@ -164,6 +164,7 @@ function withRoster(state: GtAdminState): GtAdminState {
       const member = merged.find(
         (item) =>
           item.seasonId === team.seasonId &&
+          !state.assignments.includes(item) &&
           item.active !== false &&
           normalizeGtDriverName(item.driver) === normalizeGtDriverName(name),
       )
@@ -262,7 +263,7 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
             item.dropStartRound = sourceSeason.dropStartRound ?? 2
           }
         }
-        if (copy.drivers || copy.teams) state.assignments.push(...state.assignments.filter((entry) => entry.seasonId === sourceId).map((entry) => ({ ...entry, id: undefined, seasonId: item.id, team: copy.teams ? entry.team : '' })))
+        if (copy.drivers || copy.teams) state.assignments.push(...state.assignments.filter((entry) => entry.seasonId === sourceId && entry.active !== false).map((entry) => ({ ...entry, id: undefined, seasonId: item.id, team: copy.teams ? entry.team : '' })))
         if (copy.teams) state.teams.push(...state.teams.filter((team) => team.seasonId === sourceId).map((team) => ({ ...team, id: crypto.randomUUID(), seasonId: item.id })))
         if (copy.schedule) state.schedule.push(...state.schedule.filter((event) => event.seasonId === sourceId).map((event) => ({ ...event, id: crypto.randomUUID(), seasonId: item.id, status: 'scheduled' as const, subsessionId: undefined })))
       }
@@ -330,7 +331,13 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
         (assignment) =>
           assignment.seasonId === item.seasonId && assignment.customerId === item.customerId && assignment.classKey === item.classKey,
       )
-      if (index >= 0) state.assignments[index] = item
+      const activeAssignment = state.assignments.find(
+        (assignment) =>
+          assignment.seasonId === item.seasonId && assignment.customerId === item.customerId && assignment.active !== false,
+      )
+      if (activeAssignment && activeAssignment.classKey !== item.classKey)
+        throw new Error('Use Change class to move this driver.')
+      if (index >= 0) state.assignments[index] = { ...item, active: state.assignments[index].active }
       else state.assignments.push(item)
     }
     if (action === 'moveAssignmentClass') {
@@ -351,18 +358,10 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     }
     if (action === 'saveAssignments')
       (data.assignments as GtDriverAssignment[]).forEach((item) => {
-        item.car = canonicalGtCarName(item.car)
-        state.assignments.forEach((assignment) => {
-          if (assignment.seasonId === item.seasonId && assignment.customerId === item.customerId)
-            assignment.active = assignment.classKey === item.classKey
-        })
-        item.active = true
-        const index = state.assignments.findIndex(
-          (assignment) =>
-            assignment.seasonId === item.seasonId && assignment.customerId === item.customerId && assignment.classKey === item.classKey,
+        const exists = state.assignments.some(
+          (assignment) => assignment.seasonId === item.seasonId && assignment.customerId === item.customerId,
         )
-        if (index >= 0) state.assignments[index] = item
-        else state.assignments.push(item)
+        if (!exists) state.assignments.push({ ...item, car: canonicalGtCarName(item.car), active: true })
       })
     if (action === 'deleteAssignment')
       state.assignments = state.assignments.filter(
@@ -403,29 +402,6 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
         importedAt: new Date().toISOString(),
       })
       localStorage.setItem(`${storageKey}:import:${importId}`, JSON.stringify(data.rawJson ?? preview))
-      results.forEach((driver) => {
-        if (!driver.customerId) return
-        const assignment: GtDriverAssignment = {
-          seasonId,
-          customerId: driver.customerId,
-          driver: driver.driver,
-          classKey: driver.classKey,
-          team: driver.team,
-          car: driver.car,
-        }
-        state.assignments.forEach((item) => {
-          if (item.seasonId === seasonId && item.customerId === driver.customerId) item.active = false
-        })
-        assignment.active = true
-        const index = state.assignments.findIndex(
-          (item) =>
-            item.seasonId === seasonId &&
-            item.customerId === driver.customerId &&
-            item.classKey === driver.classKey,
-        )
-        if (index >= 0) state.assignments[index] = assignment
-        else state.assignments.push(assignment)
-      })
     }
     if (action === 'saveResults')
       state.results[String(data.eventId)] = (() => {
@@ -452,8 +428,9 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
   return (await response.json()) as T
 }
 
-export const loadGtAdmin = async () =>
-  withRoster(withStandardCars(withRaceFormats(await request<GtAdminState>('GET'))))
+export const prepareGtAdminState = (state: GtAdminState) =>
+  withRoster(withStandardCars(withRaceFormats(state)))
+export const loadGtAdmin = async () => prepareGtAdminState(await request<GtAdminState>('GET'))
 export const mutateGtAdmin = (body: unknown) => request<GtAdminState>('POST', body)
 export const loadGtImportSource = async (item: GtAdminState['imports'][number], state: GtAdminState) => {
   if (import.meta.env.DEV) {
@@ -561,6 +538,7 @@ export function loadLocalGtPublic(): GtPublicData | null {
       round: event.round,
       date: event.date,
       track: event.track,
+      format: event.format,
       am: winner('gt3-am'),
       pro: winner('gt3-pro'),
       gtp: winner('gtp'),

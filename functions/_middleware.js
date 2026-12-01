@@ -10,12 +10,12 @@ const legacyRedirects = new Map([
   ['/pages/gt-records', '/pages/gt-stats?view=records'],
 ])
 const publicPagePaths = new Set([
-  '/', '/gallery', '/driver-history',
+  '/', '/gallery', '/driver-history', '/schedule',
   '/pages/grr-cup-series', '/pages/cup-series-sporting-code', '/pages/cupstandings',
   '/pages/cup-series-schedule', '/pages/cup-latest-race-results', '/pages/cup-stats',
-  '/pages/cup-archive', '/pages/broadcast', '/cup/penalties', '/pages/gt-league', '/pages/gt-rules',
+  '/pages/cup-archive', '/pages/broadcast', '/pages/gt-league', '/pages/gt-rules',
   '/pages/gt-schedule', '/pages/gt-standings', '/pages/gt-race-results', '/pages/gt-stats',
-  '/pages/gt-archive', '/pages/indycar', '/pages/indycar-sporting-code',
+  '/pages/gt-archive', '/pages/gt-broadcast', '/pages/indycar', '/pages/indycar-sporting-code',
   '/pages/indycar-standings', '/pages/indycar-schedule', '/pages/indycar-results',
 ])
 
@@ -49,6 +49,18 @@ export async function onRequest(context) {
   }
 
   const response = await context.next()
+  if (isStaticAssetPath(url.pathname)) {
+    const contentType = response.headers.get('Content-Type') ?? ''
+    if (/\.(?:css|m?js)$/i.test(url.pathname) && contentType.startsWith('text/html')) {
+      // Pages can serve the SPA document for a missing bundle. Never cache it as an asset.
+      return new Response('Not found.', {
+        status: 404,
+        headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+      })
+    }
+    return response
+  }
+
   if (adminPath || url.pathname.startsWith('/api/')) {
     const headers = new Headers(response.headers)
     headers.set('X-Robots-Tag', 'noindex, nofollow')

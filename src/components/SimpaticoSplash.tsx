@@ -1,14 +1,27 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { claimSplash } from '../services/simpaticoSplash'
+import { loadSponsorPopup } from '../services/sponsorPopup'
 
 export function SimpaticoSplash() {
   const location = useLocation()
+  const [enabled, setEnabled] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const initialLocation = useRef(location)
   const claimed = useRef<boolean | null>(null)
   const dismissRef = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    if (location !== initialLocation.current || location.pathname === '/admin' || location.pathname.startsWith('/admin/')) return
+    const controller = new AbortController()
+    loadSponsorPopup(false, controller.signal).then((value) => {
+      if (!controller.signal.aborted) setEnabled(value)
+    }).catch(() => {
+      // Keep the popup off if the setting cannot be read.
+    })
+    return () => controller.abort()
+  }, [location])
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current
@@ -64,7 +77,9 @@ export function SimpaticoSplash() {
     return () => {
       cleanup(false)
     }
-  }, [location])
+  }, [enabled, location])
+
+  if (!enabled) return null
 
   return createPortal(
     <dialog ref={dialogRef} className="simpatico-splash" aria-modal="true" aria-labelledby="simpatico-title"

@@ -12,7 +12,7 @@ type Props = {
   multiClass?: boolean
 }
 
-type StandingsGroup = { label?: string; rows: TableRow[] }
+type StandingsGroup = { label?: string; rows: TableRow[]; emptyMessage?: string }
 
 export function LeagueOverview({
   standings,
@@ -29,10 +29,10 @@ export function LeagueOverview({
     const controller = new AbortController()
     Promise.all([
       Promise.all(
-        standings.map(async (source) => ({
-          label: source.label,
-          rows: (await source.loader(controller.signal)).rows,
-        })),
+        standings.map(async ({ label, loader }) => {
+          const { rows, emptyMessage } = await loader(controller.signal)
+          return { label, rows, emptyMessage }
+        }),
       ),
       results(controller.signal),
     ])
@@ -71,6 +71,7 @@ export function LeagueOverview({
           {standingsGroups.map((group, groupIndex) => (
             <div className="league-brief__group" key={group.label ?? groupIndex}>
               {group.label && <h3>{group.label}</h3>}
+              {!group.rows.length && group.emptyMessage && <p>{group.emptyMessage}</p>}
               <ol className="league-brief__list">
                 {group.rows.slice(0, rowLimit).map((row, index) => (
                   <li key={`${String(row.driver)}-${index}`}>

@@ -5,13 +5,14 @@ import { CupSportingCode } from '../../components/league/CupSportingCode'
 import { GtSportingCode } from '../../components/league/GtSportingCode'
 import { LiveDataTable, type LiveColumn } from '../../components/league/LiveDataTable'
 import { RaceResultsExplorer } from '../../components/league/RaceResultsExplorer'
+import { useLeagueStatus, type LeagueKey } from '../../services/leagueStatus'
 import { LeagueCountdown } from '../../components/league/LeagueCountdown'
 import { LeaguePhotoRails } from '../../components/league/LeaguePhotoRails'
 import { LeagueOverview } from '../../components/league/LeagueOverview'
 import { LeagueNav, type LeagueNavItem } from '../../components/league/LeagueNav'
 import { EmptyState } from '../../components/league/States'
-import { externalLinks } from '../../config/site'
-import { cupSchedule as cupCalendar, indycarSchedule as indyCalendar } from '../../config/schedules'
+import { externalLinks, leagueNavigation } from '../../config/site'
+
 import {
   cupRaceEvents,
   cupCareer,
@@ -37,44 +38,19 @@ import type { TableRow } from '../../types/league'
 import type { GtCareerProfile } from '../../services/dataSources'
 import type { CupPlayoffPayload } from '../../services/dataSources'
 import { shareGtCareerImage } from '../../utils/gtCareerExport'
-import { CupPenaltyReport } from '../../components/league/CupPenaltyReport'
+import { orderSeasons } from '../../utils/seasonOrder'
 import { SeasonChampionCelebration } from '../../components/league/SeasonChampionCelebration'
 import type { SeasonChampionship } from '../../types/league'
 
-const cupNav: LeagueNavItem[] = [
-  { label: 'Cup Sporting Code', href: '/pages/cup-series-sporting-code' },
-  { label: 'Cup Schedule', href: '/pages/cup-series-schedule' },
-  { label: 'Cup Standings', href: '/pages/cupstandings' },
-  { label: 'Cup Penalty Report', href: '/cup/penalties' },
-  { label: 'Cup Race Results', href: '/pages/cup-latest-race-results' },
-  { label: 'Cup Stats', href: '/pages/cup-stats' },
-  { label: 'Cup Archive', href: '/pages/cup-archive' },
-  { label: 'Cup Broadcast', href: '/pages/broadcast' },
-]
-const gtNav: LeagueNavItem[] = [
-  { label: 'GT Home', href: '/pages/gt-league' },
-  { label: 'GT Rules', href: '/pages/gt-rules' },
-  { label: 'GT Schedule', href: '/pages/gt-schedule' },
-  { label: 'GT Standings', href: '/pages/gt-standings' },
-  { label: 'GT Race Results', href: '/pages/gt-race-results' },
-  { label: 'GT Stats', href: '/pages/gt-stats' },
-  { label: 'GT Archive', href: '/pages/gt-archive' },
-]
-const indyNav: LeagueNavItem[] = [
-  { label: 'IndyCar Sporting Code', href: '/pages/indycar-sporting-code' },
-  { label: 'IndyCar Standings', href: '/pages/indycar-standings' },
-  { label: 'IndyCar Schedule', href: '/pages/indycar-schedule' },
-  { label: 'IndyCar Race Results', href: '/pages/indycar-results' },
-]
+const { cup: cupNav, gt: gtNav, indycar: indyNav } = leagueNavigation
 
-type LeagueKey = 'cup' | 'gt' | 'indycar'
 const leagueConfig = {
   cup: {
     label: 'Cup Series',
     nav: cupNav,
     image: '/assets/home/cup-series.webp',
     imagePosition: 'center 56%',
-    schedule: cupCalendar,
+    loader: cupSchedule,
   },
   gt: {
     label: 'GT League',
@@ -88,7 +64,7 @@ const leagueConfig = {
     nav: indyNav,
     image: '/assets/home/indycar.webp',
     imagePosition: 'center 57%',
-    schedule: indyCalendar,
+    loader: indySchedule,
   },
 } as const
 const cupOverviewStandings = [{ loader: cupStandings }]
@@ -110,7 +86,7 @@ const championshipSignature = (value?: SeasonChampionship) => value
 function useCupSeasons() {
   const [seasons, setSeasons] = useState<CupSeasonSummary[]>([])
   useEffect(() => { const controller = new AbortController(); fetch('/api/cup?list=seasons', { signal: controller.signal }).then((response) => response.ok ? response.json() : Promise.reject()).then((payload: { seasons?: CupSeasonSummary[] }) => setSeasons(payload.seasons ?? [])).catch(() => undefined); return () => controller.abort() }, [])
-  return seasons
+  return orderSeasons(seasons)
 }
 
 function useGtSeasons() {
@@ -123,7 +99,7 @@ function useGtSeasons() {
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
-  return seasons
+  return orderSeasons(seasons)
 }
 
 function useGtSeasonClasses() {
@@ -162,17 +138,18 @@ function PageShell({
   children: React.ReactNode
 }) {
   const config = leagueConfig[league]
+  const active = useLeagueStatus().isActive(league)
   return (
     <>
-      <LeagueNav label={config.label} items={config.nav} />
-      <aside className="league-race-banner">
+      {active && <LeagueNav label={config.label} items={config.nav} />}
+      {active && <aside className="league-race-banner">
         <LeagueCountdown
           leagueLabel={config.label}
           variant="banner"
-          schedule={'schedule' in config ? config.schedule : undefined}
-          loader={'loader' in config ? config.loader : undefined}
+
+          loader={config.loader}
         />
-      </aside>
+      </aside>}
       <header
         className={`page-hero page-hero--${league}${compact ? ' page-hero--compact' : ''}`}
         style={{
@@ -185,10 +162,11 @@ function PageShell({
           <h1>{title}</h1>
         </div>
       </header>
-      <LeaguePhotoRails league={league} />
+      {active && <LeaguePhotoRails league={league} />}
       <div
         className={`page-content${compact ? ' page-content--compact' : ''}${tight ? ' page-content--tight' : ''} container`}
       >
+        {!active && <p className="standings-legend">{config.label} is currently inactive. Historical results and statistics remain available.</p>}
         {children}
       </div>
     </>
@@ -279,16 +257,17 @@ export function GtLandingPage() {
   )
 }
 export function IndyLandingPage() {
+  const active = useLeagueStatus().isActive('indycar')
   return (
     <PageShell league="indycar" title="GRR IndyCar League">
-      <LinkGrid links={indyNav} />
-      <LeagueOverview
+      <LinkGrid links={active ? indyNav : indyNav.filter((item) => item.href !== '/pages/indycar')} />
+      {active && <LeagueOverview
         standings={indyOverviewStandings}
         results={indyRaceEvents}
         standingsHref="/pages/indycar-standings"
         resultsHref="/pages/indycar-results"
-      />
-      <DiscordCallout />
+      />}
+      {active && <DiscordCallout />}
     </PageShell>
   )
 }
@@ -336,6 +315,7 @@ type DataPageProps = {
   tableClassName?: string
   rowLink?: (row: TableRow) => string | undefined
   contentBeforeTable?: ReactNode
+  contentAfterTable?: ReactNode
   tight?: boolean
   showChampionship?: boolean
 }
@@ -354,6 +334,7 @@ function DataPage({
   tableClassName,
   rowLink,
   contentBeforeTable,
+  contentAfterTable,
   tight,
   showChampionship,
 }: DataPageProps) {
@@ -388,7 +369,7 @@ function DataPage({
       {showChampionship && <SeasonChampionCelebration championship={championship} />}
       {activeLoader ? (
         <LiveDataTable
-          key={activeFilter}
+          key={activeLoader === indyHistoricalSchedule ? 'historical' : activeFilter}
           title={caption ?? title}
           columns={columns}
           loader={activeLoader}
@@ -410,6 +391,7 @@ function DataPage({
           />
         </DataTable>
       )}
+      {contentAfterTable}
     </PageShell>
   )
 }
@@ -424,7 +406,7 @@ function useIndySeasons() {
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
-  return seasons
+  return orderSeasons(seasons)
 }
 
 function SeasonSelector({ seasons }: { seasons: SeasonSummary[] }) {
@@ -531,7 +513,6 @@ export const CupSchedulePage = () => (
   />
 )
 
-export const CupPenaltyReportPage = () => <PageShell league="cup" title="Cup Penalty Report" eyebrow="Championship cumulative penalty points" compact><CupPenaltyReport /></PageShell>
 const cupResultColumns: LiveColumn[] = [
   { key: 'position', label: 'Pos' },
   { key: 'driver', label: 'Driver' },
@@ -604,16 +585,30 @@ export const CupStatsPage = () => <PageShell league="cup" title="Cup Series Stat
 
 export const CupArchivePage = () => {
   const seasons = useCupSeasons().filter((season) => season.status !== 'active')
-  return <PageShell league="cup" title="Cup Series Archive" eyebrow="Historical seasons, standings, schedules, and race results" compact><p className="gt-archive-intro">Explore imported GRR Cup seasons and permanent competition records.</p><section className="gt-archive"><div className="gt-archive-grid">{seasons.map((season)=><article className="gt-archive-card" key={season.id}><div className="gt-archive-card__heading"><span>{season.status} season</span><h3>{season.name}</h3></div><div className="gt-archive-champions"><div><span>Champion</span><strong>{season.champion ?? 'Not determined'}</strong></div><div><span>Record</span><strong>{season.races ?? 0} races · {season.drivers ?? 0} drivers</strong></div></div><div className="gt-archive-links"><Link to={`/pages/cupstandings?season=${season.id}`}>Standings <span>→</span></Link><Link to={`/pages/cup-series-schedule?season=${season.id}`}>Schedule <span>→</span></Link><Link to={`/pages/cup-latest-race-results?season=${season.id}`}>Race Results <span>→</span></Link></div></article>)}</div></section></PageShell>
+  return <PageShell league="cup" title="Cup Series Archive" eyebrow="Historical seasons, standings, schedules, and race results" compact><section className="gt-archive"><div className="gt-archive-grid">{seasons.map((season)=><article className="gt-archive-card" key={season.id}><div className="gt-archive-card__heading"><span>{season.status} season</span><h3>{season.name}</h3></div><div className="gt-archive-champions"><div><span>Champion</span><strong>{season.champion ?? 'Not determined'}</strong></div><div><span>Record</span><strong>{season.races ?? 0} races · {season.drivers ?? 0} drivers</strong></div></div><div className="gt-archive-links"><Link to={`/pages/cupstandings?season=${season.id}`}>Standings <span>→</span></Link><Link to={`/pages/cup-series-schedule?season=${season.id}`}>Schedule <span>→</span></Link><Link to={`/pages/cup-latest-race-results?season=${season.id}`}>Race Results <span>→</span></Link></div></article>)}</div></section></PageShell>
 }
 export function CupBroadcastPage() {
   return (
     <PageShell league="cup" title="GRR Cup Broadcast">
       <div className="media-placeholder">
-        <h2>Grassroots Racing on Twitch</h2>
-        <p>Broadcast remains connected to the existing GRR Twitch channel.</p>
+        <h2>Cup Series on Twitch</h2>
+        <p>The Cup Series is broadcast on Twitch.</p>
         <a className="button" href={externalLinks.twitch} target="_blank" rel="noreferrer">
-          Visit our twitch<span className="sr-only"> (opens in a new tab)</span>
+          Watch Cup on Twitch<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </div>
+    </PageShell>
+  )
+}
+
+export function GtBroadcastPage() {
+  return (
+    <PageShell league="gt" title="GRR GT Broadcast">
+      <div className="media-placeholder">
+        <h2>GT League on YouTube</h2>
+        <p>The GT League is broadcast on YouTube.</p>
+        <a className="button" href={externalLinks.youtube} target="_blank" rel="noreferrer">
+          Watch GT on YouTube<span className="sr-only"> (opens in a new tab)</span>
         </a>
       </div>
     </PageShell>
@@ -627,6 +622,11 @@ export const GtSchedulePage = () => {
     league="gt"
     title="GT League Schedule"
     loader={gtSchedule}
+    contentAfterTable={
+      <p className="standings-legend">
+        Endurance race practice opens at <strong>7:30PM EST</strong>. Sprint race practice opens at <strong>8:00PM EST</strong>.
+      </p>
+    }
     rowLink={(row) => typeof row.resultsUrl === 'string' ? row.resultsUrl : undefined}
     rowClassName={(row) =>
       row.state === 'next' ? 'schedule-row--next' : row.state === 'done' ? 'schedule-row--done' : ''
@@ -635,25 +635,32 @@ export const GtSchedulePage = () => {
       { key: 'round', label: 'Round' },
       { key: 'date', label: 'Date' },
       { key: 'track', label: 'Track' },
+      { key: 'raceType', label: 'Race Type' },
       ...classes.map((item) => ({ key: winnerKey[item.key], label: `${item.label} Winner` })),
     ]}
   />
 }
-const gtDriverStandingsColumns: LiveColumn[] = [
-  { key: 'rank', label: 'Rank' },
-  { key: 'driver', label: 'Driver' },
-  { key: 'team', label: 'Team' },
-  { key: 'car', label: 'Car' },
+const gtStandingsStatColumns: LiveColumn[] = [
   { key: 'starts', label: 'Starts' },
   { key: 'points', label: 'Points' },
   { key: 'behindLeader', label: 'Behind' },
   { key: 'wins', label: 'Wins' },
   { key: 'podiums', label: 'Podiums' },
-  { key: 'drops', label: 'Drop(s)' },
 ]
-const gtTeamStandingsColumns: LiveColumn[] = gtDriverStandingsColumns.map((column) =>
-  column.key === 'driver' ? { ...column, label: 'Team', expandDetailsKey: 'drivers' } : column,
-).filter((column) => column.key !== 'drops' && column.key !== 'team')
+const gtDriverStandingsColumns: LiveColumn[] = [
+  { key: 'rank', label: 'Rank' },
+  { key: 'driver', label: 'Name' },
+  ...gtStandingsStatColumns,
+  { key: 'drops', label: 'Drop(s)' },
+  { key: 'team', label: 'Team' },
+  { key: 'car', label: 'Car' },
+]
+const gtTeamStandingsColumns: LiveColumn[] = [
+  { key: 'rank', label: 'Rank' },
+  { key: 'driver', label: 'Team', expandDetailsKey: 'drivers' },
+  { key: 'car', label: 'Car' },
+  ...gtStandingsStatColumns,
+]
 
 export const GtStandingsPage = () => {
   const classes = useGtSeasonClasses()
@@ -713,10 +720,7 @@ export const GtStandingsPage = () => {
     />}
   </PageShell>
 }
-const gtResultColumns: LiveColumn[] = [
-  { key: 'position', label: 'Class Pos' },
-  { key: 'driver', label: 'Driver' },
-  { key: 'car', label: 'Car' },
+const gtResultStatColumns: LiveColumn[] = [
   { key: 'start', label: 'Start' },
   { key: 'interval', label: 'Int' },
   { key: 'laps', label: 'Laps' },
@@ -725,22 +729,19 @@ const gtResultColumns: LiveColumn[] = [
   { key: 'penalty', label: 'Pen' },
   { key: 'total', label: 'Total' },
   { key: 'incidents', label: 'Inc' },
+  { key: 'car', label: 'Car' },
   { key: 'status', label: 'Status' },
 ]
+const gtResultColumns: LiveColumn[] = [
+  { key: 'position', label: 'Pos' },
+  { key: 'driver', label: 'Name' },
+  ...gtResultStatColumns,
+]
 const gtOverallResultColumns: LiveColumn[] = [
-  { key: 'position', label: 'Overall Pos' },
-  { key: 'driver', label: 'Driver' },
+  { key: 'position', label: 'Pos' },
+  { key: 'driver', label: 'Name' },
   { key: 'class', label: 'Class' },
-  { key: 'car', label: 'Car' },
-  { key: 'start', label: 'Start' },
-  { key: 'interval', label: 'Int' },
-  { key: 'laps', label: 'Laps' },
-  { key: 'racePoints', label: 'Race Pts' },
-  { key: 'bonus', label: 'Bonus' },
-  { key: 'penalty', label: 'Pen' },
-  { key: 'total', label: 'Total' },
-  { key: 'incidents', label: 'Inc' },
-  { key: 'status', label: 'Status' },
+  ...gtResultStatColumns,
 ]
 export const GtResultsPage = () => {
   const seasons = useGtSeasons()
@@ -851,7 +852,6 @@ export const GtStatsPage = () => {
   </PageShell>
 }
 export const GtArchivePage = () => <PageShell league="gt" title="GT League Archive" eyebrow="Historical seasons, standings, schedules, and race results" compact>
-  <p className="gt-archive-intro">Explore every completed GT League season and its permanent competition records.</p>
   <GtArchiveSection />
 </PageShell>
 
@@ -879,23 +879,34 @@ export const IndyStandingsPage = () => {
     ]}
   />
 }
-export const IndySchedulePage = () => (
-  <DataPage
-    league="indycar"
-    title="GRR IndyCar Schedule"
-    eyebrow="Race schedule, distances, winners, and pole sitters"
-    loader={indySchedule}
-    rowLink={(row) => typeof row.resultsUrl === 'string' ? row.resultsUrl : undefined}
-    columns={[
-      { key: 'round', label: 'Rd' },
-      { key: 'date', label: 'Date' },
-      { key: 'track', label: 'Track' },
-      { key: 'laps', label: 'Laps' },
-      { key: 'winner', label: 'Winner' },
-      { key: 'pole', label: 'Pole' },
-    ]}
-  />
-)
+const indyHistoricalSchedule: typeof indySchedule = async (signal) => {
+  const schedule = await indySchedule(signal)
+  return { ...schedule, rows: schedule.rows.filter((row) => row.status === 'completed' || Boolean(row.resultsUrl)) }
+}
+
+export const IndySchedulePage = () => {
+  const active = useLeagueStatus().isActive('indycar')
+  const seasons = useIndySeasons()
+  return (
+    <DataPage
+      league="indycar"
+      title="GRR IndyCar Schedule"
+      eyebrow="Race schedule, distances, winners, and pole sitters"
+      loader={active ? indySchedule : indyHistoricalSchedule}
+      contentBeforeTable={<SeasonSelector seasons={seasons} />}
+      rowLink={(row) => typeof row.resultsUrl === 'string' ? row.resultsUrl : undefined}
+      columns={[
+        { key: 'round', label: 'Rd' },
+        { key: 'date', label: 'Date' },
+        { key: 'track', label: 'Track' },
+        { key: 'laps', label: 'Laps' },
+        { key: 'winner', label: 'Winner' },
+        { key: 'pole', label: 'Pole' },
+      ]}
+    />
+  )
+}
+
 const indyResultColumns: LiveColumn[] = [
   { key: 'position', label: 'Pos' },
   { key: 'driver', label: 'Driver' },

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import './styles/donate.css'
+import { LeagueStatusProvider } from './components/LeagueStatusProvider'
+import { useLeagueStatus } from './services/leagueStatus'
 import { currentSiteAssets, externalLinks, navigation } from './config/site'
-import { cupSchedule as cupCalendar, indycarSchedule as indyCalendar } from './config/schedules'
+
 import { LeagueCountdown } from './components/league/LeagueCountdown'
 import { ChampionshipLeaders } from './components/league/ChampionshipLeaders'
-import { cupStandings, gtSchedule, gtStandings, indyStandings } from './services/dataSources'
+import { cupSchedule, cupStandings, gtSchedule, gtStandings, indySchedule, indyStandings } from './services/dataSources'
 import { AdminPage, IndycarAdminPage } from './pages/AdminPage'
 import { GtAdminPage } from './pages/GtAdminPage'
 import { CupAdminPage } from './pages/CupAdminPage'
@@ -16,18 +18,21 @@ import { DriverComparisonPage } from './pages/DriverComparisonPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { Seo } from './components/Seo'
 import { HomeGallery } from './components/gallery/HomeGallery'
+import { loadGallery } from './services/gallery'
+import type { GalleryLeague, GalleryPhoto } from './types/gallery'
+import { selectAuthorBalancedPhotos } from './utils/gallerySelection'
 import { HomeStats } from './components/HomeStats'
 import { SimpaticoSplash } from './components/SimpaticoSplash'
 import { SponsorMarquee } from './components/SponsorMarquee'
 import { TurnstileWidget } from './components/gallery/TurnstileWidget'
 import {
   CupBroadcastPage,
+  GtBroadcastPage,
   CupLandingPage,
   CupResultsPage,
   CupSchedulePage,
   CupSportingCodePage,
   CupStandingsPage,
-  CupPenaltyReportPage,
   GtLandingPage,
   GtResultsPage,
   GtRulesPage,
@@ -238,6 +243,8 @@ function AdminSessionControls({ identity, className = '' }: { identity: AdminIde
 }
 
 function Header({ identity }: { identity: AdminIdentity | null }) {
+  const { isActive } = useLeagueStatus()
+  const activeNavigation = navigation.filter(({ league }) => !league || isActive(league))
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null)
@@ -283,7 +290,7 @@ function Header({ identity }: { identity: AdminIdentity | null }) {
             <button type="button" onClick={closeMenu} aria-label="Close menu">Close</button>
           </div>
           <ul className="desktop-nav-list">
-            {navigation.map((g) => (
+            {activeNavigation.map((g) => (
               <li className={g.items ? 'nav-group' : ''} key={g.label}>
                 <NavLink
                   className={[
@@ -311,7 +318,7 @@ function Header({ identity }: { identity: AdminIdentity | null }) {
             ))}
           </ul>
           <ul className="mobile-nav-list">
-            {navigation.map((group) => {
+            {activeNavigation.map((group) => {
               const expanded = expandedGroup === group.label
               return (
                 <li className={group.items ? 'mobile-nav-group' : ''} key={`mobile-${group.label}`}>
@@ -381,7 +388,8 @@ function Footer() {
           <Link to="/gallery">Gallery</Link>
           <Link to="/driver-comparison">Driver History</Link>
           <External href={externalLinks.discord} highlightDiscord={false}>Discord</External>
-          <External href={externalLinks.twitch}>Twitch</External>
+          <External href={externalLinks.twitch}>Cup on Twitch</External>
+          <External href={externalLinks.youtube}>GT on YouTube</External>
           <External href={externalLinks.merchandise}>Merch</External>
           <Link to="/admin">Admin</Link>
         </nav>
@@ -391,6 +399,7 @@ function Footer() {
   )
 }
 function League({
+  league,
   title,
   href,
   image,
@@ -398,6 +407,7 @@ function League({
   leaders,
   countdown,
 }: {
+  league: GalleryLeague
   title: string
   href: string
   image: string
@@ -405,9 +415,32 @@ function League({
   leaders: React.ReactNode
   countdown: React.ReactNode
 }) {
+  const [photo, setPhoto] = useState<GalleryPhoto | null>(null)
+
+  useEffect(() => {
+    let active = true
+    loadGallery(league, 100, true)
+      .then((photos) => {
+        if (active) setPhoto(selectAuthorBalancedPhotos(photos, 1)[0] ?? null)
+      })
+      .catch(() => {
+        if (active) setPhoto(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [league])
+
   return (
     <article className="league-panel">
-      <img src={image} alt={alt} loading="lazy" />
+      <img
+        src={photo?.imageUrl || image}
+        alt={photo ? `${alt} — photo by ${photo.photographer}` : alt}
+        loading="lazy"
+        onError={() => {
+          if (photo) setPhoto(null)
+        }}
+      />
       <div className="league-panel__content">
         <h2>{title}</h2>
         {leaders}
@@ -420,6 +453,7 @@ function League({
   )
 }
 function Home() {
+  const { isActive } = useLeagueStatus()
   return (
     <>
       <section className="hero" aria-labelledby="home-title">
@@ -440,22 +474,27 @@ function Home() {
                 Join our Discord!
               </External>
               <External className="button button--outline" href={externalLinks.twitch}>
-                Visit our twitch
+                Watch Cup on Twitch
+              </External>
+              <External className="button button--outline" href={externalLinks.youtube}>
+                Watch GT on YouTube
               </External>
             </div>
           </div>
         </div>
       </section>
       <section className="league-grid" aria-label="Grassroots Racing leagues">
-        <League
+        {isActive('cup') && <League
+          league="cup"
           title="GRR Cup Series - Monday Nights"
           href="/pages/grr-cup-series"
           image="/assets/home/cup-series.webp"
           alt="GRR Cup Series racing"
           leaders={<ChampionshipLeaders sources={[{ loader: cupStandings }]} />}
-          countdown={<LeagueCountdown schedule={cupCalendar} />}
-        />
-        <League
+          countdown={<LeagueCountdown loader={cupSchedule} />}
+        />}
+        {isActive('gt') && <League
+          league="gt"
           title="GRR GT League - Tuesday Nights"
           href="/pages/gt-league"
           image="/assets/home/gt-league.webp"
@@ -470,15 +509,16 @@ function Home() {
             />
           }
           countdown={<LeagueCountdown loader={gtSchedule} />}
-        />
-        <League
+        />}
+        {isActive('indycar') && <League
+          league="indycar"
           title="GRR IndyCar League - Sunday Nights"
           href="/pages/indycar"
           image="/assets/home/indycar.webp"
           alt="GRR IndyCar League racing"
           leaders={<ChampionshipLeaders sources={[{ loader: indyStandings }]} />}
-          countdown={<LeagueCountdown schedule={indyCalendar} />}
-        />
+          countdown={<LeagueCountdown loader={indySchedule} />}
+        />}
       </section>
       <section className="home-race-section section">
         <div className="container home-race-callout">
@@ -591,7 +631,7 @@ function SponsorRaceForm() {
               <input name="brand" required minLength={2} maxLength={100} autoComplete="organization" />
             </label>
             <label>
-              Brand website <span>(optional)</span>
+              <span className="sponsor-form__label">Brand website <small>(optional)</small></span>
               <input name="brandWebsite" type="url" maxLength={300} placeholder="https://" inputMode="url" />
             </label>
             <label>
@@ -716,12 +756,12 @@ function SiteApp() {
           <Route path="pages/grr-cup-series" element={<CupLandingPage />} />
           <Route path="pages/cup-series-sporting-code" element={<CupSportingCodePage />} />
           <Route path="pages/cupstandings" element={<CupStandingsPage />} />
-          <Route path="cup/penalties" element={<CupPenaltyReportPage />} />
           <Route path="pages/cup-series-schedule" element={<CupSchedulePage />} />
           <Route path="pages/cup-latest-race-results" element={<CupResultsPage />} />
           <Route path="pages/cup-stats" element={<CupStatsPage />} />
           <Route path="pages/cup-archive" element={<CupArchivePage />} />
           <Route path="pages/broadcast" element={<CupBroadcastPage />} />
+          <Route path="pages/gt-broadcast" element={<GtBroadcastPage />} />
           <Route path="pages/gt-league" element={<GtLandingPage />} />
           <Route path="pages/gt-rules" element={<GtRulesPage />} />
           <Route path="pages/gt-schedule" element={<GtSchedulePage />} />
@@ -757,7 +797,9 @@ function SiteApp() {
 export function App() {
   return (
     <NavigationBoundary>
-      <SiteApp />
+      <LeagueStatusProvider>
+        <SiteApp />
+      </LeagueStatusProvider>
     </NavigationBoundary>
   )
 }

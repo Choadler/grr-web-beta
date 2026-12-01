@@ -42,10 +42,13 @@ export function LiveDataTable({
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [message, setMessage] = useState('')
+  const [emptyMessage, setEmptyMessage] = useState<string>()
   const [retry, setRetry] = useState(0)
   const [sort, setSort] = useState<{ key: string; direction: 1 | -1 } | null>(null)
   const [expandedRow, setExpandedRow] = useState<string | null>(null)
   const tableId = useId().replace(/:/g, '')
+  const stickyColumn = columns.find((column) => column.key === 'driver')
+    ?? columns.find((column) => column.key === 'track')
   const [pngStatus, setPngStatus] = useState<
     'idle' | 'copying' | 'copied' | 'downloaded' | 'error'
   >('idle')
@@ -56,6 +59,7 @@ export function LiveDataTable({
       .then((result) => {
         setRows(result.rows)
         setMessage(result.updated || result.label || '')
+        setEmptyMessage(result.emptyMessage)
         setStatus('ready')
         onResult?.(result)
       })
@@ -162,6 +166,7 @@ export function LiveDataTable({
         caption={title}
         columns={columns.map((column) => column.label)}
         className={tableClassName}
+        stickyColumn={stickyColumn && columns.indexOf(stickyColumn)}
         header={(column) => {
           const item = columns.find((candidate) => candidate.label === column)
           if (!item) return column
@@ -193,7 +198,14 @@ export function LiveDataTable({
             <Fragment key={rowKey}>
               <tr className={[rowClassName?.(row), Number(row.champion) === 1 ? 'standings-row--champion' : ''].filter(Boolean).join(' ') || undefined}>
                 {columns.map((column) => (
-                  <td className={column.cellClassName?.(row[column.key] ?? '', row)} key={column.key}>
+                  <td
+                    className={[
+                      column === stickyColumn && 'table-name-cell',
+                      column.cellClassName?.(row[column.key] ?? '', row),
+                    ].filter(Boolean).join(' ') || undefined}
+                    data-column={column.key}
+                    key={column.key}
+                  >
                 {column.expandDetailsKey ? (
                   <button
                     className="data-table__expand"
@@ -238,7 +250,7 @@ export function LiveDataTable({
         {!visibleRows.length && (
           <EmptyTableRow
             columns={columns.length}
-            message={query ? 'No rows match your search.' : 'No data is currently available.'}
+            message={query ? 'No rows match your search.' : emptyMessage ?? 'No data is currently available.'}
           />
         )}
       </DataTable>

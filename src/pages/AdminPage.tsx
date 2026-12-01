@@ -1,5 +1,7 @@
+import { SponsorPopupSwitch } from '../components/admin/SponsorPopupSwitch'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { LeagueStatusSwitch } from '../components/admin/LeagueStatusSwitch'
 import { LeagueAdminNav, type LeagueAdminTool } from '../components/admin/LeagueAdminNav'
 import { ImportSourceViewer, type ImportSource } from '../components/admin/ImportSourceViewer'
 import { loadIndyAdmin, loadIndyImportSource, mutateIndyAdmin, defaultIndyPoints } from '../services/indycarAdmin'
@@ -80,7 +82,7 @@ function RaceEditor({
             <tr>
               <th>Order</th>
               <th>Pos</th>
-              <th>Driver</th>
+              <th className="table-name-cell">Driver</th>
               <th>Start</th>
               <th>Race Pts</th>
               <th>Bonus</th>
@@ -122,7 +124,7 @@ function RaceEditor({
                   </button>
                 </td>
                 <td>{index + 1}</td>
-                <td>{driver.driver}</td>
+                <td className="table-name-cell">{driver.driver}</td>
                 <td>{driver.start || '-'}</td>
                 <td>{driver.racePoints}</td>
                 <td>{driver.bonus}</td>
@@ -245,9 +247,9 @@ function SeasonEditor({
         </button>
       </div>
       {state.seasons.length ? <div className="admin-table-wrap"><table className="admin-table admin-season-list">
-        <thead><tr><th>Season</th><th>Status</th><th>Race Time</th><th>Actions</th></tr></thead>
+        <thead><tr><th className="table-name-cell">Season</th><th>Status</th><th>Race Time</th><th>Actions</th></tr></thead>
         <tbody>{state.seasons.map((item) => <tr className={!isNew && item.id === season.id ? 'is-selected' : undefined} key={item.id}>
-          <td><strong>{item.name}</strong></td><td><span className={`admin-season-status admin-season-status--${item.status}`}>{item.status}</span></td><td>{item.raceTime} · {item.timezone}</td>
+          <td className="table-name-cell"><strong>{item.name}</strong></td><td><span className={`admin-season-status admin-season-status--${item.status}`}>{item.status}</span></td><td>{item.raceTime} · {item.timezone}</td>
           <td><div className="admin-season-list__actions"><button type="button" onClick={() => { setSeason(item); setCopyFrom('') }}>Edit</button><button className="button button--compact" type="button" disabled={busy || item.status === 'active'} onClick={() => void activate(item)}>{item.status === 'active' ? 'Active Season' : 'Set Active'}</button></div></td>
         </tr>)}</tbody>
       </table></div> : <p className="admin-notice">No IndyCar seasons have been created yet. Create the first season to get started.</p>}
@@ -450,7 +452,7 @@ function ScheduleEditor({
             <tr>
               <th>Round</th>
               <th>Date</th>
-              <th>Track</th>
+              <th className="table-name-cell">Track</th>
               <th>Laps</th>
               <th>Status</th>
               <th>Actions</th>
@@ -464,7 +466,7 @@ function ScheduleEditor({
                   <tr key={item.id}>
                     <td>{item.round}</td>
                     <td>{item.date}</td>
-                    <td>{item.track}</td>
+                    <td className="table-name-cell">{item.track}</td>
                     <td>{item.laps}</td>
                     <td>{item.status}</td>
                     <td>
@@ -670,7 +672,7 @@ function ResultsImporter({
               <thead>
                 <tr>
                   <th>Pos</th>
-                  <th>Driver</th>
+                  <th className="table-name-cell">Driver</th>
                   <th>Start</th>
                   <th>Laps</th>
                   <th>Led</th>
@@ -682,7 +684,7 @@ function ResultsImporter({
                 {preview.drivers.map((driver) => (
                   <tr key={`${driver.customerId}-${driver.driver}`}>
                     <td>{driver.position}</td>
-                    <td>{driver.driver}</td>
+                    <td className="table-name-cell">{driver.driver}</td>
                     <td>{driver.start || '—'}</td>
                     <td>{driver.laps}</td>
                     <td>{driver.lapsLed}</td>
@@ -841,6 +843,7 @@ export function IndycarAdminPage() {
           <div><span>IndyCar</span><strong>{selectedSeason?.name}</strong>{selectedSeason ? <em>{selectedSeason.status}</em> : null}</div>
           <label>Season<select value={selectedSeason?.id ?? ''} onChange={(event) => setSearchParams({ season: event.target.value })}>{state.seasons.map((season) => <option key={season.id} value={season.id}>{season.name} ({season.status})</option>)}</select></label>
         </div> : null}
+        {!tool && <LeagueStatusSwitch league="indycar" />}
         {!tool ? <p className="admin-dashboard__intro">Choose a management area. Each tool now has its own focused workspace.</p> : null}
         <LeagueAdminNav basePath="/admin/indycar" leagueName="IndyCar" tools={indycarAdminTools} activeTool={tool} />
         <AdminNotice error={error} saved={saved} />
@@ -866,6 +869,7 @@ export function AdminPage() {
       <div className="container">
         <p className="eyebrow">Grassroots Racing Administration</p>
         <h1 id="admin-title">Admin Dashboard</h1>
+        <SponsorPopupSwitch />
         <div className="admin-dashboard-grid">
           <Link className="admin-module" to="/admin/indycar">
             <span>IndyCar</span>

@@ -18,11 +18,12 @@ export async function onRequestGet({ env, request }) {
     return json({ seasons: seasons.results })
   }
   const requestedSeason = url.searchParams.get('season')
+  const scheduleOnly = url.searchParams.get('view') === 'schedule'
   const season = requestedSeason
     ? await db.prepare("SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone FROM indy_seasons WHERE id=? AND status<>'draft' LIMIT 1").bind(requestedSeason).first()
-    : await db.prepare("SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone FROM indy_seasons WHERE status='active' LIMIT 1").first()
-  if (!season) return json({ error: requestedSeason ? 'That IndyCar season is not publicly available.' : 'No active in-house IndyCar season.' }, 404)
-  if (url.searchParams.get('view') === 'schedule') {
+    : await db.prepare("SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone FROM indy_seasons WHERE status<>'draft' AND (status='active' OR ?=0) ORDER BY (status='active') DESC, created_at DESC, id DESC LIMIT 1").bind(Number(scheduleOnly)).first()
+  if (!season) return json({ error: requestedSeason ? 'That IndyCar season is not publicly available.' : scheduleOnly ? 'No active in-house IndyCar season.' : 'No public in-house IndyCar season.' }, 404)
+  if (scheduleOnly) {
     const scheduleData = await db.prepare(`SELECT e.id,e.round_number AS round,e.race_date AS date,e.track,e.laps,e.status,
       (SELECT driver_name FROM indy_results r WHERE r.event_id=e.id ORDER BY finish_position LIMIT 1) AS winner,
       (SELECT driver_name FROM indy_results r WHERE r.event_id=e.id ORDER BY start_position LIMIT 1) AS pole

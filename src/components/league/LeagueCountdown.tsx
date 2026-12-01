@@ -14,6 +14,7 @@ type Props = {
 
 function rowsToRaces(rows: TableRow[]): CountdownRace[] {
   return rows
+    .filter((row) => row.state !== 'done' && row.status !== 'completed')
     .map((row) => ({
       date: normalizeScheduleDate(String(row.date ?? '')),
       track: String(row.track ?? ''),

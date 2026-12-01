@@ -1,4 +1,4 @@
-import { CUP_SRH_SERIES_ID, applyCupRaceIntervals, discoverCupSeasons, normalizeCupSeason, parseCupRaceIntervals, validateCupSeason } from '../../../_shared/cupSrh.js'
+import { CUP_SRH_ROOT, CUP_SRH_SERIES_ID, applyCupRaceIntervals, discoverCupSeasons, normalizeCupSeason, parseCupRaceIntervals, parseCupSchedule, validateCupSeason } from '../../../_shared/cupSrh.js'
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
 const srhFetch = async (url) => {
@@ -21,7 +21,9 @@ async function discover(db) {
 
 async function syncSeason(db, srhSeasonId) {
   const source = await (await srhFetch(`https://www.simracerhub.com/scoring/get_standings.php?season_id=${srhSeasonId}`)).json()
-  const normalized = normalizeCupSeason(source)
+  const normalized = typeof source?.error === 'string' && source.error.startsWith('Race results have not been uploaded for Season ')
+    ? parseCupSchedule(await (await srhFetch(`${CUP_SRH_ROOT}/season_schedule.php?season_id=${srhSeasonId}`)).text(), srhSeasonId)
+    : normalizeCupSeason(source, srhSeasonId)
   const intervalIssues = []
   const events = []
   for (let index = 0; index < normalized.events.length; index += 6) {
@@ -41,11 +43,26 @@ async function syncSeason(db, srhSeasonId) {
   }
   const data = { ...normalized, events }
   const issues = [...validateCupSeason(data), ...intervalIssues]
-  const statements = []
-  statements.push(db.prepare(`INSERT INTO cup_seasons(id,srh_series_id,srh_season_id,name,status,source_url,last_synced_at,sync_status,sync_error)
+  const eventStatements = []
+  eventStatements.push(db.prepare(`INSERT INTO cup_seasons(id,srh_series_id,srh_season_id,name,status,source_url,last_synced_at,sync_status,sync_error)
     VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP,'syncing',NULL) ON CONFLICT(srh_season_id) DO UPDATE SET name=excluded.name,source_url=excluded.source_url,sync_status='syncing',sync_error=NULL,updated_at=CURRENT_TIMESTAMP`)
     .bind(data.season.id, CUP_SRH_SERIES_ID, data.season.srhSeasonId, data.season.name, 'archived', data.season.sourceUrl))
-  statements.push(db.prepare(`DELETE FROM cup_events WHERE season_id=? AND TRIM(COALESCE(track,''))='' AND LOWER(COALESCE(event_name,'')) LIKE '%chase%'`).bind(data.season.id))
+  eventStatements.push(db.prepare(`DELETE FROM cup_events WHERE season_id=? AND TRIM(COALESCE(track,''))='' AND LOWER(COALESCE(event_name,'')) LIKE '%chase%'`).bind(data.season.id))
+  // SRH can replace a schedule ID. Retire only obsolete placeholders with no history.
+  // Never clear a season in response to an empty upstream schedule.
+  if (data.events.length) eventStatements.push(db.prepare(`DELETE FROM cup_events
+    WHERE season_id=? AND srh_schedule_id NOT IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM cup_sessions WHERE event_id=cup_events.id)
+      AND NOT EXISTS (SELECT 1 FROM cup_results WHERE event_id=cup_events.id)
+      AND NOT EXISTS (SELECT 1 FROM cup_penalties WHERE event_id=cup_events.id)
+      AND NOT EXISTS (SELECT 1 FROM cup_sanctions WHERE target_event_id=cup_events.id)`)
+    .bind(data.season.id, JSON.stringify(data.events.map((event) => event.srhScheduleId))))
+  // Release incoming events' old rounds before assigning the new source order.
+  // Keep staging and every event upsert in one batch so failures roll back all rounds.
+  eventStatements.push(db.prepare(`UPDATE cup_events SET round_number=-srh_schedule_id
+    WHERE season_id=? AND srh_schedule_id IN (SELECT value FROM json_each(?))`)
+    .bind(data.season.id, JSON.stringify(data.events.map((event) => event.srhScheduleId))))
+  const statements = []
   for (const driver of data.drivers) {
     statements.push(db.prepare(`INSERT INTO cup_drivers(srh_driver_id,display_name) VALUES(?,?) ON CONFLICT(srh_driver_id) DO UPDATE SET display_name=excluded.display_name,updated_at=CURRENT_TIMESTAMP`).bind(driver.srhDriverId, driver.displayName))
     statements.push(db.prepare(`INSERT INTO cup_standings(season_id,srh_driver_id,championship_position,points,starts,wins,stage_wins,poles,top5,top10,laps_led)
@@ -53,7 +70,7 @@ async function syncSeason(db, srhSeasonId) {
       .bind(data.season.id, driver.srhDriverId, driver.position, driver.points, driver.starts, driver.wins, driver.stageWins, driver.poles, driver.top5, driver.top10, driver.lapsLed))
   }
   for (const event of data.events) {
-    statements.push(db.prepare(`INSERT INTO cup_events(id,season_id,srh_schedule_id,round_number,race_date,track,track_config,event_name,scheduled_laps,points_count,source_url)
+    eventStatements.push(db.prepare(`INSERT INTO cup_events(id,season_id,srh_schedule_id,round_number,race_date,track,track_config,event_name,scheduled_laps,points_count,source_url)
       VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(srh_schedule_id) DO UPDATE SET round_number=excluded.round_number,race_date=excluded.race_date,track=excluded.track,track_config=excluded.track_config,event_name=COALESCE(cup_events.event_name,excluded.event_name),scheduled_laps=excluded.scheduled_laps,points_count=excluded.points_count`)
       .bind(event.id, data.season.id, event.srhScheduleId, event.round, event.raceDate, event.track, event.trackConfig, event.eventName, event.scheduledLaps, event.pointsCount, `https://simracerhub.com/season_race.php?schedule_id=${event.srhScheduleId}`))
     for (const session of event.sessions) statements.push(db.prepare(`INSERT INTO cup_sessions(srh_race_id,event_id,session_type,session_number,sort_order) VALUES(?,?,?,?,?) ON CONFLICT(srh_race_id) DO UPDATE SET session_type=excluded.session_type,session_number=excluded.session_number,sort_order=excluded.sort_order`).bind(session.srhRaceId, event.id, session.sessionType, session.sessionNumber, session.sortOrder))
@@ -61,6 +78,7 @@ async function syncSeason(db, srhSeasonId) {
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(srh_race_participant_id) DO UPDATE SET finish_position=excluded.finish_position,start_position=excluded.start_position,finish_interval=excluded.finish_interval,laps_completed=excluded.laps_completed,laps_led=excluded.laps_led,incidents=excluded.incidents,status=excluded.status,fastest_lap_time=excluded.fastest_lap_time,race_points=excluded.race_points,stage_points=excluded.stage_points,bonus_points=excluded.bonus_points,penalty_points=excluded.penalty_points,total_points=excluded.total_points,average_position=excluded.average_position,passes=excluded.passes,quality_passes=excluded.quality_passes`)
       .bind(row.srhRaceParticipantId, data.season.id, event.id, row.srhRaceId, row.srhDriverId, row.finishPosition, row.startPosition, row.finishInterval, row.lapsCompleted, row.lapsLed, row.incidents, row.status, row.fastestLapTime, row.racePoints, row.stagePoints, row.bonusPoints, row.penaltyPoints, row.totalPoints, row.averagePosition, row.passes, row.qualityPasses))
   }
+  await db.batch(eventStatements)
   for (let index = 0; index < statements.length; index += 500) await db.batch(statements.slice(index, index + 500))
   await db.prepare(`UPDATE cup_seasons SET last_synced_at=CURRENT_TIMESTAMP,sync_status=?,sync_error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(issues.length ? 'warning' : 'synced', issues.length ? issues.join('; ') : null, data.season.id).run()
   return { season: data.season, races: data.events.length, drivers: data.drivers.length, issues }

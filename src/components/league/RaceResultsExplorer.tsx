@@ -231,6 +231,7 @@ export function RaceResultsExplorer({
           ) : undefined
         }
         search
+        tableClassName="data-table--race-results"
         rowClassName={podiumClass}
         pngOptions={overallSession ? overallPngOptions : undefined}
       />

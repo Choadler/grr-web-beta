@@ -18,6 +18,7 @@ export type DataResult = {
   rows: TableRow[]
   updated?: string
   label?: string
+  emptyMessage?: string
   championship?: SeasonChampionship
 }
 

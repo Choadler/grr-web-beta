@@ -7,6 +7,8 @@ const entities = (value = '') => String(value)
 const integer = (value) => value === null || value === undefined || value === '' ? null : Number.parseInt(value, 10)
 const numeric = (value) => value === null || value === undefined || value === '' ? null : Number(value)
 const values = (value) => Array.isArray(value) ? value : Object.values(value ?? {})
+const pendingTrack = 'To Be Determined'
+const htmlText = (value = '') => entities(value.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ')).trim()
 const isChaseMarker = (schedule) =>
   !String(schedule?.config_id ?? '').trim()
   && /\bchase\b/i.test(String(schedule?.event_name ?? ''))
@@ -66,9 +68,48 @@ export function discoverCupSeasons(html) {
   return [...new Map(rows.map((row) => [row.srhSeasonId, row])).values()]
 }
 
-export function normalizeCupSeason(payload) {
+export function parseCupSchedule(html, srhSeasonId) {
+  const seasonButton = html.match(/<button[^>]*>([^<]+)<\/button>\s*<ul[^>]*>\s*<ul>\s*<li><a[^>]+href=["']season_schedule\.php\?season_id=(\d+)["']/i)
+  const activeSeason = html.match(/gSetActiveSeason\(\d+,\s*(\d+),\s*(\d+)\)/)
+  const table = html.match(/<table\b[^>]*\bid=["']sched_table["'][^>]*>([\s\S]*?)<\/table>/i)?.[1]
+  const name = htmlText(seasonButton?.[1])
+  if (!name || Number(seasonButton?.[2]) !== srhSeasonId || Number(activeSeason?.[1]) !== CUP_SRH_SERIES_ID
+    || Number(activeSeason?.[2]) !== srhSeasonId || !table) {
+    throw new Error('Unexpected SimRacerHub Cup schedule.')
+  }
+
+  const id = `srh-${srhSeasonId}`
+  const events = []
+  for (const row of table.matchAll(/<tr\b[^>]*\bid=["']sch_(\d+)["'][^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = Array.from(row[2].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi), (cell) => cell[1])
+    const raceNumber = htmlText(cells[0])
+    // SRH leaves the race number blank on Chase markers.
+    if (cells.length < 6 || (raceNumber && !/^\d+$/.test(raceNumber))) throw new Error('Unexpected SimRacerHub Cup schedule row.')
+    if (!raceNumber) continue
+    const date = htmlText(cells[1])
+    const timestamp = Date.parse(`${date} UTC`)
+    if (date && !Number.isFinite(timestamp)) throw new Error('Unexpected SimRacerHub Cup race date.')
+    const trackLink = cells[4].match(/<a\b[^>]*\bhref=["'][^"']*config_stats\.php\?config_id=\d+[^"']*["'][^>]*>([\s\S]*?)<\/a>/i)
+    const eventName = cells[4].match(/<b>([\s\S]*?)<\/b>/i)
+    const laps = htmlText(cells[5]).match(/^([\d,]+) Laps?$/i)
+    events.push({
+      id: `${id}-${row[1]}`, srhScheduleId: Number(row[1]), round: events.length + 1,
+      raceDate: date ? new Date(timestamp).toISOString().slice(0, 10) : null,
+      track: htmlText(trackLink?.[1]) || pendingTrack, trackConfig: '',
+      eventName: htmlText(eventName?.[1]) || null, scheduledLaps: laps ? Number(laps[1].replace(/,/g, '')) : null,
+      pointsCount: htmlText(cells[2]) === 'No' ? 0 : 1, sessions: [], results: [],
+    })
+  }
+  return { season: { id, srhSeasonId, name, sourceUrl: `${CUP_SRH_ROOT}/season_schedule.php?season_id=${srhSeasonId}` }, drivers: [], events }
+}
+
+export function normalizeCupSeason(payload, requestedSeasonId) {
   const meta = payload?.lss ?? {}
-  if (Number(meta.series_id) !== CUP_SRH_SERIES_ID || !meta.season_id) throw new Error('Unexpected SimRacerHub Cup payload.')
+  const srhSeasonId = Number(meta.season_id)
+  if (Number(meta.series_id) !== CUP_SRH_SERIES_ID || !Number.isSafeInteger(srhSeasonId) || srhSeasonId <= 0
+    || (requestedSeasonId !== undefined && srhSeasonId !== requestedSeasonId)) {
+    throw new Error('Unexpected SimRacerHub Cup payload.')
+  }
   const seasonId = `srh-${meta.season_id}`
   const drivers = values(payload.rps).map((driver) => ({
     srhDriverId: Number(driver.drid), displayName: displayDriverName(driver.name),
@@ -78,10 +119,7 @@ export function normalizeCupSeason(payload) {
   })).filter((driver) => driver.srhDriverId && driver.displayName)
   const driverNames = new Map(drivers.map((driver) => [driver.srhDriverId, driver.displayName]))
   const tracks = payload.tracks ?? {}
-  const competitionSchedules = values(payload.schedules).filter((schedule) =>
-    !isChaseMarker(schedule)
-    && (String(schedule.config_id ?? '').trim() || Object.keys(schedule.race_id ?? {}).length),
-  )
+  const competitionSchedules = values(payload.schedules).filter((schedule) => !isChaseMarker(schedule))
   const events = competitionSchedules.map((schedule, index) => {
     const track = tracks[String(schedule.config_id)] ?? {}
     const sessions = Object.entries(schedule.race_id ?? {}).map(([sessionNumber, raceId], sessionIndex) => ({
@@ -100,7 +138,7 @@ export function normalizeCupSeason(payload) {
     return {
       id: `${seasonId}-${schedule.schedule_id}`, srhScheduleId: Number(schedule.schedule_id), round: index + 1,
       raceDate: schedule.race_date ? new Date(Number(schedule.race_date) * 1000).toISOString().slice(0, 10) : null,
-      track: String(track.track_name ?? track.name ?? '').trim(), trackConfig: String(track.config_name ?? '').trim(),
+      track: String(track.track_name ?? '').trim() || String(track.name ?? '').trim() || pendingTrack, trackConfig: String(track.config_name ?? '').trim(),
       eventName: schedule.event_name ?? null, scheduledLaps: integer(schedule.race_laps),
       pointsCount: schedule.points_count === 'N' ? 0 : 1, sessions, results,
     }

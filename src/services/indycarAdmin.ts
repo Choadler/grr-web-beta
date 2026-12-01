@@ -168,13 +168,14 @@ const formatRaceInterval = (value: string, laps: number, leaderLaps: number, pos
   return `+${(tenThousandths / 10000).toFixed(3)}`
 }
 
-export function loadLocalIndyPublic(): IndyPublicData | null {
+export function loadLocalIndyPublic(includeArchived = false): IndyPublicData | null {
   if (!import.meta.env.DEV) return null
   const state = localState()
   const requestedSeason = new URLSearchParams(window.location.search).get('season')
   const season = requestedSeason
     ? state.seasons.find((item) => item.id === requestedSeason && item.status !== 'draft')
     : state.seasons.find((item) => item.status === 'active')
+      ?? (includeArchived ? state.seasons.filter((item) => item.status === 'archived').at(-1) : undefined)
   if (!season) return null
   const config = state.points[season.id] ?? defaultIndyPoints
   const eventsForSeason = state.schedule.filter((item) => item.seasonId === season.id).sort((a, b) => a.round - b.round)

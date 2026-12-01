@@ -8,6 +8,7 @@ import {
   adaptSimRacerSchedule,
   adaptSimRacerStandings,
 } from './adapters'
+import { easternRaceTime, normalizeScheduleDate } from '../utils/raceTime'
 import { fetchJson } from './http'
 import { loadLocalGtPublic } from './gtAdmin'
 import { loadLocalIndyPublic } from './indycarAdmin'
@@ -21,7 +22,7 @@ type IndyPublicPayload = {
 }
 
 async function indyInHouse(signal: AbortSignal): Promise<IndyPublicPayload> {
-  const local = loadLocalIndyPublic()
+  const local = loadLocalIndyPublic(true)
   if (local) return local
 
   const season = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('season')
@@ -186,6 +187,9 @@ export const cupStandings: DataLoader = async (signal) => {
   const season = local.season
   const chaseEnabled = season?.chaseEnabled === undefined ? true : Boolean(season.chaseEnabled)
   const completed = season?.isComplete === true || Number(season?.isComplete) === 1
+  const firstRace = (local.schedule as TableRow[] | undefined)?.find((row) => Number(row.round) === 1)
+  const firstStart = easternRaceTime(normalizeScheduleDate(String(firstRace?.date ?? '')))
+  const preseason = !completed && !rows.length && firstStart > Date.now()
   const presentedRows = historical ? rows : addCupChaseStatus(rows, {
     enabled: chaseEnabled,
     regularSeasonRaces: season?.regularSeasonRaces,
@@ -196,6 +200,7 @@ export const cupStandings: DataLoader = async (signal) => {
   return {
     rows: championRow(presentedRows, completed),
     label: season?.name,
+    emptyMessage: preseason ? 'Season has not started yet' : undefined,
     championship: championship(season, winner?.driver ? [{ driver: String(winner.driver), label: 'GRR Cup Series Champion' }] : []),
   }
 }
@@ -234,7 +239,7 @@ export const indySchedule: DataLoader = async (signal) => {
           return {
             ...row,
             resultsUrl: row.eventId && completedEventIds.has(String(row.eventId))
-              ? `/pages/indycar-results?event=${encodeURIComponent(String(row.eventId))}`
+              ? `/pages/indycar-results?${new URLSearchParams({ ...(local.season?.id ? { season: local.season.id } : {}), event: String(row.eventId) })}`
               : '',
           }
         }) as never[]
@@ -312,7 +317,11 @@ export const gtSchedule: DataLoader = async (signal) => {
       const params = new URLSearchParams()
       if (season) params.set('season', season)
       if (row.eventId) params.set('event', String(row.eventId))
-      return { ...row, resultsUrl: row.eventId && row.state === 'done' ? `/pages/gt-race-results?${params}` : '' }
+      return {
+        ...row,
+        raceType: row.format === 'endurance' ? 'Endurance' : row.format === 'standard' ? 'Sprint' : '—',
+        resultsUrl: row.eventId && row.state === 'done' ? `/pages/gt-race-results?${params}` : '',
+      }
     }) as never[],
     label: local.season?.name,
   }

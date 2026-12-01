@@ -6,6 +6,7 @@ type Leader = { label?: string; name: string }
 
 export function ChampionshipLeaders({ sources }: { sources: LeaderSource[] }) {
   const [leaders, setLeaders] = useState<Leader[]>([])
+  const [emptyMessage, setEmptyMessage] = useState<string>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
 
   useEffect(() => {
@@ -13,9 +14,10 @@ export function ChampionshipLeaders({ sources }: { sources: LeaderSource[] }) {
     Promise.all(sources.map(async ({ label, loader }) => {
       const result = await loader(controller.signal)
       const leader = result.rows.find((row) => Number(row.rank) === 1) ?? result.rows[0]
-      return { label, name: String(leader?.driver ?? '') }
+      return { label, name: String(leader?.driver ?? ''), emptyMessage: result.emptyMessage }
     })).then((result) => {
       setLeaders(result.filter((leader) => leader.name))
+      setEmptyMessage(result.length === 1 ? result[0].emptyMessage : undefined)
       setStatus('ready')
     }).catch(() => {
       if (!controller.signal.aborted) setStatus('error')
@@ -30,6 +32,6 @@ export function ChampionshipLeaders({ sources }: { sources: LeaderSource[] }) {
     {status === 'ready' && leaders.map((leader) => <strong key={leader.label ?? leader.name}>
       {leader.label && <small>{leader.label}</small>}{leader.name}
     </strong>)}
-    {status === 'ready' && !leaders.length && <strong>Standings unavailable</strong>}
+    {status === 'ready' && !leaders.length && <strong>{emptyMessage ?? 'Standings unavailable'}</strong>}
   </div>
 }

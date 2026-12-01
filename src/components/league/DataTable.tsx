@@ -6,12 +6,14 @@ export function DataTable({
   children,
   header,
   className,
+  stickyColumn,
 }: {
   caption: string
   columns: string[]
   children?: ReactNode
   header?: (column: string) => ReactNode
   className?: string
+  stickyColumn?: number
 }) {
   return (
     <div className="table-scroll" tabIndex={0} role="region" aria-label={`${caption}, scrollable`}>
@@ -19,8 +21,8 @@ export function DataTable({
         <caption>{caption}</caption>
         <thead>
           <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col">
+            {columns.map((column, index) => (
+              <th key={column} scope="col" className={index === stickyColumn ? 'table-name-cell' : undefined}>
                 {header ? header(column) : column}
               </th>
             ))}
