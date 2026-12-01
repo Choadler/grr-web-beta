@@ -13,7 +13,7 @@ const legacyRedirects = new Map([
   ['/pages/gt-records', '/pages/gt-stats?view=records'],
 ])
 const publicPagePaths = new Set([
-  '/', '/gallery', '/driver-history', '/schedule',
+  '/', '/gallery', '/driver-history', '/driver-profile', '/schedule',
   '/pages/grr-cup-series', '/pages/cup-series-sporting-code', '/pages/cupstandings',
   '/pages/cup-series-schedule', '/pages/cup-latest-race-results', '/pages/cup-stats',
   '/pages/cup-archive', '/pages/broadcast', '/pages/gt-league', '/pages/gt-rules',

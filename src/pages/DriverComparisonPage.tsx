@@ -1,4 +1,3 @@
-import { DriverProfileClaimStatus } from '../components/DriverProfileLink'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../components/league/States'
@@ -213,7 +212,6 @@ export function DriverComparisonPage() {
     setParams(
       (current) => {
         const next = new URLSearchParams(current)
-        if (Object.keys(values).some((key) => key.startsWith('driver'))) next.delete('profile')
         Object.entries(values).forEach(([key, value]) =>
           value && value !== 'all' ? next.set(key, value) : next.delete(key),
         )
@@ -312,11 +310,6 @@ export function DriverComparisonPage() {
           </label>
         </div>
         {selectedDrivers.length > 0 && selectedDrivers.length !== 2 && <div className="comparison-actions driver-history-actions"><button className="button button--secondary" type="button" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setShareStatus('Driver History link copied.'))}>Copy Link</button><span role="status">{shareStatus}</span></div>}
-        {params.get('profile') && selectedDrivers.length < 2 && <DriverProfileClaimStatus
-          name={params.get('profile')!}
-          series={series}
-          hasHistory={selectedDrivers.length > 0}
-        />}
         {!selectedDrivers.length ? (
           <section className="comparison-empty">
             <h2>Search the GRR record book</h2>

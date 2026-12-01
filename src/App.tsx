@@ -14,6 +14,7 @@ import { CupAdminPage } from './pages/CupAdminPage'
 import { GalleryPage } from './pages/GalleryPage'
 import { GalleryAdminPage } from './pages/GalleryAdminPage'
 import { SponsorshipAdminPage } from './pages/SponsorshipAdminPage'
+import { DriverProfilePage } from './pages/DriverProfilePage'
 import { DriverComparisonPage } from './pages/DriverComparisonPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { MemberPage, AccountPrivacyPage } from './pages/MemberPage'
@@ -651,6 +652,7 @@ function SiteApp() {
           <Route path="pages/indycar-results" element={<IndyResultsPage />} />
           <Route path="gallery" element={<GalleryPage />} />
           <Route path="driver-comparison" element={<DriverComparisonPage />} />
+          <Route path="driver-profile" element={<DriverProfilePage />} />
           <Route path="driver-history" element={<DriverComparisonPage />} />
           <Route path="my-grr" element={<MemberPage />} />
           <Route path="privacy" element={<AccountPrivacyPage />} />

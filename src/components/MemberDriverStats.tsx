@@ -9,7 +9,7 @@ const raceDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeri
 const statNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
 const average = (value: number | null) => value === null ? 'Unavailable' : statNumber.format(value)
 
-export function MemberDriverStats({ links }: { links: DriverRecord[] }) {
+export function MemberDriverStats({ links, publicProfile = false }: { links: DriverRecord[]; publicProfile?: boolean }) {
   const [history, setHistory] = useState<ComparisonDataset | 'unavailable'>()
   const hasLinks = links.length > 0
 
@@ -23,7 +23,7 @@ export function MemberDriverStats({ links }: { links: DriverRecord[] }) {
   }, [hasLinks])
 
   return <section className="member-panel member-driver-stats" aria-labelledby="member-driver-stats-title">
-    <h2 id="member-driver-stats-title">My Driver Stats</h2>
+    <h2 id="member-driver-stats-title">{publicProfile ? 'Career Stats' : 'My Driver Stats'}</h2>
     {!hasLinks ? <p>Your stats will appear here when a driver record is linked.</p> :
       history === 'unavailable' ? <p role="status">Driver stats are temporarily unavailable.</p> :
       !history ? <p role="status">Loading race history…</p> :

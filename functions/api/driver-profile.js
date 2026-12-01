@@ -9,8 +9,9 @@ export async function onRequestGet({ request, env }) {
   }
   if (!env.INDYCAR_DB) return Response.json({ error: 'unavailable' }, { status: 503 })
   const row = await env.INDYCAR_DB.prepare(`WITH candidates AS (
-    SELECT DISTINCT league,driver_key FROM member_driver_names
+    SELECT league,driver_key,min(name) AS name FROM member_driver_names
     WHERE (normalized=? OR name_key=?) AND (?='all' OR league=?)
+    GROUP BY league,driver_key
   ), owners AS (
     SELECT DISTINCT l.account_id FROM candidates c
     JOIN member_driver_links l ON l.league=c.league AND l.driver_key=c.driver_key
@@ -18,8 +19,17 @@ export async function onRequestGet({ request, env }) {
     WHERE a.status='active' AND a.membership='member' AND a.deletion_requested IS NULL
   )
   SELECT (SELECT count(*) FROM owners) AS owners,
-    EXISTS (SELECT 1 FROM candidates GROUP BY league HAVING count(*) > 1) AS duplicate`)
+    EXISTS (SELECT 1 FROM candidates GROUP BY league HAVING count(*) > 1) AS duplicate,
+    (SELECT json_group_array(json_object('league', league, 'driver_key', driver_key, 'name', name))
+      FROM candidates) AS records,
+    (SELECT json_group_array(json_object('league', league, 'driver_key', driver_key, 'name', name))
+      FROM member_driver_links WHERE account_id=(SELECT account_id FROM owners LIMIT 1)) AS linked_records`)
     .bind(normalizeDriverName(name), name.toLowerCase(), series, series).first()
   const claimed = row?.duplicate || Number(row?.owners) > 1 ? null : row?.owners === 1
-  return Response.json({ claimed }, { headers: { 'Cache-Control': 'no-store' } })
+  if (!row || JSON.parse(row.records).length === 0) {
+    return Response.json({ error: 'profile_not_found' }, { status: 404 })
+  }
+  const records = claimed ? JSON.parse(row.linked_records) : claimed === false ? JSON.parse(row.records) : []
+  const nameForDisplay = JSON.parse(row.records)[0].name
+  return Response.json({ claimed, records, name: nameForDisplay }, { headers: { 'Cache-Control': 'no-store' } })
 }
