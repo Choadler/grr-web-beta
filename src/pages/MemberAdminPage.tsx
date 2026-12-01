@@ -11,7 +11,7 @@ interface AdminUser {
 }
 interface AdminData {
   accounts: AdminUser[]
-  claims: (Claim & { username: string; nickname?: string; driver_key: string; explanation: string })[]
+  claims: (Claim & { account_id: string; username: string; nickname?: string; driver_key: string; explanation: string })[]
   links: DriverRecord[]
   history: Claim[]
   logs: { id: number; actor_id?: string; subject_id?: string; action: string; detail?: string; created_at: number }[]
@@ -36,6 +36,9 @@ export function MemberAdminSignIn() {
 
 export function MemberAdminPage() {
   const [data, setData] = useState<AdminData>()
+  const [reviewerId, setReviewerId] = useState('')
+  const [reviewNotice, setReviewNotice] = useState('')
+  const [reviewError, setReviewError] = useState<{ id: string; code: string }>()
   const [permission, setPermission] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -54,8 +57,9 @@ export function MemberAdminPage() {
   const reload = useCallback(async () => {
     const params = new URLSearchParams({ q: filter, subject, offset: String(offset), before: String(before) })
     try {
-      const actor = await accountRequest<{ permission: string }>(api + '/session')
+      const actor = await accountRequest<{ id: string; permission: string }>(api + '/session')
       const results = await accountRequest<AdminData>(api + '?' + params)
+      setReviewerId(actor.id)
       setPermission(actor.permission)
       setData(results)
     } catch (failure) {
@@ -73,11 +77,19 @@ export function MemberAdminPage() {
     setBusy(true)
     setError('')
     setNotice('')
+    setReviewNotice('')
+    setReviewError(undefined)
+    const reviewId = (action === 'approve' || action === 'deny') && 'id' in values && typeof values.id === 'string' ? values.id : undefined
     try {
       await accountRequest(api, { subject, reason, ...values, action })
-      setNotice('Account action recorded.')
+      if (reviewId) setReviewNotice(action === 'approve' ? 'Driver claim approved.' : 'Driver claim denied.')
+      else setNotice('Account action recorded.')
       await reload()
-    } catch (failure) { setError((failure as Error).message) }
+    } catch (failure) {
+      const code = (failure as Error).message
+      if (reviewId) setReviewError({ id: reviewId, code })
+      else setError(code)
+    }
     finally { setBusy(false) }
   }
 
@@ -140,11 +152,14 @@ export function MemberAdminPage() {
         </div>}
       </section>
       <section className="member-panel"><h2>Driver Verification</h2>
+        {reviewNotice && <p role="status">{reviewNotice}</p>}
         <label>Reason for denial or association change<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
         {data.claims.length ? <ul>{data.claims.map((claim) => <li key={claim.id}><p>{claim.nickname || claim.username} · {claim.name} · {leagueNames[claim.league]} · {claim.driver_key}{claim.dispute ? ' · Disputed ownership' : ''}</p>
           {claim.explanation && <p>{claim.explanation}</p>}
+          {reviewError?.id === claim.id && <p role="alert">{accountMessage(reviewError.code)}</p>}
+          {claim.account_id === reviewerId ? <p>{accountMessage('claim_self_review')}</p> :
           <div className="member-actions"><button className="button" disabled={busy} onClick={() => void run('approve', { id: claim.id })}>Approve</button>
-            <button className="button button--secondary" disabled={busy} onClick={() => void run('deny', { id: claim.id })}>Deny</button></div></li>)}</ul> : <p>No claims awaiting review.</p>}
+            <button className="button button--secondary" disabled={busy} onClick={() => void run('deny', { id: claim.id })}>Deny</button></div>}</li>)}</ul> : <p>No claims awaiting review.</p>}
         <div className="member-actions"><button className="button button--secondary" disabled={offset === 0} onClick={() => { setSubject(''); setOffset(offset - 25) }}>Previous Accounts and Claims</button>
           <button className="button button--secondary" disabled={!data.more} onClick={() => { setSubject(''); setOffset(offset + 25) }}>Next Accounts and Claims</button></div>
       </section>

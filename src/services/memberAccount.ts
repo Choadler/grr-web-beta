@@ -41,6 +41,7 @@ const messages: Record<string, string> = {
   rate_limited: 'Please wait before trying again.',
   claim_pending: 'You already have a pending claim for this league.',
   ownership_conflict: 'That driver record conflicts with an existing association.',
+  claim_self_review: 'Another administrator must review your driver claim.',
   claim_unavailable: 'That claim is no longer available for this action.',
   last_super: 'At least one operational Super Admin is required.',
   reason_required: 'Enter a reason before submitting this change.',

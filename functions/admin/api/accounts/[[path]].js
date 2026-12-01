@@ -63,7 +63,8 @@ async function manage(db, env, actor, input) {
   if (action === 'approve' || action === 'deny') {
     if (!accountId(id)) throw new AccountError('invalid_input')
     const claim = await bind(db, 'SELECT account_id FROM member_claims WHERE id=?', id).first()
-    if (!claim || claim.account_id === actor.id) throw new AccountError('claim_unavailable', 403)
+    if (!claim) throw new AccountError('claim_unavailable', 404)
+    if (claim.account_id === actor.id) throw new AccountError('claim_self_review', 403)
     if (action === 'approve') return approveClaim(db, actor.id, id)
     if (!reason?.trim()) throw new AccountError('reason_required')
     const [result] = await db.batch([
@@ -125,7 +126,7 @@ export async function onRequest({ request, env, params, data }) {
     if (!actor) throw new AccountError('sign_in_required', 401)
     const url = new URL(request.url)
     const input = request.method === 'POST' ? await readInput(request) : null
-    if (request.method === 'GET' && path === 'session') return json({ permission: actor.permission, name: actor.nickname || actor.username })
+    if (request.method === 'GET' && path === 'session') return json({ id: actor.id, permission: actor.permission, name: actor.nickname || actor.username })
     if (path === '' && request.method === 'GET') return json(await view(env.INDYCAR_DB, env, url))
     if (path === '' && input) {
       await manage(env.INDYCAR_DB, env, actor, input)
