@@ -9,8 +9,10 @@ const accountSorts = new Map([
   ['newest', 'created_at DESC,id'],
   ['oldest', 'created_at ASC,id'],
 ])
+const permissionFreshFor = (actor) => actor.permission === 'super' && Number.isFinite(actor.session_at)
+  ? Math.max(0, actor.session_at + 3601 - now()) : 0
 const superOnly = (actor) => {
-  if (actor.permission !== 'super' || !Number.isFinite(actor.session_at) || now() - actor.session_at > 3600) throw new AccountError('super_reauth_required', 403)
+  if (!permissionFreshFor(actor)) throw new AccountError('super_reauth_required', 403)
 }
 
 async function view(db, env, url) {
@@ -57,13 +59,15 @@ async function view(db, env, url) {
     bind(db, 'SELECT * FROM member_driver_links WHERE account_id=? ORDER BY league', subject),
     bind(db, 'SELECT * FROM member_claims WHERE account_id=? ORDER BY created_at DESC LIMIT 25', subject),
     bind(db, "SELECT created_at FROM member_audit WHERE subject_id=? AND action='sign_in' ORDER BY id DESC LIMIT 1", subject),
+    bind(db, `SELECT ${columns} FROM member_accounts WHERE id=?`, subject),
   )
-  const [accounts, count, claims, logs, links, history, lastSignIn] = await db.batch(queries)
+  const [accounts, count, claims, logs, links, history, lastSignIn, selected] = await db.batch(queries)
   return { accounts: accounts.results, accountTotal: count.results[0].total, claims: claims.results.slice(0, 25),
     moreClaims: claims.results.length > 25,
     more: offset + pageSize < count.results[0].total || claims.results.length > 25,
     logs: logs.results.slice(0, 25), nextLog: logs.results[25] ? logs.results[24].id : null,
     links: links?.results ?? [], history: history?.results ?? [], lastSignIn: lastSignIn?.results[0]?.created_at ?? null,
+    selected: selected?.results[0] ?? null,
     config: await settings(db, env) }
 }
 
@@ -154,7 +158,9 @@ export async function onRequest({ request, env, params, data }) {
     if (!actor) throw new AccountError('sign_in_required', 401)
     const url = new URL(request.url)
     const input = request.method === 'POST' ? await readInput(request) : null
-    if (request.method === 'GET' && path === 'session') return json({ id: actor.id, permission: actor.permission, name: actor.nickname || actor.username })
+    if (request.method === 'GET' && path === 'session') return json({
+      id: actor.id, permission: actor.permission, name: actor.nickname || actor.username, permissionFreshFor: permissionFreshFor(actor),
+    })
     if (path === '' && request.method === 'GET') return json(await view(env.INDYCAR_DB, env, url))
     if (path === '' && input) {
       await manage(env.INDYCAR_DB, env, actor, input)

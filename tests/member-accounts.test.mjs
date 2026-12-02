@@ -102,6 +102,49 @@ test('racing profiles verify hometown IDs and publish only selected fields', asy
   assert.equal((await readPublic()).racingProfile, null)
 })
 
+test('permission renewal returns to the selected account and preserves the Super Admin check', async (t) => {
+  const { db, binding } = fixture()
+  const env = {
+    INDYCAR_DB: binding, GRR_DISCORD_CLIENT_SECRET: 'mock', GRR_DISCORD_GUILD_ID: guild,
+    GRR_OAUTH_ENCRYPTION_KEY: random(), GRR_SUPER_ADMIN_DISCORD_ID: discordId,
+  }
+  const subject = crypto.randomUUID()
+  db.prepare('INSERT INTO member_accounts(id,discord_id,username,verified_at,created_at) VALUES (?,?,?,?,?)')
+    .run(subject, '123456789012345678', 'target', now(), now())
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/token')) return Response.json({ access_token: 'mock-access', refresh_token: 'mock-refresh', expires_in: 3600 })
+    if (url.endsWith('/@me')) return Response.json({ id: discordId, username: 'super-admin' })
+    return Response.json({ roles: [role] })
+  })
+  const auth = (action, query, headers) => memberApi({
+    request: new Request(memberOrigin + '/api/account/auth/' + action + '?' + query, { headers }),
+    env, params: { path: ['auth', action] },
+  })
+  const started = await auth('start', new URLSearchParams({ return: 'accounts', subject, next: 'https://example.com' }))
+  const cookies = started.headers.getSetCookie().map((value) => value.split(';')[0]).join('; ')
+  const state = new URL(started.headers.get('Location')).searchParams.get('state')
+  const finished = await auth('callback', new URLSearchParams({ state, code: 'mock' }), { Cookie: cookies })
+  assert.equal(finished.headers.get('Location'), '/admin/accounts?subject=' + subject)
+  assert.match(finished.headers.getSetCookie()[2], /Max-Age=0/)
+  const actor = db.prepare('SELECT id,permission FROM member_accounts WHERE discord_id=?').get(discordId)
+  const admin = (sessionAt, path, body) => adminApi({
+    request: new Request(memberOrigin + '/admin/api/accounts' + path, body ? {
+      method: 'POST', headers: { Origin: memberOrigin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    } : undefined),
+    env, params: { path: path === '/session' ? ['session'] : [] },
+    data: { memberAdmin: { ...actor, session_at: sessionAt } },
+  })
+  const update = { action: 'permission', subject, permission: 'admin' }
+  const stale = now() - 3700
+  assert.equal((await (await admin(stale, '/session')).json()).permissionFreshFor, 0)
+  assert.equal((await admin(stale, '', update)).status, 403)
+  const selected = await (await admin(now(), '?q=not-in-directory&subject=' + subject)).json()
+  assert.equal(selected.selected.id, subject)
+  assert.equal(selected.accounts.length, 0)
+  assert.equal((await admin(now(), '', update)).status, 200)
+  assert.equal(db.prepare('SELECT permission FROM member_accounts WHERE id=?').get(subject).permission, 'admin')
+})
+
 test('member directory searches linked drivers, combines filters, and paginates independently of claims', async () => {
   const { db, binding } = fixture()
   const insert = db.prepare(`INSERT INTO member_accounts(id,discord_id,username,nickname,permission,membership,verified_at,created_at)

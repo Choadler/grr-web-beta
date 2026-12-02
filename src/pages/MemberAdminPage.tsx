@@ -4,6 +4,11 @@ import type { Claim, DriverRecord } from '../services/memberAccount'
 
 const api = '/admin/api/accounts'
 const start = '/api/account/auth/start'
+const selectedAccount = () => {
+  const subject = new URLSearchParams(window.location.search).get('subject') ?? ''
+  return /^[a-f0-9-]{36}$/i.test(subject) ? subject : ''
+}
+const renewSession = (subject: string) => start + '?' + new URLSearchParams({ return: 'accounts', subject })
 interface AdminUser {
   id: string; discord_id: string; username: string; nickname?: string; display_name?: string
   permission: string; status: string; membership: string; roles: string; created_at: number; verified_at: number
@@ -11,6 +16,7 @@ interface AdminUser {
 }
 interface AdminData {
   accounts: AdminUser[]
+  selected?: AdminUser | null
   claims: (Claim & { account_id: string; username: string; nickname?: string; driver_key: string; explanation: string })[]
   links: DriverRecord[]
   history: Claim[]
@@ -30,7 +36,7 @@ export function MemberAdminSignIn() {
     <p className="eyebrow">Grassroots Racing Administration</p><h1>Administrator Sign In</h1>
     {error && <p role="alert">{accountMessage(error)}</p>}
     <div className="member-actions">
-      {error !== 'admin_required' && <a className="button" href={start}>Sign In with Discord</a>}
+      {error !== 'admin_required' && <a className="button" href={renewSession('')}>Sign In with Discord</a>}
       <a className="button button--secondary" href="/my-grr">My GRR</a>
     </div>
   </div></section>
@@ -42,6 +48,7 @@ export function MemberAdminPage() {
   const [reviewNotice, setReviewNotice] = useState('')
   const [reviewError, setReviewError] = useState<{ id: string; code: string }>()
   const [permission, setPermission] = useState('')
+  const [permissionDeadline, setPermissionDeadline] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -50,7 +57,7 @@ export function MemberAdminPage() {
   const [page, setPage] = useState(1)
   const [claimOffset, setClaimOffset] = useState(0)
   const [before, setBefore] = useState(0)
-  const [subject, setSubject] = useState('')
+  const [subject, setSubject] = useState(selectedAccount)
   const [reason, setReason] = useState('')
   const [league, setLeague] = useState('cup')
   const [driver, setDriver] = useState('')
@@ -67,7 +74,8 @@ export function MemberAdminPage() {
     setLoading(true)
     const params = new URLSearchParams({ ...directory, subject, offset: String(offset), claimOffset: String(claimOffset), before: String(before) })
     try {
-      const actor = await accountRequest<{ id: string; permission: string }>(api + '/session')
+      const actor = await accountRequest<{ id: string; permission: string; permissionFreshFor?: number }>(api + '/session')
+      const permissionDeadline = actor.permissionFreshFor ? Date.now() + actor.permissionFreshFor * 1000 : 0
       const results = await accountRequest<AdminData>(api + '?' + params)
       if (request !== requestId.current) return
       const lastPage = Math.max(1, Math.ceil(results.accountTotal / limit))
@@ -77,6 +85,7 @@ export function MemberAdminPage() {
       }
       setReviewerId(actor.id)
       setPermission(actor.permission)
+      setPermissionDeadline(permissionDeadline)
       setData(results)
       setDetailsSubject(subject)
       setError('')
@@ -96,6 +105,12 @@ export function MemberAdminPage() {
     return () => { window.clearTimeout(timer); requestId.current += 1 }
   }, [reload])
 
+  useEffect(() => {
+    if (!permissionDeadline) return
+    const timer = window.setTimeout(() => setPermissionDeadline(0), Math.max(0, permissionDeadline - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [permissionDeadline])
+
   async function run(action: string, values: object = {}) {
     setBusy(true)
     setError('')
@@ -110,6 +125,7 @@ export function MemberAdminPage() {
       await latestReload.current()
     } catch (failure) {
       const code = (failure as Error).message
+      if (code === 'super_reauth_required') setPermissionDeadline(0)
       if (reviewId) setReviewError({ id: reviewId, code })
       else setError(code)
     }
@@ -126,14 +142,16 @@ export function MemberAdminPage() {
     setSubject('')
   }
 
-  const user = detailsSubject === subject ? data?.accounts.find((item) => item.id === subject) : undefined
+  const user = detailsSubject === subject
+    ? data?.accounts.find((item) => item.id === subject) ?? (data?.selected?.id === subject ? data.selected : undefined)
+    : undefined
   const pageCount = Math.max(1, Math.ceil((data?.accountTotal ?? 0) / limit))
   return <section className="admin-dashboard member-page"><div className="container">
     <p className="eyebrow">Grassroots Racing Administration</p><h1>Member Accounts</h1>
     <div className="member-actions"><a href="/admin">Admin Dashboard</a>
-      <a href={start}>{data ? 'Renew Discord Session' : 'Sign In with Discord'}</a>
+      <a href={renewSession(subject)}>{data ? 'Renew Discord Session' : 'Sign In with Discord'}</a>
     </div>
-    {error && <p role="alert">{accountMessage(error)}</p>}
+    {error && <p role="alert">{accountMessage(error)} {error === 'super_reauth_required' && <a href={renewSession(subject)}>Sign in again</a>}</p>}
     {notice && <p role="status">{notice}</p>}
     {loading && !data && <p role="status">Loading member accounts…</p>}
     {data && <>
@@ -191,9 +209,15 @@ export function MemberAdminPage() {
             <button className="button" disabled={busy} onClick={() => void run('refresh')}>Refresh Discord</button>
             <button className="button button--secondary" disabled={busy} onClick={() => void run(user.status === 'suspended' ? 'reinstate' : 'suspend')}>{user.status === 'suspended' ? 'Reinstate' : 'Suspend'}</button>
             <button className="button button--secondary" disabled={busy} onClick={() => void run('revoke_sessions')}>Revoke Sessions</button>
-            {permission === 'super' && <label>Administrative access<select value={user.permission} disabled={busy} onChange={(event) => void run('permission', { permission: event.target.value })}><option value="user">User</option><option value="admin">Admin</option><option value="super">Super Admin</option></select></label>}
+            {permission === 'super' && user.id !== reviewerId && <label>Administrative access<select value={user.permission}
+              disabled={busy || !permissionDeadline} onChange={(event) => void run('permission', { permission: event.target.value })}>
+              <option value="user">User</option><option value="admin">Admin</option><option value="super">Super Admin</option>
+            </select></label>}
             {permission === 'super' && !!user.deletion_requested && <button className="button button--secondary" disabled={busy} onClick={() => { if (window.confirm('Remove private profile data for this account?')) void run('complete_deletion') }}>Complete Deletion</button>}
           </div>
+          {permission === 'super' && user.id !== reviewerId && !permissionDeadline && <p>
+            <a href={renewSession(subject)}>Sign in again to change permissions</a>. You’ll return to this account.
+          </p>}
           <h3>Driver associations</h3>
           <ul>{data.links.map((link) => <li key={link.league}>{link.name} · {leagueNames[link.league]} · {link.driver_key}{' '}<button className="button button--secondary" disabled={busy} onClick={() => void run('unlink', link)}>Revoke Association</button></li>)}</ul>
           <form className="member-actions" onSubmit={(event) => { event.preventDefault(); void run('link', { league, driver_key: driver }) }}>

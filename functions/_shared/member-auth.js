@@ -3,6 +3,7 @@ import { AccountError, audit, bind, cookie, hash, idPattern, limit, now, random,
 const clientId = '1577439253086863571'
 const tokenEndpoint = 'https://discord.com/api/v10/oauth2/token'
 const stateCookie = '__Host-grr-oauth'
+const returnCookie = '__Host-grr-oauth-accounts'
 const durations = { member: 30 * 86400, admin: 8 * 3600 }
 const bound = (value, fallback, min, max) => Math.max(min, Math.min(max, Number(value) || fallback))
 
@@ -116,7 +117,12 @@ export async function oauth(request, env, audience, action) {
         client_id: clientId, redirect_uri: callback(env, audience), response_type: 'code',
         scope: 'identify guilds.members.read', state, code_challenge: await hash(verifier), code_challenge_method: 'S256',
       })
-      return redirect('https://discord.com/oauth2/authorize?' + params, [setCookie(stateCookie, browser, 300)])
+      const subject = url.searchParams.get('subject') ?? ''
+      const accountReturn = audience === 'member' && url.searchParams.get('return') === 'accounts'
+        ? (/^[a-f0-9-]{36}$/i.test(subject) ? subject : 'accounts') : ''
+      return redirect('https://discord.com/oauth2/authorize?' + params, [
+        setCookie(stateCookie, browser, 300), setCookie(returnCookie, accountReturn, accountReturn ? 300 : 0),
+      ])
     }
     const state = url.searchParams.get('state')
     const code = url.searchParams.get('code')
@@ -168,12 +174,18 @@ export async function oauth(request, env, audience, action) {
     ]
     if (previous) statements.unshift(bind(db, 'DELETE FROM member_sessions WHERE token_hash=?', await hash(previous)))
     await db.batch(statements)
-    return redirect(target(audience), [setCookie(stateCookie, '', 0), setCookie(sessionCookie(audience), session, durations[audience])])
+    const accountReturn = cookie(request, returnCookie)
+    let destination = target(audience)
+    if (audience === 'member' && permission !== 'user') {
+      if (accountReturn === 'accounts') destination = '/admin/accounts'
+      else if (/^[a-f0-9-]{36}$/i.test(accountReturn ?? '')) destination = '/admin/accounts?subject=' + accountReturn
+    }
+    return redirect(destination, [setCookie(stateCookie, '', 0), setCookie(sessionCookie(audience), session, durations[audience]), setCookie(returnCookie, '', 0)])
   } catch (error) {
     const code = error instanceof AccountError ? error.message : 'unavailable'
     const query = new URLSearchParams({ account: code })
     return redirect((audience === 'admin' ? '/admin/sign-in' : target(audience)) + '?' + query,
-      [setCookie(stateCookie, '', 0)])
+      [setCookie(stateCookie, '', 0), setCookie(returnCookie, '', 0)])
   }
 }
 
