@@ -9,6 +9,19 @@ const formatInterval = (value, laps, leaderLaps, position) => {
   return `+${(tenThousandths / 10000).toFixed(3)}`
 }
 
+export function indyStandings(rows) {
+  const aggregate = new Map()
+  for (const row of rows) {
+    const key = row.customer_id ? `id:${row.customer_id}` : `name:${row.driver_name.toLowerCase()}`
+    const item = aggregate.get(key) ?? { driver: row.driver_name, driverId: row.customer_id, points: 0, starts: 0, wins: 0, poles: 0, top5: 0, top10: 0, lapsLed: 0 }
+    item.points += row.total_points; item.starts += 1; item.wins += row.finish_position === 1 ? 1 : 0
+    item.poles += row.start_position === 1 ? 1 : 0; item.top5 += row.finish_position <= 5 ? 1 : 0
+    item.top10 += row.finish_position <= 10 ? 1 : 0; item.lapsLed += row.laps_led
+    aggregate.set(key, item)
+  }
+  return [...aggregate.values()].sort((a, b) => b.points - a.points || b.wins - a.wins)
+}
+
 export async function onRequestGet({ env, request }) {
   if (!env.INDYCAR_DB) return json({ error: 'In-house IndyCar data is not configured.' }, 503)
   const db = env.INDYCAR_DB
@@ -43,16 +56,7 @@ export async function onRequestGet({ env, request }) {
       WHERE r.season_id=? ORDER BY e.round_number,r.finish_position`).bind(season.id).all(),
   ])
   const rows = resultData.results
-  const aggregate = new Map()
-  for (const row of rows) {
-    const key = row.customer_id ? `id:${row.customer_id}` : `name:${row.driver_name.toLowerCase()}`
-    const item = aggregate.get(key) ?? { driver: row.driver_name, points: 0, starts: 0, wins: 0, poles: 0, top5: 0, top10: 0, lapsLed: 0 }
-    item.points += row.total_points; item.starts += 1; item.wins += row.finish_position === 1 ? 1 : 0
-    item.poles += row.start_position === 1 ? 1 : 0; item.top5 += row.finish_position <= 5 ? 1 : 0
-    item.top10 += row.finish_position <= 10 ? 1 : 0; item.lapsLed += row.laps_led
-    aggregate.set(key, item)
-  }
-  const standings = [...aggregate.values()].sort((a, b) => b.points - a.points || b.wins - a.wins).map((item, index) => ({ rank: index + 1, ...item }))
+  const standings = indyStandings(rows).map(({ driverId: _driverId, ...item }, index) => ({ rank: index + 1, ...item }))
   const events = scheduleData.results.filter((event) => event.status === 'completed').map((event) => {
     const eventRows = rows.filter((row) => row.event_id === event.id)
     const leaderLaps = eventRows.find((row) => row.finish_position === 1)?.laps_completed ?? Math.max(0, ...eventRows.map((row) => row.laps_completed))

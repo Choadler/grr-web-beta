@@ -21,6 +21,10 @@ const displayName = (value: unknown) => {
   return comma ? `${comma[2]} ${comma[1]}` : name
 }
 const bool = (value: unknown) => value === true || value === 1 || value === '1'
+const champions = (value: unknown) => list(value).map(record).flatMap((row) => {
+  const driverId = text(row.driverId)
+  return driverId ? [{ driverId, classKey: text(row.classKey), classLabel: text(row.classLabel) }] : []
+})
 const classLabel = (value: unknown) =>
   ({ 'gt3-am': 'GT3 AM', 'gt3-pro': 'GT3 Pro', gtp: 'GTP' })[text(value)] ?? text(value)
 const resultUrl = (series: ComparisonSeries) =>
@@ -34,7 +38,7 @@ function d1CupSeries(payload: unknown): ComparisonDataset {
   const source = record(record(payload).cup)
   const seasons: ComparisonSeason[] = list(source.seasons).map((item) => {
     const season = record(item)
-    return { key: `cup:${text(season.id)}`, id: text(season.id), series: 'cup', name: text(season.name) }
+    return { key: `cup:${text(season.id)}`, id: text(season.id), series: 'cup', name: text(season.name), champions: champions(season.champions) }
   })
   const rows = list(source.results).map(record)
   const races: ComparisonRace[] = list(source.races).map((item) => {
@@ -62,6 +66,7 @@ function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset
       id: text(season.id),
       series,
       name: text(season.name),
+      champions: champions(season.champions),
     }
   })
   const rows = list(source.results).map(record)

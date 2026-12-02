@@ -72,12 +72,12 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
     const [seasons, seasonResults, seasonEvents, seasonClasses] = await Promise.all([
       observedAll(db.prepare("SELECT id,name,status,is_complete AS isComplete,drop_weeks AS dropWeeks,drop_start_round AS dropStartRound FROM gt_seasons WHERE status<>'draft' ORDER BY created_at DESC"), env, '/api/gt?list=seasons', 'seasons'),
       observedAll(db.prepare(`SELECT r.season_id,r.customer_id,r.driver_name,r.class_key,r.class_position,r.event_id,r.total_points
-        FROM gt_display_results r JOIN gt_seasons s ON s.id=r.season_id WHERE s.status<>'draft'`), env, '/api/gt?list=seasons', 'champion-results'),
+        FROM gt_display_results r JOIN gt_seasons s ON s.id=r.season_id WHERE s.status<>'draft' AND s.is_complete=1`), env, '/api/gt?list=seasons', 'champion-results'),
       observedAll(db.prepare(`SELECT e.id,e.season_id,e.round_number AS round FROM gt_events e
-        JOIN gt_seasons s ON s.id=e.season_id WHERE s.status<>'draft' AND e.status='completed'
+        JOIN gt_seasons s ON s.id=e.season_id WHERE s.status<>'draft' AND s.is_complete=1 AND e.status='completed'
         ORDER BY e.season_id,e.round_number`), env, '/api/gt?list=seasons', 'completed-events'),
       observedAll(db.prepare(`SELECT c.season_id,c.class_key AS classKey,c.label AS classLabel FROM gt_season_classes c
-        JOIN gt_seasons s ON s.id=c.season_id WHERE s.status<>'draft'`), env, '/api/gt?list=seasons', 'classes'),
+        JOIN gt_seasons s ON s.id=c.season_id WHERE s.status<>'draft' AND s.is_complete=1`), env, '/api/gt?list=seasons', 'classes'),
     ])
     const championRows = []
     for (const listedSeason of seasons.results) {
@@ -88,14 +88,14 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
         const drivers = new Map()
         for (const row of classRows) {
           const key = driverIdentity(row)
-          const item = drivers.get(key) ?? { driver: row.driver_name, points: 0, wins: 0 }
+          const item = drivers.get(key) ?? { driver: row.driver_name, driverId: row.customer_id, points: 0, wins: 0 }
           item.points += Number(row.total_points) || 0
           item.wins += Number(row.class_position) === 1 ? 1 : 0
           drivers.set(key, item)
         }
         applyDriverDrops(drivers, classRows, listedEvents, listedSeason)
         const champion = [...drivers.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.driver.localeCompare(b.driver))[0]
-        if (champion) championRows.push({ seasonId: listedSeason.id, ...classInfo, driver: champion.driver })
+        if (champion) championRows.push({ seasonId: listedSeason.id, ...classInfo, driver: champion.driver, driverId: champion.driverId })
       }
     }
     return json({ seasons: seasons.results.map((season) => ({

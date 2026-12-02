@@ -6,6 +6,7 @@ export type ComparisonSeason = {
   series: ComparisonSeries
   name: string
   year?: number
+  champions?: { driverId: string; classKey?: string; classLabel?: string }[]
 }
 
 export type ComparisonResult = {

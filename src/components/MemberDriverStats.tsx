@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
-import { loadDriverComparisonData } from '../services/driverComparison'
 import { calculateDriverHistory, driverKey } from '../services/driverComparisonStats'
 import { driverHistory, leagueNames } from '../services/memberAccount'
+import { useMemberDriverHistory } from '../services/useMemberDriverHistory'
 import type { DriverRecord } from '../services/memberAccount'
 import type { ComparisonDataset, ComparisonSeries } from '../types/driverComparison'
 
@@ -9,18 +8,16 @@ const raceDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeri
 const statNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
 const average = (value: number | null) => value === null ? 'Unavailable' : statNumber.format(value)
 
-export function MemberDriverStats({ links, publicProfile = false }: { links: DriverRecord[]; publicProfile?: boolean }) {
-  const [history, setHistory] = useState<ComparisonDataset | 'unavailable'>()
-  const hasLinks = links.length > 0
+type MemberDriverStatsProps = { links: DriverRecord[] } & (
+  { publicProfile?: false; history?: never } |
+  { publicProfile: true; history: ComparisonDataset | 'unavailable' | undefined }
+)
 
-  useEffect(() => {
-    if (!hasLinks) return
-    const controller = new AbortController()
-    void loadDriverComparisonData(controller.signal)
-      .then((dataset) => { if (!controller.signal.aborted) setHistory(dataset) })
-      .catch(() => { if (!controller.signal.aborted) setHistory('unavailable') })
-    return () => controller.abort()
-  }, [hasLinks])
+export function MemberDriverStats(props: MemberDriverStatsProps) {
+  const { links, publicProfile } = props
+  const hasLinks = links.length > 0
+  const accountHistory = useMemberDriverHistory(!publicProfile && hasLinks)
+  const history = publicProfile ? props.history : accountHistory
 
   return <section className={publicProfile ? 'member-panel member-driver-stats public-driver-stats' : 'member-panel member-driver-stats'} aria-labelledby="member-driver-stats-title">
     <h2 id="member-driver-stats-title">{publicProfile ? 'Career Stats' : 'My Driver Stats'}</h2>

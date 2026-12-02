@@ -1,6 +1,8 @@
 import { canonicalGtTrackName } from '../_shared/gtTrackNames.js'
 import { cachedPublicGet } from '../_shared/publicCache.js'
 import { observedAll } from '../_shared/d1Observability.js'
+import { loadGt } from './gt.js'
+import { indyStandings } from './indycar.js'
 
 const json = (value, status = 200) =>
   Response.json(value, {
@@ -8,11 +10,13 @@ const json = (value, status = 200) =>
     headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' },
   })
 
-async function loadComparison({ env }) {
+async function loadComparison({ env, request }) {
   if (!env.INDYCAR_DB) return json({ error: 'GRR comparison data is not configured.' }, 503)
   const db = env.INDYCAR_DB
-  const [cupSeasons, cupRaces, cupResults, gtSeasons, gtRaces, gtResults, indySeasons, indyRaces, indyResults] = await Promise.all([
-    observedAll(db.prepare("SELECT id,name FROM cup_seasons WHERE status<>'draft' ORDER BY srh_season_id"), env, '/api/driver-comparison', 'cup-seasons'),
+  const [cupSeasons, cupRaces, cupResults, gtSeasons, gtRaces, gtResults, indySeasons, indyRaces, indyResults, indyTitleResults] = await Promise.all([
+    observedAll(db.prepare(`SELECT s.id,s.name,
+      (SELECT st.srh_driver_id FROM cup_standings st WHERE st.season_id=s.id AND st.championship_position=1 AND s.is_complete=1) AS championId
+      FROM cup_seasons s WHERE s.status<>'draft' ORDER BY s.srh_season_id`), env, '/api/driver-comparison', 'cup-seasons'),
     observedAll(db.prepare(`SELECT e.id,e.season_id AS seasonId,e.round_number AS round,e.race_date AS date,e.track
       FROM cup_events e JOIN cup_seasons s ON s.id=e.season_id
       WHERE s.status<>'draft' AND EXISTS (SELECT 1 FROM cup_sessions cs JOIN cup_results r ON r.srh_race_id=cs.srh_race_id WHERE cs.event_id=e.id AND cs.session_type='RACE')
@@ -33,7 +37,7 @@ async function loadComparison({ env }) {
       FROM cup_sessions race JOIN cup_results r ON r.srh_race_id=race.srh_race_id JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id
       LEFT JOIN stage_totals st ON st.event_id=race.event_id AND st.srh_driver_id=r.srh_driver_id
       WHERE race.session_type='RACE' ORDER BY race.event_id,r.finish_position`), env, '/api/driver-comparison', 'cup-results'),
-    observedAll(db.prepare("SELECT id,name FROM gt_seasons WHERE status<>'draft' ORDER BY created_at"), env, '/api/driver-comparison', 'gt-seasons'),
+    loadGt({ env, request: new Request(new URL('/api/gt?list=seasons', request.url)) }).then((response) => response.json()),
     observedAll(db
       .prepare(
         "SELECT e.id,e.season_id AS seasonId,e.round_number AS round,e.race_date AS date,e.track FROM gt_events e JOIN gt_seasons s ON s.id=e.season_id WHERE e.status='completed' AND s.status<>'draft' ORDER BY e.race_date,e.round_number",
@@ -55,12 +59,20 @@ async function loadComparison({ env }) {
         'SELECT event_id AS eventId,customer_id AS customerId,driver_name AS driver,finish_position AS finish,start_position AS start,laps_led AS lapsLed,status,fastest_lap AS fastestLap,total_points AS points FROM indy_results ORDER BY event_id,finish_position',
       )
       , env, '/api/driver-comparison', 'indy-results'),
+    observedAll(db.prepare(`SELECT r.season_id,r.customer_id,r.driver_name,r.finish_position,r.start_position,r.total_points,r.laps_led
+      FROM indy_results r JOIN indy_events e ON e.id=r.event_id JOIN indy_seasons s ON s.id=r.season_id
+      WHERE s.status<>'draft' AND s.is_complete=1 ORDER BY e.round_number,r.finish_position`), env, '/api/driver-comparison', 'indy-title-results'),
   ])
   return json({
-    cup: { seasons: cupSeasons.results, races: cupRaces.results, results: cupResults.results },
-    gt: { seasons: gtSeasons.results, races: gtRaces.results.map((race) => ({ ...race, track: canonicalGtTrackName(race.track) })), results: gtResults.results },
+    cup: { seasons: cupSeasons.results.map(({ championId, ...season }) => ({
+      ...season, champions: championId == null ? [] : [{ driverId: championId }],
+    })), races: cupRaces.results, results: cupResults.results },
+    gt: { seasons: [...gtSeasons.seasons].reverse(), races: gtRaces.results.map((race) => ({ ...race, track: canonicalGtTrackName(race.track) })), results: gtResults.results },
     indycar: {
-      seasons: indySeasons.results,
+      seasons: indySeasons.results.map((season) => {
+        const winner = indyStandings(indyTitleResults.results.filter((row) => row.season_id === season.id))[0]
+        return { ...season, champions: winner?.driverId ? [{ driverId: winner.driverId }] : [] }
+      }),
       races: indyRaces.results,
       results: indyResults.results,
     },

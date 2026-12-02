@@ -693,11 +693,108 @@
 }
 
 .member-page .public-driver-leagues li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
   margin: 0;
   padding: .3rem .6rem;
   background: #181a15;
   border: 1px solid var(--border-strong);
   font-size: .85rem;
+}
+
+.public-driver-wins {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin-inline-start: .2rem;
+  color: #c3f899;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.public-driver-win-sticker {
+  display: grid;
+  inline-size: 1.5rem;
+  block-size: 1.15rem;
+  place-items: center;
+  padding-inline-end: .15rem;
+  clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+  background: linear-gradient(110deg, #c5fa8b 65%, #74bc36 65% 76%, #a9e36e 76%);
+  color: #18220d;
+  font-size: .8rem;
+  font-style: italic;
+  font-weight: 950;
+  line-height: 1;
+}
+
+.public-driver-title {
+  position: relative;
+}
+
+.public-driver-title summary {
+  display: grid;
+  min-inline-size: 1.8rem;
+  min-block-size: 1.8rem;
+  place-items: center;
+  border: 1px solid #765e32;
+  background: #2c2518;
+  cursor: pointer;
+  list-style: none;
+}
+
+.public-driver-title summary::-webkit-details-marker {
+  display: none;
+}
+
+.public-driver-title summary:is(:hover, :focus-visible),
+.public-driver-title[open] summary {
+  border-color: #f2cb71;
+}
+
+.public-driver-title .public-driver-title-label {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% - 1px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: none;
+  inline-size: max-content;
+  max-inline-size: 16rem;
+  padding: .35rem .55rem;
+  border: 1px solid #765e32;
+  background: #211c13;
+  color: #ffe4a4;
+  box-shadow: 0 .25rem .65rem #0008;
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+/* Keep the label in the summary so hover and keyboard focus can reveal it. */
+.public-driver-title:is(:hover, [open]) .public-driver-title-label,
+.public-driver-title summary:focus-visible .public-driver-title-label {
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .member-page .public-driver-leagues li {
+    position: relative;
+  }
+
+  .public-driver-title {
+    position: static;
+  }
+
+  .public-driver-title summary {
+    min-inline-size: 2.15rem;
+    min-block-size: 2.15rem;
+  }
+
+  .public-driver-title .public-driver-title-label {
+    inset-inline-start: 0;
+    transform: none;
+  }
 }
 
 .public-driver-stats .member-stats-recent {
