@@ -1,3 +1,4 @@
+import { DriverAchievementBadges } from './DriverAchievementBadges'
 import { calculateDriverHistory, driverKey } from '../services/driverComparisonStats'
 import { driverHistory, leagueNames } from '../services/memberAccount'
 import { useMemberDriverHistory } from '../services/useMemberDriverHistory'
@@ -42,7 +43,10 @@ export function MemberDriverStats(props: MemberDriverStatsProps) {
         ]
         return <article className="member-stats-league" key={link.league}>
           <header className="member-stats-heading">
-            <h3>{league}</h3>
+            <div className="member-stats-league-title">
+              <h3>{league}</h3>
+              {!publicProfile && <DriverAchievementBadges data={history} record={link} wins={stats.wins} />}
+            </div>
             <p>Career results{link.league === 'gt' && ' · Finishes by class'}</p>
           </header>
           {stats.starts > 0 ? <>

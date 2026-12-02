@@ -554,6 +554,13 @@
   text-transform: uppercase;
 }
 
+.member-stats-league-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+
 .member-stats-heading p,
 .member-stats-recent li p {
   margin: .2rem 0 0;
@@ -778,7 +785,8 @@
 }
 
 @media (max-width: 600px) {
-  .member-page .public-driver-leagues li {
+  .member-page .public-driver-leagues li,
+  .member-stats-league-title {
     position: relative;
   }
 
