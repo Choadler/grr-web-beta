@@ -812,14 +812,54 @@
   color: var(--green);
 }
 
-.public-driver-leagues {
+.public-driver-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: .45rem;
+  align-items: center;
+  gap: .75rem 1rem;
   margin: 1rem 0 0;
   padding: .85rem 0 0;
   border-top: 1px solid var(--border);
+}
+
+.public-driver-leagues,
+.public-driver-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.public-driver-leagues {
+  margin: 0;
+  padding: 0;
   list-style: none;
+}
+
+.public-driver-actions {
+  margin-inline-start: auto;
+}
+
+.public-driver-actions .button {
+  min-height: 2.75rem;
+  padding: .45rem .75rem;
+  font-size: .75rem;
+}
+
+.public-driver-share {
+  display: block;
+  margin: .65rem 0 0;
+  font-size: .875rem;
+}
+
+.public-driver-share input {
+  display: block;
+  width: min(100%, 32rem);
+  margin-top: .35rem;
+  padding: .45rem .6rem;
+  border: 1px solid var(--border-strong);
+  background: #181a15;
+  color: inherit;
+  font: inherit;
 }
 
 .member-page .public-driver-leagues li {
