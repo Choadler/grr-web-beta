@@ -12,10 +12,10 @@ import type { ComparisonSeries } from '../types/driverComparison'
 
 type PublicProfile = { name: string; claimed: boolean | null; avatar: string | null; records: DriverRecord[]; racingProfile?: PublicRacingProfile | null }
 
-export function DriverProfilePage() {
+export function DriverProfilePage({ driverName }: { driverName?: string }) {
   const [params] = useSearchParams()
-  const name = params.get('name')?.trim() ?? ''
-  const series = params.get('series') ?? 'all'
+  const name = (driverName ?? params.get('name') ?? '').trim()
+  const series = driverName === undefined ? params.get('series') ?? 'all' : 'all'
   const query = new URLSearchParams({ name, series }).toString()
   const [result, setResult] = useState<{ query: string; profile?: PublicProfile }>()
   const current = result?.query === query ? result : undefined

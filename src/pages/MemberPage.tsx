@@ -3,9 +3,10 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { externalLinks } from '../config/site'
 import { accountMessage, accountRequest, adminPanel, driverHistory, leagueNames } from '../services/memberAccount'
 import type { Dashboard } from '../services/memberAccount'
-import { MemberDriverStats } from '../components/MemberDriverStats'
 import { DriverLocation } from '../components/DriverLocation'
+import { MemberDriverStats } from '../components/MemberDriverStats'
 import { RacingProfileSettings } from '../components/RacingProfileSettings'
+import { DriverProfilePage } from './DriverProfilePage'
 import '../styles/member.css'
 
 const api = '/api/account'
@@ -67,6 +68,31 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
 
   if (!accountSettings && location.hash === '#account-settings') return <Navigate to="/my-grr/settings" replace />
 
+  const driver = dashboard?.links[0]
+  if (!accountSettings && driver) return <DriverProfilePage driverName={driver.name} />
+
+  const verification = dashboard && <div className="member-panel my-grr-verification">
+      <h2>Driver Verification</h2>
+      {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
+      {dashboard.matching === 'name_required' && <p>
+        We need your first and last name to link your driver records. Add both to your nickname in the GRR Discord server.
+        You can keep a quoted nickname or a car number with a #, such as Alex “Ace” Morgan #41.
+        Then refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a>.
+      </p>}
+      {dashboard.matching === 'no_match' && <p>
+        We couldn’t find a driver record for your Discord nickname. Check that it includes your first and last name
+        as they appear in the race results, then refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a>.
+      </p>}
+      {!dashboard.links.length && dashboard.matching === 'matched' && <p>
+        We found a possible match that couldn’t be linked automatically. Contact GRR staff for help.
+      </p>}
+      {!dashboard.links.length && ['indexing', 'unchecked'].includes(dashboard.matching) && <p>
+        Automatic matching hasn’t finished. Refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a> to try again.
+      </p>}
+      {dashboard.claims.length > 0 && <section className="driver-group"><h3>Claim status</h3><ul className="driver-rows">{dashboard.claims.map((claim) =>
+        <li key={claim.id}><div><strong>{claim.name}</strong><span>{leagueNames[claim.league]}{claim.dispute ? ' · Dispute' : ''}</span>{claim.reason && <p>{claim.reason}</p>}</div><div className="driver-claim-actions"><span className="driver-status" data-status={claim.status}>{claim.status}</span>{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')}>Withdraw</button>}</div></li>)}</ul></section>}
+    </div>
+
   return <section className="admin-dashboard member-page my-grr" aria-labelledby="my-grr-title">
     <div className="container">
       <p className="eyebrow">Grassroots Racing</p>
@@ -96,6 +122,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
           </div>
         </section> : accountSettings ? <>
           <RacingProfileSettings profile={dashboard.racingProfile} />
+          {verification}
           <section className="member-panel" aria-labelledby="membership-settings-title">
             <h2 id="membership-settings-title">Discord &amp; Session</h2>
             <p>Signed in as {dashboard.name}.</p>
@@ -116,7 +143,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
               {dashboard.avatar && <img src={dashboard.avatar} alt="" width="80" height="80" referrerPolicy="no-referrer" />}
               <div>
                 <h2>{dashboard.name}</h2>
-                <p>GRR Discord member · {dashboard.links.length ? 'Verified driver' : dashboard.claims.some((claim) => claim.status === 'pending') ? 'Driver claim pending' : 'Driver identity unverified'}</p>
+                <p>GRR Discord member · {dashboard.claims.some((claim) => claim.status === 'pending') ? 'Driver claim pending' : 'Driver identity unverified'}</p>
               </div>
             </div>
             <DriverLocation profile={dashboard.racingProfile} />
@@ -131,27 +158,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
             </div>
           </div>
           <MemberDriverStats links={dashboard.links} />
-          <div className="member-panel my-grr-verification">
-            <h2>Driver Verification</h2>
-            {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
-            {dashboard.matching === 'name_required' && <p>
-              We need your first and last name to link your driver records. Add both to your nickname in the GRR Discord server.
-              You can keep a quoted nickname or a car number with a #, such as Alex “Ace” Morgan #41.
-              Then refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a>.
-            </p>}
-            {dashboard.matching === 'no_match' && <p>
-              We couldn’t find a driver record for your Discord nickname. Check that it includes your first and last name
-              as they appear in the race results, then refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a>.
-            </p>}
-            {!dashboard.links.length && dashboard.matching === 'matched' && <p>
-              We found a possible match that couldn’t be linked automatically. Contact GRR staff for help.
-            </p>}
-            {!dashboard.links.length && ['indexing', 'unchecked'].includes(dashboard.matching) && <p>
-              Automatic matching hasn’t finished. Refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a> to try again.
-            </p>}
-            {dashboard.claims.length > 0 && <section className="driver-group"><h3>Claim status</h3><ul className="driver-rows">{dashboard.claims.map((claim) =>
-              <li key={claim.id}><div><strong>{claim.name}</strong><span>{leagueNames[claim.league]}{claim.dispute ? ' · Dispute' : ''}</span>{claim.reason && <p>{claim.reason}</p>}</div><div className="driver-claim-actions"><span className="driver-status" data-status={claim.status}>{claim.status}</span>{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')}>Withdraw</button>}</div></li>)}</ul></section>}
-          </div>
+          {verification}
         </>}
     </div>
   </section>
