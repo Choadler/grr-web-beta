@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { accountRequest, adminPanel, driverHistory } from '../services/memberAccount'
+import { accountRequest, adminPanel } from '../services/memberAccount'
 import type { MemberProfile } from '../services/memberAccount'
 
 interface MemberNavigationProps {
@@ -57,12 +57,12 @@ export function MemberNavigation({ member, placement, onNavigate }: MemberNaviga
     </button>
     <ul id={panelId} className={desktop ? 'dropdown member-nav-menu' : 'mobile-nav-submenu member-nav-menu'} hidden={!expanded}>
       <li><a href="/my-grr" onClick={closeAfterSelection}>My GRR</a></li>
-      {member.driver && <li><a href={driverHistory(member.driver)} onClick={closeAfterSelection}>My Driver Profile</a></li>}
-      <li><a href="/my-grr#account-settings" onClick={closeAfterSelection}>Account Settings</a></li>
+      {member.driver && <li><a href={'/driver-profile?' + new URLSearchParams({ name: member.driver })} onClick={closeAfterSelection}>My Driver Profile</a></li>}
+      <li><a href="/my-grr/settings" onClick={closeAfterSelection}>Account Settings</a></li>
       {member.admin && <li><a href={adminPanel} onClick={closeAfterSelection}>Admin Panel</a></li>}
       <li><button type="button" onClick={() => {
         closeAfterSelection()
-        void accountRequest('/api/account/sign-out', {}).then(() => window.location.assign('/')).catch(() => window.location.assign('/my-grr#account-settings'))
+        void accountRequest('/api/account/sign-out', {}).then(() => window.location.assign('/')).catch(() => window.location.assign('/my-grr/settings'))
       }}>Sign Out</button></li>
     </ul>
   </div>

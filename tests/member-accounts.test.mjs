@@ -3,10 +3,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { onRequest as memberApi } from '../functions/api/account/[[path]].js'
+import { onRequestGet as publicDriverProfile } from '../functions/api/driver-profile.js'
 import { onRequest as adminApi } from '../functions/admin/api/accounts/[[path]].js'
 import { onRequest as middleware } from '../functions/_middleware.js'
 import { approveClaim, automaticCandidate, linkMatchingDrivers, memberships, normalizeDriverName, normalizeIndex, searchDrivers, submitClaim } from '../functions/_shared/member-drivers.js'
 import { hash, now, random } from '../functions/_shared/member-security.js'
+import { placeIdBucket, placeSearchBucket } from '../functions/_shared/geonames-index.js'
 
 const dir = new URL('../migrations/', import.meta.url)
 const memberOrigin = 'https://www.grassrootsracing.org'
@@ -22,6 +24,7 @@ function fixture() {
   db.exec('PRAGMA foreign_keys=ON')
   db.exec(readFileSync(new URL('0029_member_accounts.sql', dir), 'utf8'))
   db.exec(readFileSync(new URL('0030_verified_driver_identities.sql', dir), 'utf8'))
+  db.exec(readFileSync(new URL('0031_member_racing_profiles.sql', dir), 'utf8'))
   function prepare(sql) {
     return {
       bind(...args) {
@@ -55,6 +58,49 @@ function fixture() {
     } catch (error) { db.exec('ROLLBACK'); throw error }
   } } }
 }
+
+test('racing profiles verify hometown IDs and publish only selected fields', async () => {
+  const { db, binding } = fixture()
+  const match = [4250542, 'Springfield', 'Illinois', 'US']
+  const env = { INDYCAR_DB: binding, ASSETS: { fetch: async (url) => {
+    if (url.pathname === '/assets/geonames/search/' + placeSearchBucket('springfield') + '.json') {
+      return Response.json([[...match, 114394, ['springfield']], [2, 'Springfield', 'Ontario', 'CA', 200, ['springfield']]])
+    }
+    const idPath = '/assets/geonames/id/' + placeIdBucket(match[0]) + '.json'
+    return Response.json(url.pathname === idPath ? [match] : [])
+  } } }
+  const time = now()
+  db.prepare('INSERT INTO member_accounts(id,discord_id,username,verified_at,next_sync,created_at) VALUES (?,?,?,?,?,?)')
+    .run('profile', '123456789012345679', 'driver', time, time + 300, time)
+  db.prepare('INSERT INTO member_sessions VALUES (?,?,?,?,?)').run(await hash('fixture-token'), 'profile', 'member', time, time + 600)
+  db.exec(`INSERT INTO member_driver_names VALUES ('cup','123','Profile Testdriver','profile testdriver',NULL);
+    INSERT INTO member_driver_links VALUES ('cup','123','profile','Profile Testdriver',1);`)
+  const post = (path, body, origin = memberOrigin) => memberApi({
+    request: new Request(memberOrigin + '/api/account/' + path, {
+      method: 'POST', headers: { Origin: origin, Cookie: '__Host-grr-member=fixture-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), env, params: { path: [path] },
+  })
+  const readPublic = async () => (await publicDriverProfile({
+    request: new Request(memberOrigin + '/api/driver-profile?name=Profile+Testdriver'), env,
+  })).json()
+  const search = await post('hometowns', { name: 'Springfield', countryCode: 'US' })
+  const place = { id: match[0], city: match[1], region: match[2], countryCode: match[3] }
+  assert.deepEqual(await search.json(), { places: [place] })
+  const input = { hometownId: 999, countryCode: 'CA', showHometown: false, showFlag: true, city: 'Made up' }
+  assert.equal((await post('racing-profile', input, 'https://example.com')).status, 403)
+  assert.equal((await post('racing-profile', input)).status, 400)
+  db.exec('DELETE FROM member_limits')
+  const saved = await post('racing-profile', { ...input, hometownId: place.id })
+  assert.deepEqual(await saved.json(), { racingProfile: { hometown: place, countryCode: 'CA', showHometown: false, showFlag: true } })
+  assert.deepEqual((await readPublic()).racingProfile, { hometown: null, countryCode: 'CA' })
+  db.exec('DELETE FROM member_limits')
+  assert.equal((await post('racing-profile', { ...input, hometownId: place.id, showHometown: true, showFlag: false })).status, 200)
+  assert.deepEqual((await readPublic()).racingProfile, { hometown: { city: 'Springfield', region: 'Illinois', countryCode: 'US' }, countryCode: null })
+  assert.equal((await post('delete', { confirm: true })).status, 200)
+  assert.equal(db.prepare('SELECT racing_profile FROM member_accounts WHERE id=?').get('profile').racing_profile, null)
+  assert.equal((await readPublic()).racingProfile, null)
+})
 
 test('member directory searches linked drivers, combines filters, and paginates independently of claims', async () => {
   const { db, binding } = fixture()

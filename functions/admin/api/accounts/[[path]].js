@@ -135,7 +135,7 @@ async function manage(db, env, actor, input) {
     superOnly(actor)
     mutations.push(
       bind(db, `UPDATE member_accounts SET username='Deleted account',display_name=NULL,nickname=NULL,avatar=NULL,
-        roles='[]',oauth_cipher=NULL,permission='user' WHERE id=? AND deletion_requested IS NOT NULL`, subject),
+        roles='[]',oauth_cipher=NULL,racing_profile=NULL,permission='user' WHERE id=? AND deletion_requested IS NOT NULL`, subject),
       bind(db, `UPDATE member_claims SET explanation='',reason=NULL,status=CASE WHEN status='pending'
         THEN 'withdrawn' ELSE status END WHERE account_id=?`, subject),
     )

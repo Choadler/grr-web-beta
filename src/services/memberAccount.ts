@@ -11,7 +11,23 @@ export interface MemberProfile {
   admin: boolean
   driver?: string
 }
+export interface Hometown {
+  id: number
+  city: string
+  region: string
+  countryCode: string
+}
+export interface PublicRacingProfile {
+  hometown: Omit<Hometown, 'id'> | null
+  countryCode: string | null
+}
+export interface RacingProfile extends PublicRacingProfile {
+  hometown: Hometown | null
+  showHometown: boolean
+  showFlag: boolean
+}
 export interface Dashboard extends MemberProfile {
+  racingProfile?: RacingProfile
   memberships: string[]
   links: DriverRecord[]
   claims: Claim[]
@@ -25,6 +41,10 @@ export function driverHistory(name: string) {
 export const adminPanel = '/admin'
 
 const messages: Record<string, string> = {
+  invalid_location_search: 'Enter a city or town name with at least two characters.',
+  location_unavailable: 'Hometown search is temporarily unavailable.',
+  invalid_hometown: 'We couldn’t verify that hometown. Select another match and try again.',
+  invalid_racing_profile: 'Select a listed hometown or racing flag and try again.',
   sign_in_required: 'Sign in to access your account.',
   membership_required: 'Join the Grassroots Racing Discord before signing in.',
   configuration: 'Discord sign-in is temporarily unavailable.',

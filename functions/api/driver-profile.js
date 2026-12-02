@@ -1,4 +1,5 @@
 import { normalizeDriverName } from '../_shared/member-drivers.js'
+import { publicRacingProfile } from '../_shared/member-location.js'
 
 export async function onRequestGet({ request, env }) {
   const params = new URL(request.url).searchParams
@@ -25,7 +26,8 @@ export async function onRequestGet({ request, env }) {
     (SELECT json_group_array(json_object('league', league, 'driver_key', driver_key, 'name', name))
       FROM member_display_driver_links WHERE account_id=(SELECT account_id FROM owners LIMIT 1)) AS linked_records,
     (SELECT a.avatar FROM member_accounts a JOIN owners o ON o.account_id=a.id LIMIT 1) AS avatar,
-    (SELECT a.discord_id FROM member_accounts a JOIN owners o ON o.account_id=a.id LIMIT 1) AS discord_id`)
+    (SELECT a.discord_id FROM member_accounts a JOIN owners o ON o.account_id=a.id LIMIT 1) AS discord_id,
+    (SELECT a.racing_profile FROM member_accounts a JOIN owners o ON o.account_id=a.id LIMIT 1) AS racing_profile`)
     .bind(normalizeDriverName(name), name.toLowerCase(), series, series).first()
   const claimed = row?.duplicate || Number(row?.owners) > 1 ? null : row?.owners === 1
   if (!row || JSON.parse(row.records).length === 0) {
@@ -36,5 +38,8 @@ export async function onRequestGet({ request, env }) {
   const avatar = claimed && /^\d{17,20}$/.test(row.discord_id ?? '') && /^(?:a_)?[a-f0-9]{32}$/i.test(row.avatar ?? '')
     ? 'https://cdn.discordapp.com/avatars/' + row.discord_id + '/' + row.avatar + '.png?size=128'
     : null
-  return Response.json({ claimed, records, name: nameForDisplay, avatar }, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({
+    claimed, records, name: nameForDisplay, avatar,
+    racingProfile: claimed ? publicRacingProfile(row.racing_profile) : null,
+  }, { headers: { 'Cache-Control': 'no-store' } })
 }

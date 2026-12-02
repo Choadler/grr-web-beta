@@ -7,6 +7,7 @@ const defaultImage = '/assets/branding/grr-logo.webp'
 
 const accountPages = new Map([
   ['/my-grr', { title: 'My GRR | Grassroots Racing', description: 'Manage your Grassroots Racing account.' }],
+  ['/my-grr/settings', { title: 'Account Settings | Grassroots Racing', description: 'Manage your GRR racing profile and account.' }],
   ['/privacy', { title: 'Account Privacy | Grassroots Racing', description: 'Learn how Grassroots Racing handles account data.' }],
 ])
 

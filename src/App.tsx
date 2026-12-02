@@ -654,7 +654,8 @@ function SiteApp() {
           <Route path="driver-comparison" element={<DriverComparisonPage />} />
           <Route path="driver-profile" element={<DriverProfilePage />} />
           <Route path="driver-history" element={<DriverComparisonPage />} />
-          <Route path="my-grr" element={<MemberPage />} />
+          <Route path="my-grr" element={<MemberPage key="dashboard" />} />
+          <Route path="my-grr/settings" element={<MemberPage key="settings" accountSettings />} />
           <Route path="privacy" element={<AccountPrivacyPage />} />
           <Route path="admin" element={<AdminPage />} />
           <Route path="admin/accounts" element={<MemberAdminPage />} />

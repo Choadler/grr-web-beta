@@ -1,6 +1,7 @@
 import { oauth, oauthOrigin, session, signOut, synchronize } from '../../_shared/member-auth.js'
 import { driverMatchKey, linkMatchingDrivers, memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
 import { AccountError, audit, bind, json, limit, now, readInput } from '../../_shared/member-security.js'
+import { racingProfile, searchHometowns, verifyRacingProfile } from '../../_shared/member-location.js'
 
 async function dashboard(db, env, account, matching) {
   const config = await settings(db, env)
@@ -15,6 +16,7 @@ async function dashboard(db, env, account, matching) {
     memberships: memberships(JSON.parse(account.roles), config.mappings),
     verifiedAt: account.verified_at, admin: account.permission !== 'user',
     links: links.results, claims: claims.results,
+    racingProfile: racingProfile(account.racing_profile),
     matching: matching ?? (driverMatchKey(account) ? 'unchecked' : 'name_required'),
   }
 }
@@ -30,7 +32,7 @@ export async function onRequest({ request, env, params }) {
     const input = request.method === 'POST' ? await readInput(request) : null
     if (input && path === 'sign-out') return json({}, 200, { 'Set-Cookie': await signOut(request, env, 'member') })
     const db = env.INDYCAR_DB
-    const account = await session(request, env, 'member', { required: Boolean(input && ['claims', 'link-matches'].includes(path)), sync: path !== 'sync' && path !== 'delete' })
+    const account = await session(request, env, 'member', { required: Boolean(input && ['claims', 'link-matches', 'racing-profile'].includes(path)), sync: path !== 'sync' && path !== 'delete' })
     if (!input && path === 'session') {
       const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
         `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
@@ -43,6 +45,19 @@ export async function onRequest({ request, env, params }) {
       return json(await dashboard(db, env, account, matching))
     }
     if (!input && path === '') return json(await dashboard(db, env, account))
+    if (input && path === 'hometowns') {
+      await limit(db, 'hometown-search:' + account.id, 2)
+      return json({ places: await searchHometowns(env, request, input) })
+    }
+    if (input && path === 'racing-profile') {
+      await limit(db, 'racing-profile:' + account.id, 2)
+      const profile = await verifyRacingProfile(env, request, input, racingProfile(account.racing_profile))
+      const stored = await bind(db, `UPDATE member_accounts SET racing_profile=?
+        WHERE id=? AND status='active' AND membership='member' AND deletion_requested IS NULL
+        RETURNING racing_profile`, JSON.stringify(profile), account.id).first()
+      if (!stored) throw new AccountError('sign_in_required', 401)
+      return json({ racingProfile: racingProfile(stored.racing_profile) })
+    }
     if (!input && path === 'drivers') {
       await limit(db, 'search:' + account.id, 2)
       const query = new URL(request.url).searchParams.get('q') ?? ''
@@ -72,7 +87,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (input && path === 'delete' && input.confirm === true) {
       await db.batch([
-        bind(db, 'UPDATE member_accounts SET deletion_requested=?,oauth_cipher=NULL WHERE id=?', now(), account.id),
+        bind(db, 'UPDATE member_accounts SET deletion_requested=?,oauth_cipher=NULL,racing_profile=NULL WHERE id=?', now(), account.id),
         bind(db, 'DELETE FROM member_sessions WHERE account_id=?', account.id),
         audit(db, account.id, account.id, 'deletion_requested'),
       ])

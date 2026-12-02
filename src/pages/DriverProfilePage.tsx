@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DriverAchievementBadges } from '../components/DriverAchievementBadges'
+import { DriverLocation } from '../components/DriverLocation'
 import { MemberDriverStats } from '../components/MemberDriverStats'
 import { fetchJson } from '../services/http'
 import { calculateDriverHistory, driverKey } from '../services/driverComparisonStats'
 import { leagueNames } from '../services/memberAccount'
 import { useMemberDriverHistory } from '../services/useMemberDriverHistory'
-import type { DriverRecord } from '../services/memberAccount'
+import type { DriverRecord, PublicRacingProfile } from '../services/memberAccount'
 import type { ComparisonSeries } from '../types/driverComparison'
 
-type PublicProfile = { name: string; claimed: boolean | null; avatar: string | null; records: DriverRecord[] }
+type PublicProfile = { name: string; claimed: boolean | null; avatar: string | null; records: DriverRecord[]; racingProfile?: PublicRacingProfile | null }
 
 export function DriverProfilePage() {
   const [params] = useSearchParams()
@@ -24,7 +25,7 @@ export function DriverProfilePage() {
   useEffect(() => {
     if (!name) return
     const controller = new AbortController()
-    void fetchJson('/api/driver-profile?' + query, controller.signal).then((data) => {
+    void fetchJson('/api/driver-profile?' + query, controller.signal, undefined, true, false).then((data) => {
       if (!controller.signal.aborted) setResult({ query, profile: data as PublicProfile })
     }).catch(() => {
       if (!controller.signal.aborted) setResult({ query })
@@ -49,6 +50,7 @@ export function DriverProfilePage() {
             </p>}
           </div>
         </div>
+        <DriverLocation profile={profile?.racingProfile} />
         {profile && profile.records.length > 0 && <ul className="public-driver-leagues" aria-label="Racing series">
           {profile.records.map((record) => {
             const data = history === 'unavailable' ? undefined : history
