@@ -5,7 +5,7 @@ import { AccountError, audit, bind, json, limit, now, readInput } from '../../_s
 async function dashboard(db, env, account, matching) {
   const config = await settings(db, env)
   const [links, claims] = await db.batch([
-    bind(db, 'SELECT league,driver_key,name FROM member_driver_links WHERE account_id=? ORDER BY league', account.id),
+    bind(db, 'SELECT league,driver_key,name FROM member_display_driver_links WHERE account_id=? ORDER BY league', account.id),
     bind(db, 'SELECT id,league,name,status,reason,dispute,created_at FROM member_claims WHERE account_id=? ORDER BY created_at DESC LIMIT 25', account.id),
   ])
   const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
@@ -34,7 +34,7 @@ export async function onRequest({ request, env, params }) {
     if (!input && path === 'session') {
       const avatar = /^[a-z0-9_]+$/i.test(account.avatar ?? '') ?
         `https://cdn.discordapp.com/avatars/${account.discord_id}/${account.avatar}.png?size=64` : null
-      const link = await bind(db, 'SELECT name FROM member_driver_links WHERE account_id=? ORDER BY league LIMIT 1', account.id).first()
+      const link = await bind(db, 'SELECT name FROM member_display_driver_links WHERE account_id=? ORDER BY league LIMIT 1', account.id).first()
       return json({ name: account.nickname || account.display_name || account.username, avatar, admin: account.permission !== 'user', driver: link?.name })
     }
     if (input && path === 'link-matches') {

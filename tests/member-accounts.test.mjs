@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { onRequest as memberApi } from '../functions/api/account/[[path]].js'
 import { onRequest as adminApi } from '../functions/admin/api/accounts/[[path]].js'
 import { onRequest as middleware } from '../functions/_middleware.js'
-import { approveClaim, automaticCandidate, memberships, normalizeDriverName, normalizeIndex, searchDrivers, submitClaim } from '../functions/_shared/member-drivers.js'
+import { approveClaim, automaticCandidate, linkMatchingDrivers, memberships, normalizeDriverName, normalizeIndex, searchDrivers, submitClaim } from '../functions/_shared/member-drivers.js'
 import { hash, now, random } from '../functions/_shared/member-security.js'
 
 const dir = new URL('../migrations/', import.meta.url)
@@ -18,9 +18,10 @@ const role = '123456789012345679'
 function fixture() {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA foreign_keys=OFF')
-  for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql') && !name.startsWith('0029')).sort()) db.exec(readFileSync(new URL(file, dir), 'utf8'))
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql') && name < '0029').sort()) db.exec(readFileSync(new URL(file, dir), 'utf8'))
   db.exec('PRAGMA foreign_keys=ON')
   db.exec(readFileSync(new URL('0029_member_accounts.sql', dir), 'utf8'))
+  db.exec(readFileSync(new URL('0030_verified_driver_identities.sql', dir), 'utf8'))
   function prepare(sql) {
     return {
       bind(...args) {
@@ -54,6 +55,93 @@ function fixture() {
     } catch (error) { db.exec('ROLLBACK'); throw error }
   } } }
 }
+
+test('member directory searches linked drivers, combines filters, and paginates independently of claims', async () => {
+  const { db, binding } = fixture()
+  const insert = db.prepare(`INSERT INTO member_accounts(id,discord_id,username,nickname,permission,membership,verified_at,created_at)
+    VALUES (?,?,?,?,?,?,1,?)`)
+  for (let index = 1; index <= 12; index++) {
+    insert.run(String(index), String(10000 + index), 'user' + index, 'Driver ' + index,
+      index === 12 ? 'admin' : 'user', index === 12 ? 'former' : 'member', index)
+  }
+  db.exec(`INSERT INTO member_driver_links VALUES ('gt','492142','12','Nathan Palmer',1);
+    INSERT INTO member_claims(id,account_id,league,driver_key,name,explanation,status,dispute,created_at)
+      VALUES ('claim','1','cup','101','Sample Driver','','pending',0,1);`)
+  const get = async (query) => {
+    const response = await adminApi({
+      request: new Request(adminOrigin + '/admin/api/accounts?' + query),
+      env: { INDYCAR_DB: binding }, params: {}, data: { memberAdmin: { id: '12', permission: 'admin' } },
+    })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const secondPage = await get('sort=newest&limit=10&offset=10&claimOffset=0')
+  assert.equal(secondPage.accountTotal, 12)
+  assert.deepEqual(secondPage.accounts.map(({ id }) => id), ['2', '1'])
+  assert.equal(secondPage.claims.length, 1)
+  assert.equal((await get('q=Palmer3&permission=admin&membership=former')).accounts[0].id, '12')
+  assert.equal((await get('q=492142&status=active')).accountTotal, 1)
+  assert.equal((await get('q=10012')).accounts[0].id, '12')
+  assert.equal((await get('q=%25')).accountTotal, 0)
+  assert.equal((await get('q=Palmer3&permission=user')).accountTotal, 0)
+})
+
+test('uses verified IDs for the Cup crosswalk and canonical GT roster name', async () => {
+  const { db, binding } = fixture()
+  db.exec(`INSERT INTO member_accounts(id,discord_id,username,nickname,verified_at,created_at)
+    VALUES ('a','1','member','Unrelated Discord Name',1,1);
+    INSERT INTO member_driver_links VALUES ('gt','492142','a','Nathan Palmer',1);
+    INSERT INTO member_driver_names VALUES ('cup','82944','Legacy Cup Name','legacy cup name',NULL);
+    INSERT INTO gt_seasons(id,name) VALUES ('name-test','GT Name Test');
+    INSERT INTO gt_driver_assignments(season_id,customer_id,driver_name,class_key)
+      VALUES ('name-test',492142,'Nathan Palmer','gtp'),('name-test',999999,'Nathan Palmer','gtp');`)
+  await linkMatchingDrivers(binding, { id: 'a', nickname: 'Unrelated Discord Name' })
+  const links = db.prepare("SELECT league,driver_key,name FROM member_display_driver_links ORDER BY league").all()
+  assert.deepEqual(links.map(({ league, driver_key, name }) => [league, driver_key, name]), [
+    ['cup', '82944', 'Nathan Palmer3'], ['gt', '492142', 'Nathan Palmer3'],
+  ])
+  assert.equal(db.prepare("SELECT driver_name FROM gt_display_assignments WHERE customer_id=492142").get()?.driver_name, 'Nathan Palmer3')
+  assert.equal(db.prepare("SELECT driver_name FROM gt_driver_assignments WHERE customer_id=492142").get()?.driver_name, 'Nathan Palmer')
+  assert.equal(db.prepare("SELECT driver_name FROM gt_display_assignments WHERE customer_id=999999").get()?.driver_name, 'Nathan Palmer')
+})
+
+test('links the other iRacing series by customer ID when its name has a suffix', async () => {
+  const { db, binding } = fixture()
+  db.exec(`INSERT INTO member_accounts(id,discord_id,username,nickname,verified_at,created_at)
+    VALUES ('a','1','member','Sample Driver3',1,1);
+    INSERT INTO member_driver_links VALUES ('gt','123','a','Sample Driver',1);
+    INSERT INTO member_driver_names VALUES
+      ('indycar','123','Sample Driver3','sample driver3',NULL),
+      ('indycar','456','Sample Driver','sample driver',NULL),
+      ('cup','123','Different Driver','different driver',NULL);`)
+  const account = { id: 'a', nickname: 'Sample Driver3' }
+  assert.equal(await linkMatchingDrivers(binding, account), 'matched')
+  await linkMatchingDrivers(binding, account)
+  const links = db.prepare("SELECT league || ':' || driver_key AS record FROM member_driver_links ORDER BY league").all()
+  assert.deepEqual(links.map(({ record }) => record), ['gt:123', 'indycar:123'])
+  assert.equal(db.prepare("SELECT count(*) AS count FROM member_audit WHERE action='driver_auto_linked'").get().count, 1)
+})
+
+test('links a unique Cup record through an indexed iRacing alias and skips ambiguous aliases', async () => {
+  const { db, binding } = fixture()
+  db.exec(`INSERT INTO member_accounts(id,discord_id,username,nickname,verified_at,created_at)
+    VALUES ('a','1','member','Sample Driver',1,1);
+    INSERT INTO member_driver_links VALUES ('gt','123','a','Sample Driver',1);
+    INSERT INTO member_driver_names VALUES
+      ('gt','123','Sample Driver','sample driver',NULL),
+      ('gt','123','Sample Driver3','sample driver3',NULL),
+      ('indycar','123','Sample Driver3','sample driver3',NULL),
+      ('cup','829','Sample Driver3','sample driver3',NULL),
+      ('cup','830','Sample Driver3','sample driver3',NULL);`)
+  const account = { id: 'a', nickname: 'Sample Driver' }
+  await linkMatchingDrivers(binding, account)
+  assert.equal(db.prepare("SELECT count(*) AS count FROM member_driver_links WHERE league='cup'").get().count, 0)
+  db.exec("DELETE FROM member_driver_names WHERE league='cup' AND driver_key='830'")
+  await linkMatchingDrivers(binding, account)
+  await linkMatchingDrivers(binding, account)
+  const links = db.prepare("SELECT league || ':' || driver_key AS record FROM member_driver_links ORDER BY league").all()
+  assert.deepEqual(links.map(({ record }) => record), ['cup:829', 'gt:123', 'indycar:123'])
+})
 
 test('normalizes Discord formatting while retaining names and iRacing suffixes', () => {
   const cases = [

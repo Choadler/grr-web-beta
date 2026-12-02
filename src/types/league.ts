@@ -19,6 +19,7 @@ export type DataResult = {
   updated?: string
   label?: string
   emptyMessage?: string
+  cupChaseEnabled?: boolean
   championship?: SeasonChampionship
 }
 

@@ -23,7 +23,7 @@ export async function onRequestGet({ request, env }) {
     (SELECT json_group_array(json_object('league', league, 'driver_key', driver_key, 'name', name))
       FROM candidates) AS records,
     (SELECT json_group_array(json_object('league', league, 'driver_key', driver_key, 'name', name))
-      FROM member_driver_links WHERE account_id=(SELECT account_id FROM owners LIMIT 1)) AS linked_records,
+      FROM member_display_driver_links WHERE account_id=(SELECT account_id FROM owners LIMIT 1)) AS linked_records,
     (SELECT a.avatar FROM member_accounts a JOIN owners o ON o.account_id=a.id LIMIT 1) AS avatar,
     (SELECT a.discord_id FROM member_accounts a JOIN owners o ON o.account_id=a.id LIMIT 1) AS discord_id`)
     .bind(normalizeDriverName(name), name.toLowerCase(), series, series).first()
@@ -32,7 +32,7 @@ export async function onRequestGet({ request, env }) {
     return Response.json({ error: 'profile_not_found' }, { status: 404 })
   }
   const records = claimed ? JSON.parse(row.linked_records) : claimed === false ? JSON.parse(row.records) : []
-  const nameForDisplay = JSON.parse(row.records)[0].name
+  const nameForDisplay = records.find((record) => record.league === series)?.name ?? records[0]?.name ?? JSON.parse(row.records)[0].name
   const avatar = claimed && /^\d{17,20}$/.test(row.discord_id ?? '') && /^(?:a_)?[a-f0-9]{32}$/i.test(row.avatar ?? '')
     ? 'https://cdn.discordapp.com/avatars/' + row.discord_id + '/' + row.avatar + '.png?size=128'
     : null

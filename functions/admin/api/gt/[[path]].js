@@ -22,7 +22,7 @@ async function state(db) {
       .all(),
     db
       .prepare(
-        'SELECT id,season_id AS seasonId,customer_id AS customerId,driver_name AS driver,class_key AS classKey,team_name AS team,car_name AS car,is_active AS active FROM gt_driver_assignments ORDER BY driver_name,is_active DESC,id DESC',
+        'SELECT id,season_id AS seasonId,customer_id AS customerId,driver_name AS driver,class_key AS classKey,team_name AS team,car_name AS car,is_active AS active FROM gt_display_assignments ORDER BY driver_name,is_active DESC,id DESC',
       )
       .all(),
     db
@@ -40,7 +40,7 @@ async function state(db) {
         `SELECT id,event_id AS eventId,customer_id AS customerId,driver_name AS driver,class_key AS classKey,class_position AS classPosition,
       overall_position AS overallPosition,start_position AS start,finish_interval AS interval,laps_completed AS laps,laps_led AS lapsLed,incidents,status,
       best_lap_time AS bestLapTime,pole,fastest_lap AS fastestLap,team_name AS team,car_name AS car,base_points AS racePoints,bonus_points AS bonus,
-      penalty_points AS penalty,total_points AS total FROM gt_results ORDER BY event_id,overall_position,id`,
+      penalty_points AS penalty,total_points AS total FROM gt_display_results ORDER BY event_id,overall_position,id`,
       )
       .all(),
   ])
@@ -165,7 +165,7 @@ const rescoreSeasonFormat = async (db, seasonId, format, config) => {
       r.class_position AS classPosition,r.overall_position AS overallPosition,r.start_position AS start,r.finish_interval AS interval,
       r.laps_completed AS laps,r.laps_led AS lapsLed,r.incidents,r.status,r.best_lap_time AS bestLapTime,r.pole,r.fastest_lap AS fastestLap,
       r.team_name AS team,r.car_name AS car,r.base_points AS racePoints,r.bonus_points AS bonus,r.penalty_points AS penalty,r.total_points AS total
-      FROM gt_results r JOIN gt_events e ON e.id=r.event_id
+      FROM gt_display_results r JOIN gt_events e ON e.id=r.event_id
       WHERE e.season_id=? AND e.race_format=? ORDER BY r.event_id,r.overall_position`,
     )
     .bind(seasonId, format)

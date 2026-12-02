@@ -1,5 +1,5 @@
 [
-  {"path":"/","title":"Free iRacing Leagues | Grassroots Racing","heading":"Free-to-Enter iRacing Leagues by Sim Racers, For Sim Racers","description":"Grassroots Racing is a free-to-enter iRacing community with league schedules, race results, and driver history.","image":"/assets/branding/grr-logo.webp"},
+  {"path":"/","title":"Free iRacing Leagues | Grassroots Racing","heading":"Free-to-Enter iRacing Leagues by Sim Racers, For Sim Racers","description":"Grassroots Racing is a free-to-enter iRacing community with league schedules, race results, and Driver Search.","image":"/assets/branding/grr-logo.webp"},
   {"path":"/schedule","title":"GRR Race Schedule | Grassroots Racing","heading":"Grassroots Racing Schedule","description":"View upcoming Grassroots Racing events and historical results with calendar exports.","image":"/assets/home/cup-series.webp"},
   {"path":"/donate","title":"Support Grassroots Racing | Donate to GRR","heading":"Support Grassroots Racing","description":"Support Grassroots Racing league broadcasts, hosting, and other expenses with an optional donation through Cash App or Venmo.","image":"/assets/branding/grr-logo.webp"},
   {"path":"/pages/grr-cup-series","title":"NASCAR Cup iRacing League | GRR Cup Series","heading":"GRR Cup Series","description":"Explore the Grassroots Racing NASCAR Cup iRacing league, including its schedule, standings, race results, sporting code, statistics, and broadcasts.","image":"/assets/home/cup-series.webp"},
@@ -24,5 +24,5 @@
   {"path":"/pages/indycar-schedule","title":"GRR IndyCar Schedule | Grassroots Racing","heading":"GRR IndyCar Schedule","description":"View the race schedule for the Grassroots Racing IndyCar iRacing league.","image":"/assets/home/indycar.webp"},
   {"path":"/pages/indycar-results","title":"GRR IndyCar Race Results | Grassroots Racing","heading":"GRR IndyCar Race Results","description":"Explore race-by-race results from the Grassroots Racing IndyCar iRacing league.","image":"/assets/home/indycar.webp"},
   {"path":"/gallery","title":"iRacing Community Gallery | Grassroots Racing","heading":"Grassroots Racing Gallery","description":"View race photos submitted by the Grassroots Racing iRacing community.","image":"/assets/branding/grr-logo.webp"},
-  {"path":"/driver-history","title":"GRR Driver History & Statistics","heading":"Driver History","description":"Explore GRR driver histories or compare drivers across Cup, GT, and IndyCar league races.","image":"/assets/branding/grr-logo.webp"}
+  {"path":"/driver-history","title":"GRR Driver Search & Statistics","heading":"Driver Search","description":"Explore GRR driver histories or compare drivers across Cup, GT, and IndyCar league races.","image":"/assets/branding/grr-logo.webp"}
 ]

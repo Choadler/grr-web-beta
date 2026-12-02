@@ -41,7 +41,7 @@ async function loadComparison({ env }) {
       , env, '/api/driver-comparison', 'gt-races'),
     observedAll(db
       .prepare(
-        'SELECT event_id AS eventId,customer_id AS customerId,driver_name AS driver,class_key AS classKey,class_position AS classPosition,overall_position AS overallPosition,start_position AS start,laps_led AS lapsLed,status,pole,fastest_lap AS fastestLap,total_points AS points FROM gt_results ORDER BY event_id,overall_position',
+        'SELECT event_id AS eventId,customer_id AS customerId,driver_name AS driver,original_driver_name AS originalDriver,class_key AS classKey,class_position AS classPosition,overall_position AS overallPosition,start_position AS start,laps_led AS lapsLed,status,pole,fastest_lap AS fastestLap,total_points AS points FROM gt_display_results ORDER BY event_id,overall_position',
       )
       , env, '/api/driver-comparison', 'gt-results'),
     observedAll(db.prepare("SELECT id,name FROM indy_seasons WHERE status<>'draft' ORDER BY created_at"), env, '/api/driver-comparison', 'indy-seasons'),

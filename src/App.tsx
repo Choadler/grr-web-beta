@@ -259,7 +259,7 @@ function Footer({ showAdmin }: { showAdmin: boolean }) {
         <nav aria-label="Footer">
           <Link to="/">Home</Link>
           <Link to="/gallery">Gallery</Link>
-          <Link to="/driver-comparison">Driver History</Link>
+          <Link to="/driver-comparison">Driver Search</Link>
           <External href={externalLinks.discord} highlightDiscord={false}>Discord</External>
           <External href={externalLinks.twitch}>Cup on Twitch</External>
           <External href={externalLinks.youtube}>GT on YouTube</External>

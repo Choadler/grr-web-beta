@@ -78,7 +78,7 @@ export function adaptSimRacerStandings(payload: unknown): DataResult {
     })
     .filter((row) => row.driver)
     .sort((a, b) => a.rank - b.rank)
-  const rowsWithCutoff = addCupChaseStatus(rows)
+  const rowsWithCutoff = addCupChaseStatus(rows, { enabled: false })
   const season = record(root.lss)
   return {
     ...requireRows(rowsWithCutoff, 'SimRacerHub standings'),

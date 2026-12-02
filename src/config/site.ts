@@ -67,7 +67,7 @@ export const navigation: NavGroup[] = [
     items: leagueNavigation.indycar,
   },
   { label: 'Gallery', href: '/gallery' },
-  { label: 'Driver History', href: '/driver-history' },
+  { label: 'Driver Search', href: '/driver-history' },
   { label: 'Merch', href: externalLinks.merchandise },
   { label: 'Discord', href: externalLinks.discord },
 ]

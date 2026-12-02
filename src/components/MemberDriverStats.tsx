@@ -74,7 +74,7 @@ export function MemberDriverStats({ links, publicProfile = false }: { links: Dri
               )}</dl>
             </details>
           </> : <p>No published race results for this linked record yet.</p>}
-          <a className="member-stats-history" href={driverHistory(link.name) + '&series=' + encodeURIComponent(link.league)}>Open {league} driver history</a>
+          <a className="member-stats-history" href={driverHistory(link.name) + '&series=' + encodeURIComponent(link.league)}>Open {league} in Driver Search</a>
         </article>
       })}</div>}
   </section>

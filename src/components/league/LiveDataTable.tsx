@@ -15,11 +15,12 @@ export type LiveColumn = {
   link?: boolean
   expandDetailsKey?: string
   cellClassName?: (value: string | number, row: TableRow) => string
+  visibleWhen?: (result: DataResult) => boolean
 }
 
 export function LiveDataTable({
   title,
-  columns,
+  columns: configuredColumns,
   loader,
   search = false,
   rowClassName,
@@ -40,15 +41,17 @@ export function LiveDataTable({
   rowLink?: (row: TableRow) => string | undefined
   onResult?: (result: DataResult) => void
 }) {
-  const [rows, setRows] = useState<TableRow[]>([])
+  const [result, setResult] = useState<DataResult>()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [message, setMessage] = useState('')
-  const [emptyMessage, setEmptyMessage] = useState<string>()
   const [retry, setRetry] = useState(0)
   const [sort, setSort] = useState<{ key: string; direction: 1 | -1 } | null>(null)
   const [expandedRow, setExpandedRow] = useState<string | null>(null)
   const tableId = useId().replace(/:/g, '')
+  const columns = useMemo(() => configuredColumns.filter((column) =>
+    !column.visibleWhen || (result && column.visibleWhen(result)),
+  ), [configuredColumns, result])
   const stickyColumn = columns.find((column) => column.key === 'driver')
     ?? columns.find((column) => column.key === 'track')
   const [pngStatus, setPngStatus] = useState<
@@ -59,9 +62,9 @@ export function LiveDataTable({
     const controller = new AbortController()
     loader(controller.signal)
       .then((result) => {
-        setRows(result.rows)
+        if (controller.signal.aborted) return
+        setResult(result)
         setMessage(result.updated || result.label || '')
-        setEmptyMessage(result.emptyMessage)
         setStatus('ready')
         onResult?.(result)
       })
@@ -80,13 +83,15 @@ export function LiveDataTable({
   }
 
   const visibleRows = useMemo(() => {
+    const rows = result?.rows ?? []
+    const hiddenKeys = new Set(configuredColumns.filter((column) => !columns.includes(column)).map((column) => column.key))
     const needle = query.trim().toLowerCase()
     const filtered = needle
       ? rows.filter((row) =>
-          Object.values(row).some((value) => String(value).toLowerCase().includes(needle)),
+          Object.entries(row).some(([key, value]) => !hiddenKeys.has(key) && String(value).toLowerCase().includes(needle)),
         )
       : [...rows]
-    if (!sort) return filtered
+    if (!sort || hiddenKeys.has(sort.key)) return filtered
     return filtered.sort((left, right) => {
       const a = left[sort.key] ?? ''
       const b = right[sort.key] ?? ''
@@ -96,7 +101,7 @@ export function LiveDataTable({
           : String(a).localeCompare(String(b), undefined, { numeric: true })) * sort.direction
       )
     })
-  }, [query, rows, sort])
+  }, [columns, configuredColumns, query, result, sort])
 
   const handleCopyPng = async () => {
     setPngStatus('copying')
@@ -216,7 +221,8 @@ export function LiveDataTable({
                     aria-controls={detailId}
                     onClick={() => setExpandedRow(expanded ? null : rowKey)}
                   >
-                    {row[column.key]} <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+                    <span className="data-table__expand-label">{row[column.key]}</span>
+                    <span className="data-table__expand-icon" aria-hidden="true">{expanded ? '−' : '+'}</span>
                   </button>
                 ) : rowLink?.(row) && column.key === 'track' ? (
                   <Link className="data-table__race-link" to={rowLink(row)!}>
@@ -254,7 +260,7 @@ export function LiveDataTable({
         {!visibleRows.length && (
           <EmptyTableRow
             columns={columns.length}
-            message={query ? 'No rows match your search.' : emptyMessage ?? 'No data is currently available.'}
+            message={query ? 'No rows match your search.' : result?.emptyMessage ?? 'No data is currently available.'}
           />
         )}
       </DataTable>

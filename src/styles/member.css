@@ -237,7 +237,55 @@
 }
 
 .member-directory-search {
-  margin-bottom: 1.15rem;
+  margin-bottom: .9rem;
+}
+
+.member-directory-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.member-directory-filters > .button {
+  justify-self: start;
+}
+
+.member-directory-pagination,
+.member-directory-page-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+
+.member-directory-pagination {
+  justify-content: space-between;
+  padding-top: 1rem;
+}
+
+.member-directory-pagination p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.member-directory-pagination > label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.member-directory-page-controls .button {
+  min-height: 44px;
+  padding: .4rem .65rem;
+  font-size: .75rem;
+}
+
+.member-directory-empty {
+  margin: 0;
+  border: 1px solid var(--border);
+  padding: 1.25rem;
 }
 
 .member-directory-table {

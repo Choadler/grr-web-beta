@@ -11,6 +11,7 @@ export type ComparisonSeason = {
 export type ComparisonResult = {
   driverKey: string
   driverName: string
+  originalDriverKey?: string
   sourceDriverId: string
   finish: number
   overallFinish?: number

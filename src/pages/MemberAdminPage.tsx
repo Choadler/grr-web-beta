@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountMessage, accountRequest, leagueNames } from '../services/memberAccount'
 import type { Claim, DriverRecord } from '../services/memberAccount'
 
@@ -15,12 +15,14 @@ interface AdminData {
   links: DriverRecord[]
   history: Claim[]
   logs: { id: number; actor_id?: string; subject_id?: string; action: string; detail?: string; created_at: number }[]
-  more: boolean
+  accountTotal: number
+  moreClaims: boolean
   nextLog: number | null
   lastSignIn: number | null
   config: { mappings: Record<string, string[]>; automatic: boolean }
 }
 const date = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+const directoryDefaults = { q: '', permission: '', membership: '', status: '', sort: 'name', limit: '25' }
 
 export function MemberAdminSignIn() {
   const error = new URLSearchParams(window.location.search).get('account')
@@ -44,8 +46,9 @@ export function MemberAdminPage() {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('')
-  const [offset, setOffset] = useState(0)
+  const [directory, setDirectory] = useState(directoryDefaults)
+  const [page, setPage] = useState(1)
+  const [claimOffset, setClaimOffset] = useState(0)
   const [before, setBefore] = useState(0)
   const [subject, setSubject] = useState('')
   const [reason, setReason] = useState('')
@@ -53,24 +56,44 @@ export function MemberAdminPage() {
   const [driver, setDriver] = useState('')
   const [mappings, setMappings] = useState<string>()
   const [automatic, setAutomatic] = useState<boolean>()
+  const [loading, setLoading] = useState(true)
+  const [detailsSubject, setDetailsSubject] = useState('')
+  const requestId = useRef(0)
+  const limit = Number(directory.limit)
+  const offset = (page - 1) * limit
 
   const reload = useCallback(async () => {
-    const params = new URLSearchParams({ q: filter, subject, offset: String(offset), before: String(before) })
+    const request = ++requestId.current
+    setLoading(true)
+    const params = new URLSearchParams({ ...directory, subject, offset: String(offset), claimOffset: String(claimOffset), before: String(before) })
     try {
       const actor = await accountRequest<{ id: string; permission: string }>(api + '/session')
       const results = await accountRequest<AdminData>(api + '?' + params)
+      if (request !== requestId.current) return
+      const lastPage = Math.max(1, Math.ceil(results.accountTotal / limit))
+      if (page > lastPage) {
+        setPage(lastPage)
+        return
+      }
       setReviewerId(actor.id)
       setPermission(actor.permission)
       setData(results)
+      setDetailsSubject(subject)
+      setError('')
     } catch (failure) {
+      if (request !== requestId.current) return
       setData(undefined)
       setError((failure as Error).message)
+    } finally {
+      if (request === requestId.current) setLoading(false)
     }
-  }, [filter, subject, offset, before])
+  }, [directory, subject, offset, before, claimOffset, page, limit])
 
+  const latestReload = useRef(reload)
   useEffect(() => {
+    latestReload.current = reload
     const timer = window.setTimeout(() => { void reload() }, 0)
-    return () => window.clearTimeout(timer)
+    return () => { window.clearTimeout(timer); requestId.current += 1 }
   }, [reload])
 
   async function run(action: string, values: object = {}) {
@@ -84,7 +107,7 @@ export function MemberAdminPage() {
       await accountRequest(api, { subject, reason, ...values, action })
       if (reviewId) setReviewNotice(action === 'approve' ? 'Driver claim approved.' : 'Driver claim denied.')
       else setNotice('Account action recorded.')
-      await reload()
+      await latestReload.current()
     } catch (failure) {
       const code = (failure as Error).message
       if (reviewId) setReviewError({ id: reviewId, code })
@@ -93,7 +116,18 @@ export function MemberAdminPage() {
     finally { setBusy(false) }
   }
 
-  const user = data?.accounts.find((item) => item.id === subject)
+  function changeDirectory(changes: Partial<typeof directoryDefaults>) {
+    setDirectory((current) => ({ ...current, ...changes }))
+    goToPage(1)
+  }
+
+  function goToPage(next: number) {
+    setPage(next)
+    setSubject('')
+  }
+
+  const user = detailsSubject === subject ? data?.accounts.find((item) => item.id === subject) : undefined
+  const pageCount = Math.max(1, Math.ceil((data?.accountTotal ?? 0) / limit))
   return <section className="admin-dashboard member-page"><div className="container">
     <p className="eyebrow">Grassroots Racing Administration</p><h1>Member Accounts</h1>
     <div className="member-actions"><a href="/admin">Admin Dashboard</a>
@@ -101,12 +135,20 @@ export function MemberAdminPage() {
     </div>
     {error && <p role="alert">{accountMessage(error)}</p>}
     {notice && <p role="status">{notice}</p>}
+    {loading && !data && <p role="status">Loading member accounts…</p>}
     {data && <>
-      <section className="member-panel member-directory" aria-labelledby="member-directory-title"><h2 id="member-directory-title">User Management</h2>
-        <form className="member-search-form member-directory-search" onSubmit={(event) => { event.preventDefault(); setOffset(0); setFilter(query.trim()); setSubject('') }}>
-          <label>Discord name, username, or user ID<input value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} /></label>
-          <button className="button">Search Accounts</button>
+      <section className="member-panel member-directory" aria-labelledby="member-directory-title" aria-busy={loading}><h2 id="member-directory-title">User Management</h2>
+        <form className="member-search-form member-directory-search" onSubmit={(event) => { event.preventDefault(); changeDirectory({ q: query.trim() }) }}>
+          <label>Search accounts<input type="search" placeholder="Discord name, driver name, or ID" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} /></label>
+          <button className="button">Search</button>
         </form>
+        <div className="member-directory-filters">
+          <label>Member type<select value={directory.permission} onChange={(event) => changeDirectory({ permission: event.target.value })}><option value="">All member types</option><option value="user">Member</option><option value="admin">Admin</option><option value="super">Super Admin</option></select></label>
+          <label>Membership<select value={directory.membership} onChange={(event) => changeDirectory({ membership: event.target.value })}><option value="">All memberships</option><option value="member">Discord member</option><option value="former">Former member</option></select></label>
+          <label>Account status<select value={directory.status} onChange={(event) => changeDirectory({ status: event.target.value })}><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deletion">Deletion requested</option></select></label>
+          <label>Sort by<select value={directory.sort} onChange={(event) => changeDirectory({ sort: event.target.value })}><option value="name">Name A–Z</option><option value="newest">Newest accounts</option><option value="oldest">Oldest accounts</option></select></label>
+          <button type="button" className="button button--secondary" onClick={() => { setQuery(''); changeDirectory(directoryDefaults) }}>Reset</button>
+        </div>
         {data.accounts.length ? (
           <div className="comparison-race-table member-directory-table" role="region" aria-label="Member accounts" tabIndex={0}>
             <table>
@@ -120,7 +162,7 @@ export function MemberAdminPage() {
                   <td>{item.membership === 'member' ? 'Discord member' : 'Former member'}</td>
                   <td><span className={item.permission !== 'user' ? 'member-directory-staff' : undefined}>{item.permission === 'super' ? 'Super Admin' : item.permission === 'admin' ? 'Admin' : 'Member'}</span></td>
                   <td className="member-directory-action">
-                    <button type="button" className="button button--secondary" aria-label={`View account for ${name}`} aria-expanded={selected} aria-controls={selected ? 'member-account-details' : undefined} onClick={() => setSubject(selected ? '' : item.id)}>
+                    <button type="button" className="button button--secondary" disabled={loading || busy} aria-label={`${selected ? 'Close' : 'View'} account for ${name}`} aria-expanded={selected && Boolean(user)} aria-controls={selected && user ? 'member-account-details' : undefined} onClick={() => setSubject(selected ? '' : item.id)}>
                       {selected ? 'Close' : 'View'}
                     </button>
                   </td>
@@ -128,7 +170,18 @@ export function MemberAdminPage() {
               })}</tbody>
             </table>
           </div>
-        ) : <p role="status">No accounts found.</p>}
+        ) : <p className="member-directory-empty">No accounts match your search and filters.</p>}
+        <div className="member-directory-pagination">
+          <p role="status">{loading ? 'Updating accounts…' : data.accountTotal ? `${offset + 1}–${Math.min(offset + limit, data.accountTotal)} of ${data.accountTotal} accounts` : '0 accounts'}</p>
+          <label>Rows per page<select value={directory.limit} onChange={(event) => changeDirectory({ limit: event.target.value })}><option>10</option><option>25</option><option>50</option></select></label>
+          <nav className="member-directory-page-controls" aria-label="Account pages">
+            <button type="button" className="button button--secondary" disabled={loading || page <= 1} onClick={() => goToPage(1)}>First</button>
+            <button type="button" className="button button--secondary" disabled={loading || page <= 1} onClick={() => goToPage(page - 1)}>Previous</button>
+            <span>Page {page} of {pageCount}</span>
+            <button type="button" className="button button--secondary" disabled={loading || page >= pageCount} onClick={() => goToPage(page + 1)}>Next</button>
+            <button type="button" className="button button--secondary" disabled={loading || page >= pageCount} onClick={() => goToPage(pageCount)}>Last</button>
+          </nav>
+        </div>
         {user && <div id="member-account-details" className="member-directory-details">
           <h3>{user.username}</h3><p>Discord ID {user.discord_id} · {user.nickname || user.display_name || user.username}</p>
           <p>Created {date(user.created_at)} · Last Discord verification {date(user.verified_at)}{data.lastSignIn && ' · Last sign-in ' + date(data.lastSignIn)}</p>
@@ -160,8 +213,8 @@ export function MemberAdminPage() {
           {claim.account_id === reviewerId ? <p>{accountMessage('claim_self_review')}</p> :
           <div className="member-actions"><button className="button" disabled={busy} onClick={() => void run('approve', { id: claim.id })}>Approve</button>
             <button className="button button--secondary" disabled={busy} onClick={() => void run('deny', { id: claim.id })}>Deny</button></div>}</li>)}</ul> : <p>No claims awaiting review.</p>}
-        <div className="member-actions"><button className="button button--secondary" disabled={offset === 0} onClick={() => { setSubject(''); setOffset(offset - 25) }}>Previous Accounts and Claims</button>
-          <button className="button button--secondary" disabled={!data.more} onClick={() => { setSubject(''); setOffset(offset + 25) }}>Next Accounts and Claims</button></div>
+        <div className="member-actions"><button className="button button--secondary" disabled={loading || claimOffset === 0} onClick={() => setClaimOffset(claimOffset - 25)}>Previous Claims</button>
+          <button className="button button--secondary" disabled={loading || !data.moreClaims} onClick={() => setClaimOffset(claimOffset + 25)}>Next Claims</button></div>
       </section>
       {permission === 'super' && <section className="member-panel"><h2>Discord Configuration</h2>
         <form onSubmit={(event) => {

@@ -182,15 +182,14 @@ export const gtHistoricalRecords: DataLoader = async (signal) => {
 export const cupStandings: DataLoader = async (signal) => {
   const local = await cupInHouse(signal)
   if (!local) return adaptSimRacerStandings(await fetchJson(publicEndpoints.cup.standings, signal))
-  const historical = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('season')
   const rows = (local.standings ?? []) as never[]
   const season = local.season
-  const chaseEnabled = season?.chaseEnabled === undefined ? true : Boolean(season.chaseEnabled)
+  const chaseEnabled = season?.chaseEnabled === true || season?.chaseEnabled === 1
   const completed = season?.isComplete === true || Number(season?.isComplete) === 1
   const firstRace = (local.schedule as TableRow[] | undefined)?.find((row) => Number(row.round) === 1)
   const firstStart = easternRaceTime(normalizeScheduleDate(String(firstRace?.date ?? '')))
   const preseason = !completed && !rows.length && firstStart > Date.now()
-  const presentedRows = historical ? rows : addCupChaseStatus(rows, {
+  const presentedRows = addCupChaseStatus(rows, {
     enabled: chaseEnabled,
     regularSeasonRaces: season?.regularSeasonRaces,
     chaseSize: season?.chaseSize,
@@ -200,6 +199,7 @@ export const cupStandings: DataLoader = async (signal) => {
   return {
     rows: championRow(presentedRows, completed),
     label: season?.name,
+    cupChaseEnabled: chaseEnabled,
     emptyMessage: preseason ? 'Season has not started yet' : undefined,
     championship: championship(season, winner?.driver ? [{ driver: String(winner.driver), label: 'GRR Cup Series Champion' }] : []),
   }

@@ -454,7 +454,6 @@ function CupPlayoffHistory({ seasonId }: { seasonId: string }) {
 export const CupStandingsPage = () => {
   const seasons = useCupSeasons()
   const seasonId = new URLSearchParams(window.location.search).get('season')
-  const historical = Boolean(seasonId)
   return <DataPage
     league="cup"
     title="GRR Cup Series Standings"
@@ -464,9 +463,8 @@ export const CupStandingsPage = () => {
     loader={cupStandings}
     showChampionship
     contentBeforeTable={<><SeasonSelector seasons={seasons} />{seasonId ? <CupPlayoffHistory seasonId={seasonId} /> : null}</>}
-    note={historical ? undefined : 'Chase-enabled seasons show clinch status from current SRH points and starts.'}
     rowClassName={(row) =>
-      historical || Number(row.chaseEnabled) === 0 ? '' : Number(row.inChase) === 1
+      Number(row.chaseEnabled) === 1 && Number(row.inChase) === 1
         ? 'standings-row--chase'
         : ''
     }
@@ -482,6 +480,7 @@ export const CupStandingsPage = () => {
       {
         key: 'chase',
         label: 'Chase',
+        visibleWhen: (result) => result.cupChaseEnabled === true,
         cellClassName: (value) => value === 'CLINCHED' ? 'chase-status chase-status--clinched' : 'chase-status',
       },
       { key: 'starts', label: 'Starts' },

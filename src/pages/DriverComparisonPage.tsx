@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { DriverProfileLink } from '../components/DriverProfileLink'
 import { ErrorState, LoadingState } from '../components/league/States'
 import {
   calculateDriverHistory,
@@ -144,7 +145,7 @@ function DriverHistoryView({ history, cup }: { history: ReturnType<typeof calcul
   const filteredHistory = { ...history, races: history.races.filter(selected.matches) }
   return <>
     <section className="comparison-panel driver-history-profile">
-      <div className="comparison-panel__heading"><div><p className="eyebrow">Driver record</p><h2>{history.driver.name}</h2></div><strong>{history.stats.starts} starts</strong></div>
+      <div className="comparison-panel__heading"><div><p className="eyebrow">Driver record</p><h2><DriverProfileLink name={history.driver.name} /></h2></div><strong>{history.stats.starts} starts</strong></div>
       <p className="driver-history-stat-help">Click a stat to see the races behind it.</p>
       <div className="driver-history-stat-grid">{statFilters.map((item) => <button type="button" className={selected.key === item.key ? 'is-active' : ''} aria-pressed={selected.key === item.key} key={item.key} onClick={() => { setActiveStat(item.key); requestAnimationFrame(() => document.getElementById('driver-race-history')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })) }}><strong>{item.value}</strong><span>{item.label}</span><small>View races</small></button>)}</div>
     </section>
@@ -162,7 +163,7 @@ function DriverRaceHistory({ histories, heading = 'Race History', onClear }: { h
   const rows = [...raceMap.values()].sort((a, b) => b.race.date.localeCompare(a.race.date) || (b.race.round ?? 0) - (a.race.round ?? 0))
   return <section className="comparison-panel" id="driver-race-history">
     <div className="comparison-panel__heading"><div><p className="eyebrow">Complete record</p><h2>{heading}</h2></div><div className="driver-history-result-count"><strong>{rows.length}</strong>{onClear && <button type="button" onClick={onClear}>Show all races</button>}</div></div>
-    <div className="comparison-race-table driver-history-table"><table><thead><tr><th>Date</th><th>Series</th><th className="table-name-cell">Season / Track</th>{histories.map((history) => <th key={history.driver.key}>{history.driver.name}</th>)}<th /></tr></thead><tbody>{rows.map(({ race, results }) => <tr key={race.key}><td>{race.date}</td><td><span className="comparison-series-tag">{seriesLabels[race.series]}</span></td><td className="table-name-cell"><small>{race.seasonName} · Round {race.round ?? '—'}</small><Link className="comparison-race-link" to={race.resultsUrl}>{race.track}</Link></td>{histories.map((history) => { const result = results.get(history.driver.key); return <td key={history.driver.key}>{result ? <><strong>{place(result.finish)}</strong><small>Start {result.start ? place(result.start) : '—'} · {result.points ?? '—'} pts</small></> : <span className="driver-history-dns">Did not start</span>}</td> })}<td><details><summary>Details</summary><div className="comparison-race-detail">{histories.map((history) => { const result = results.get(history.driver.key); return result ? <div key={history.driver.key}><strong>{history.driver.name}</strong><span>Finish {place(result.finish)} · Start {result.start ? place(result.start) : '—'}</span><span>Points {result.points ?? '—'} · Laps led {result.lapsLed ?? 0}</span>{race.series === 'cup' && <span>Stage points {result.stagePoints ?? 0} · Stage wins {result.stageWins ?? 0}</span>}<span>{result.pole ? 'Pole · ' : ''}{result.fastestLap ? 'Fastest lap · ' : ''}{result.status || 'Status unavailable'}</span></div> : null })}<Link to={race.resultsUrl}>View Full Race Results</Link></div></details></td></tr>)}</tbody></table></div>
+    <div className="comparison-race-table driver-history-table"><table><thead><tr><th>Date</th><th>Series</th><th className="table-name-cell">Season / Track</th>{histories.map((history) => <th key={history.driver.key}><DriverProfileLink name={history.driver.name} /></th>)}<th /></tr></thead><tbody>{rows.map(({ race, results }) => <tr key={race.key}><td>{race.date}</td><td><span className="comparison-series-tag">{seriesLabels[race.series]}</span></td><td className="table-name-cell"><small>{race.seasonName} · Round {race.round ?? '—'}</small><Link className="comparison-race-link" to={race.resultsUrl}>{race.track}</Link></td>{histories.map((history) => { const result = results.get(history.driver.key); return <td key={history.driver.key}>{result ? <><strong>{place(result.finish)}</strong><small>Start {result.start ? place(result.start) : '—'} · {result.points ?? '—'} pts</small></> : <span className="driver-history-dns">Did not start</span>}</td> })}<td><details><summary>Details</summary><div className="comparison-race-detail">{histories.map((history) => { const result = results.get(history.driver.key); return result ? <div key={history.driver.key}><strong><DriverProfileLink name={history.driver.name} /></strong><span>Finish {place(result.finish)} · Start {result.start ? place(result.start) : '—'}</span><span>Points {result.points ?? '—'} · Laps led {result.lapsLed ?? 0}</span>{race.series === 'cup' && <span>Stage points {result.stagePoints ?? 0} · Stage wins {result.stageWins ?? 0}</span>}<span>{result.pole ? 'Pole · ' : ''}{result.fastestLap ? 'Fastest lap · ' : ''}{result.status || 'Status unavailable'}</span></div> : null })}<Link to={race.resultsUrl}>View Full Race Results</Link></div></details></td></tr>)}</tbody></table></div>
   </section>
 }
 
@@ -171,8 +172,8 @@ function MultiDriverComparison({ dataset, drivers, series, season }: { dataset: 
   const pairs = drivers.flatMap((left, index) => drivers.slice(index + 1).map((right) => calculateDriverComparison(dataset, left, right, { series, season })))
   const cup = series === 'cup' || histories.some((history) => history.stats.stageWins > 0)
   return <>
-    <section className="comparison-panel multi-comparison-overview"><p className="eyebrow">Career / filtered statistics</p><h2>{drivers.length}-Driver Comparison</h2><div className="multi-driver-grid">{histories.map((history) => <article key={history.driver.key}><h3>{history.driver.name}</h3>{historyStats(history.stats, cup).map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</article>)}</div></section>
-    <section className="comparison-panel"><p className="eyebrow">Every pairing</p><h2>Head-to-Head Matchups</h2><div className="multi-pair-grid">{pairs.map((pair) => <article key={`${pair.driverA.key}-${pair.driverB.key}`}><div><strong>{pair.driverA.name}</strong><b>{pair.driverAWins}</b></div><span>{pair.sharedRaces.length} together{pair.ties ? ` · ${pair.ties} ties` : ''}</span><div><b>{pair.driverBWins}</b><strong>{pair.driverB.name}</strong></div><dl className="multi-pair-stats"><div><dt>Avg finish</dt><dd>{fmt(pair.sharedA.averageFinish)} / {fmt(pair.sharedB.averageFinish)}</dd></div><div><dt>Top 5s</dt><dd>{pair.sharedA.top5} / {pair.sharedB.top5}</dd></div><div><dt>Poles</dt><dd>{pair.sharedA.poles} / {pair.sharedB.poles}</dd></div><div><dt>Fastest laps</dt><dd>{pair.sharedA.fastestLaps} / {pair.sharedB.fastestLaps}</dd></div><div><dt>Laps led</dt><dd>{pair.sharedA.lapsLed} / {pair.sharedB.lapsLed}</dd></div></dl></article>)}</div></section>
+    <section className="comparison-panel multi-comparison-overview"><p className="eyebrow">Career / filtered statistics</p><h2>{drivers.length}-Driver Comparison</h2><div className="multi-driver-grid">{histories.map((history) => <article key={history.driver.key}><h3><DriverProfileLink name={history.driver.name} /></h3>{historyStats(history.stats, cup).map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</article>)}</div></section>
+    <section className="comparison-panel"><p className="eyebrow">Every pairing</p><h2>Head-to-Head Matchups</h2><div className="multi-pair-grid">{pairs.map((pair) => <article key={`${pair.driverA.key}-${pair.driverB.key}`}><div><strong><DriverProfileLink name={pair.driverA.name} /></strong><b>{pair.driverAWins}</b></div><span>{pair.sharedRaces.length} together{pair.ties ? ` · ${pair.ties} ties` : ''}</span><div><b>{pair.driverBWins}</b><strong><DriverProfileLink name={pair.driverB.name} /></strong></div><dl className="multi-pair-stats"><div><dt>Avg finish</dt><dd>{fmt(pair.sharedA.averageFinish)} / {fmt(pair.sharedB.averageFinish)}</dd></div><div><dt>Top 5s</dt><dd>{pair.sharedA.top5} / {pair.sharedB.top5}</dd></div><div><dt>Poles</dt><dd>{pair.sharedA.poles} / {pair.sharedB.poles}</dd></div><div><dt>Fastest laps</dt><dd>{pair.sharedA.fastestLaps} / {pair.sharedB.fastestLaps}</dd></div><div><dt>Laps led</dt><dd>{pair.sharedA.lapsLed} / {pair.sharedB.lapsLed}</dd></div></dl></article>)}</div></section>
     <DriverRaceHistory histories={histories} />
   </>
 }
@@ -198,9 +199,22 @@ export function DriverComparisonPage() {
     return () => controller.abort()
   }, [retry])
   const options = useMemo(() => (data ? comparisonDriverOptions(data) : []), [data])
+  const originalKeys = useMemo(() => {
+    const keys = new Map<string, string | null>()
+    for (const race of data?.races ?? []) {
+      for (const result of race.results) {
+        const original = result.originalDriverKey
+        if (!original || original === result.driverKey) continue
+        keys.set(original, keys.has(original) && keys.get(original) !== result.driverKey ? null : result.driverKey)
+      }
+    }
+    return keys
+  }, [data])
+  const findDriver = (key: string | null) => options.find((item) => item.key === key) ??
+    options.find((item) => item.key === (key && originalKeys.get(key)))
   const selectedDrivers = [1, 2, 3, 4].flatMap((index) => {
-    const driver = options.find((item) => item.key === params.get(`driver${index}`))
-    return driver && ![1, 2, 3, 4].slice(0, index - 1).some((prior) => params.get(`driver${prior}`) === driver.key) ? [driver] : []
+    const driver = findDriver(params.get(`driver${index}`))
+    return driver && ![1, 2, 3, 4].slice(0, index - 1).some((prior) => findDriver(params.get(`driver${prior}`))?.key === driver.key) ? [driver] : []
   })
   const driverA = selectedDrivers[0]
   const driverB = selectedDrivers[1]
@@ -260,7 +274,7 @@ export function DriverComparisonPage() {
   if (!data)
     return (
       <main className="comparison-page container">
-        <LoadingState label="Loading GRR driver history…" />
+        <LoadingState label="Loading Driver Search…" />
       </main>
     )
   const summary = comparison
@@ -273,13 +287,13 @@ export function DriverComparisonPage() {
       <header className="comparison-hero">
         <div className="container">
           <p className="eyebrow">Grassroots Racing statistics</p>
-          <h1>Driver History</h1>
+          <h1>Driver Search</h1>
           <p>Explore any GRR driver’s complete record, or compare up to four drivers.</p>
         </div>
       </header>
       <div className="container comparison-content">
-        <section className="comparison-controls driver-history-controls" aria-label="Driver history controls">
-          <div className="driver-history-searches">{Array.from({ length: driverSlots }, (_, offset) => { const index = offset + 1; const value = options.find((driver) => driver.key === params.get(`driver${index}`)); return <div className="driver-history-search-row" key={index}><DriverSearch key={`${index}-${value?.key ?? 'empty'}`} label={index === 1 ? 'Find a driver' : `Driver ${index}`} value={value} options={options} disabledKeys={selectedDrivers.filter((driver) => driver.key !== value?.key).map((driver) => driver.key)} onChange={(driver) => update({ [`driver${index}`]: driver?.key })} />{index > 1 && <button className="driver-history-remove" type="button" aria-label={`Remove driver ${index}`} onClick={() => { const values: Record<string, string | undefined> = {}; for (let move = index; move < driverSlots; move += 1) values[`driver${move}`] = params.get(`driver${move + 1}`) ?? undefined; values[`driver${driverSlots}`] = undefined; update(values); setDriverSlots((count) => Math.max(1, count - 1)) }}>Remove</button>}</div> })}</div>
+        <section className="comparison-controls driver-history-controls" aria-label="Driver Search controls">
+          <div className="driver-history-searches">{Array.from({ length: driverSlots }, (_, offset) => { const index = offset + 1; const value = findDriver(params.get(`driver${index}`)); return <div className="driver-history-search-row" key={index}><DriverSearch key={`${index}-${value?.key ?? 'empty'}`} label={index === 1 ? 'Find a driver' : `Driver ${index}`} value={value} options={options} disabledKeys={selectedDrivers.filter((driver) => driver.key !== value?.key).map((driver) => driver.key)} onChange={(driver) => update({ [`driver${index}`]: driver?.key })} />{index > 1 && <button className="driver-history-remove" type="button" aria-label={`Remove driver ${index}`} onClick={() => { const values: Record<string, string | undefined> = {}; for (let move = index; move < driverSlots; move += 1) values[`driver${move}`] = params.get(`driver${move + 1}`) ?? undefined; values[`driver${driverSlots}`] = undefined; update(values); setDriverSlots((count) => Math.max(1, count - 1)) }}>Remove</button>}</div> })}</div>
           {driverSlots < 4 && <button className="button button--secondary driver-history-add" type="button" onClick={() => setDriverSlots((count) => Math.min(4, count + 1))}>+ Add Driver</button>}
           {selectedDrivers.length > 1 && <span className="driver-history-mode">Comparing {selectedDrivers.length} drivers</span>}
         </section>
@@ -309,7 +323,7 @@ export function DriverComparisonPage() {
             </select>
           </label>
         </div>
-        {selectedDrivers.length > 0 && selectedDrivers.length !== 2 && <div className="comparison-actions driver-history-actions"><button className="button button--secondary" type="button" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setShareStatus('Driver History link copied.'))}>Copy Link</button><span role="status">{shareStatus}</span></div>}
+        {selectedDrivers.length > 0 && selectedDrivers.length !== 2 && <div className="comparison-actions driver-history-actions"><button className="button button--secondary" type="button" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setShareStatus('Driver Search link copied.'))}>Copy Link</button><span role="status">{shareStatus}</span></div>}
         {!selectedDrivers.length ? (
           <section className="comparison-empty">
             <h2>Search the GRR record book</h2>
@@ -325,7 +339,7 @@ export function DriverComparisonPage() {
               <section className="comparison-score" id="comparison-share">
                 <div>
                   <small>Driver 1</small>
-                  <h2>{driverA.name}</h2>
+                  <h2><DriverProfileLink name={driverA.name} /></h2>
                 </div>
                 <div className="comparison-score__numbers">
                   <strong>{comparison.driverAWins}</strong>
@@ -335,7 +349,7 @@ export function DriverComparisonPage() {
                 </div>
                 <div>
                   <small>Driver 2</small>
-                  <h2>{driverB.name}</h2>
+                  <h2><DriverProfileLink name={driverB.name} /></h2>
                 </div>
                 <p>{summary}</p>
                 <span className="comparison-score__league">{comparisonLeagueLabels[series]}</span>
@@ -372,8 +386,8 @@ export function DriverComparisonPage() {
               <section className="comparison-panel">
                 <p className="eyebrow">Career / filtered statistics</p>
                 <div className="comparison-names">
-                  <strong>{driverA.name}</strong>
-                  <strong>{driverB.name}</strong>
+                  <strong><DriverProfileLink name={driverA.name} /></strong>
+                  <strong><DriverProfileLink name={driverB.name} /></strong>
                 </div>
                 <StatRows
                   left={comparison.careerA}
@@ -389,8 +403,8 @@ export function DriverComparisonPage() {
                 <p className="eyebrow">Head-to-head races only</p>
                 <h2>Head-to-Head</h2>
                 <div className="comparison-names">
-                  <strong>{driverA.name}</strong>
-                  <strong>{driverB.name}</strong>
+                  <strong><DriverProfileLink name={driverA.name} /></strong>
+                  <strong><DriverProfileLink name={driverB.name} /></strong>
                 </div>
                 <StatRows
                   left={comparison.sharedA}
@@ -519,8 +533,8 @@ export function DriverComparisonPage() {
                             <th>Date</th>
                             <th>Series</th>
                             <th className="table-name-cell">Track</th>
-                            <th>{driverA.name}</th>
-                            <th>{driverB.name}</th>
+                            <th><DriverProfileLink name={driverA.name} /></th>
+                            <th><DriverProfileLink name={driverB.name} /></th>
                             <th>Winner</th>
                             <th />
                           </tr>

@@ -1,39 +1,67 @@
 import { synchronize } from '../../../_shared/member-auth.js'
 import { approveClaim, driverRecord, normalizeIndex, settings, validateMappings } from '../../../_shared/member-drivers.js'
-import { AccountError, audit, bind, idPattern, json, now, readInput } from '../../../_shared/member-security.js'
+import { AccountError, audit, bind, json, now, readInput } from '../../../_shared/member-security.js'
 
 const accountId = (value) => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value)
 const columns = 'id,discord_id,username,display_name,nickname,roles,membership,verified_at,status,permission,deletion_requested,created_at'
+const accountSorts = new Map([
+  ['name', "coalesce(nullif(nickname,''),nullif(display_name,''),username) COLLATE NOCASE ASC,id"],
+  ['newest', 'created_at DESC,id'],
+  ['oldest', 'created_at ASC,id'],
+])
 const superOnly = (actor) => {
   if (actor.permission !== 'super' || !Number.isFinite(actor.session_at) || now() - actor.session_at > 3600) throw new AccountError('super_reauth_required', 403)
 }
 
 async function view(db, env, url) {
   const query = url.searchParams.get('q')?.trim().slice(0, 100) || ''
-  const offset = Math.max(0, Math.min(10000, Number.parseInt(url.searchParams.get('offset') ?? '', 10) || 0))
+  const offset = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Number.parseInt(url.searchParams.get('offset') ?? '', 10) || 0))
   const cursor = Math.max(0, Number.parseInt(url.searchParams.get('before') ?? '', 10) || 0)
   const subject = url.searchParams.get('subject')
-  const prefix = query.replace(/[\\%_]/g, '\\$&') + '%'
-  const users = idPattern.test(query)
-    ? bind(db, 'SELECT ' + columns + ' FROM member_accounts WHERE discord_id=?', query)
-    : bind(db, `SELECT ${columns} FROM member_accounts WHERE username LIKE ? ESCAPE '\\'
-        OR display_name LIKE ? ESCAPE '\\'
-        OR nickname LIKE ? ESCAPE '\\'
-      ORDER BY username COLLATE NOCASE,id LIMIT 26 OFFSET ?`, prefix, prefix, prefix, offset)
+  const pageSize = [10, 25, 50].find((size) => String(size) === url.searchParams.get('limit')) ?? 25
+  const claimOffset = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Number.parseInt(url.searchParams.get('claimOffset') ?? String(offset), 10) || 0))
+  const sort = accountSorts.get(url.searchParams.get('sort')) ?? accountSorts.get('name')
+  const filters = []
+  const values = []
+  const term = query.replace(/^@/, '')
+  if (term) {
+    const pattern = '%' + term.replace(/[\\%_]/g, '\\$&') + '%'
+    filters.push(`(username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\'
+      OR nickname LIKE ? ESCAPE '\\' OR discord_id=? OR EXISTS (
+        SELECT 1 FROM member_display_driver_links l WHERE l.account_id=member_accounts.id
+          AND (l.name LIKE ? ESCAPE '\\' OR l.driver_key=?)))`)
+    values.push(pattern, pattern, pattern, term, pattern, term)
+  }
+  for (const [column, options] of [
+    ['permission', ['user', 'admin', 'super']],
+    ['membership', ['member', 'former']],
+    ['status', ['active', 'suspended']],
+  ]) {
+    const value = url.searchParams.get(column)
+    if (options.includes(value)) {
+      filters.push(column + '=?')
+      values.push(value)
+    }
+  }
+  if (url.searchParams.get('status') === 'deletion') filters.push('deletion_requested IS NOT NULL')
+  const where = filters.length ? ' WHERE ' + filters.join(' AND ') : ''
+  const users = bind(db, `SELECT ${columns} FROM member_accounts${where} ORDER BY ${sort} LIMIT ? OFFSET ?`, ...values, pageSize, offset)
+  const total = bind(db, 'SELECT COUNT(*) AS total FROM member_accounts' + where, ...values)
   const pending = bind(db, `SELECT c.*,a.username,a.nickname FROM member_claims c JOIN member_accounts a ON a.id=c.account_id
-    WHERE c.status='pending' ORDER BY c.created_at DESC LIMIT 26 OFFSET ?`, offset)
+    WHERE c.status='pending' ORDER BY c.created_at DESC,c.id LIMIT 26 OFFSET ?`, claimOffset)
   const activity = cursor
     ? bind(db, 'SELECT * FROM member_audit WHERE id<? ORDER BY id DESC LIMIT 26', cursor)
     : bind(db, 'SELECT * FROM member_audit ORDER BY id DESC LIMIT 26')
-  const queries = [users, pending, activity]
+  const queries = [users, total, pending, activity]
   if (accountId(subject)) queries.push(
     bind(db, 'SELECT * FROM member_driver_links WHERE account_id=? ORDER BY league', subject),
     bind(db, 'SELECT * FROM member_claims WHERE account_id=? ORDER BY created_at DESC LIMIT 25', subject),
     bind(db, "SELECT created_at FROM member_audit WHERE subject_id=? AND action='sign_in' ORDER BY id DESC LIMIT 1", subject),
   )
-  const [accounts, claims, logs, links, history, lastSignIn] = await db.batch(queries)
-  return { accounts: accounts.results.slice(0, 25), claims: claims.results.slice(0, 25),
-    more: accounts.results.length > 25 || claims.results.length > 25,
+  const [accounts, count, claims, logs, links, history, lastSignIn] = await db.batch(queries)
+  return { accounts: accounts.results, accountTotal: count.results[0].total, claims: claims.results.slice(0, 25),
+    moreClaims: claims.results.length > 25,
+    more: offset + pageSize < count.results[0].total || claims.results.length > 25,
     logs: logs.results.slice(0, 25), nextLog: logs.results[25] ? logs.results[24].id : null,
     links: links?.results ?? [], history: history?.results ?? [], lastSignIn: lastSignIn?.results[0]?.created_at ?? null,
     config: await settings(db, env) }

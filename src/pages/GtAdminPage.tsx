@@ -6,7 +6,7 @@ import { ImportSourceViewer, type ImportSource } from '../components/admin/Impor
 import { GtDiscordAnnouncements } from '../components/admin/GtDiscordAnnouncements'
 import { defaultGtPoints, gtClassesForSeason, loadGtAdmin, loadGtImportSource, mutateGtAdmin, prepareGtAdminState } from '../services/gtAdmin'
 import { parseGtResultJson } from '../services/gtImport'
-import { gtDriverNamesMatch } from '../config/gtRoster'
+import { normalizeGtDriverName } from '../config/gtRoster'
 import { canonicalGtCarName, gtCarNames } from '../config/gtCars'
 import type {
   GtAdminState,
@@ -1386,9 +1386,13 @@ function Importer({
     )
     setDrivers(
       parsed.drivers.map((driver) => {
+        const name = normalizeGtDriverName(driver.driver)
+        const matchingAssignments = activeAssignments.filter((item) =>
+          (!driver.customerId || item.customerId <= 0) && normalizeGtDriverName(item.driver) === name,
+        )
         const assignment =
-          activeAssignments.find((item) => item.customerId === driver.customerId) ??
-          activeAssignments.find((item) => gtDriverNamesMatch(item.driver, driver.driver))
+          (driver.customerId ? activeAssignments.find((item) => item.customerId === driver.customerId) : undefined) ??
+          (matchingAssignments.length === 1 ? matchingAssignments[0] : undefined)
         return {
           ...driver,
           classKey: assignment?.classKey ?? ('' as GtClassKey),

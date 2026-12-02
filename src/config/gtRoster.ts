@@ -61,7 +61,7 @@ const rows: [string, string, GtClassKey][] = [
   ['Tucker Lindgren', 'Porsche GT3', 'gt3-pro'],
   ['Marc Henley', 'Mclaren GT3', 'gt3-am'],
   ['Anthony Flores', 'Cadillac GTP', 'gtp'],
-  ['Nathan Palmer', 'BMW GTP', 'gtp'],
+  ['Nathan Palmer3', 'BMW GTP', 'gtp'],
   ['John Marjoribanks', 'Cadillac GTP', 'gtp'],
   ['Tyler Gischel', 'Mercedes GT3', 'gt3-pro'],
   ['Tyler Manawes', 'Corvette GT3', 'gt3-pro'],
@@ -163,8 +163,7 @@ export function normalizeGtDriverName(name: string) {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/\d+\s*$/, '')
-    .replace(/[^a-z\s'-]/g, ' ')
+    .replace(/[^a-z0-9\s'-]/g, ' ')
     .replace(/[-']/g, ' ')
     .split(/\s+/)
     .filter(Boolean)

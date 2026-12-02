@@ -78,6 +78,7 @@ function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset
         const overallFinish = series === 'gt' ? number(row.overallPosition) : undefined
         return {
           driverKey: driverKey(name),
+          originalDriverKey: row.originalDriver ? driverKey(displayName(row.originalDriver)) : undefined,
           driverName: name,
           sourceDriverId,
           finish: classFinish ?? number(row.finish),

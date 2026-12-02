@@ -3633,8 +3633,10 @@ tbody > tr:hover > .table-name-cell {
   }
 }
 .data-table__expand {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  max-width: 100%;
   gap: 0.55rem;
   border: 0;
   background: transparent;
@@ -3642,16 +3644,27 @@ tbody > tr:hover > .table-name-cell {
   padding: 0;
   font: inherit;
   font-weight: 800;
-  white-space: nowrap;
+  text-align: start;
   cursor: pointer;
 }
-.data-table__expand span {
+.data-table__expand-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.data-table__expand-icon {
   display: inline-grid;
   width: 1.35rem;
   height: 1.35rem;
   place-items: center;
   border: 1px solid #61805e;
   color: var(--green-light);
+}
+@media (max-width: 760px) {
+  .data-table__expand {
+    width: 100%;
+    min-height: 44px;
+    gap: 0.4rem;
+  }
 }
 .data-table__expand:hover,
 .data-table__expand:focus-visible {

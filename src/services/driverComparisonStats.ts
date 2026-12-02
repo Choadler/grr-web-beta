@@ -27,9 +27,16 @@ export function driverKey(name: string) {
 
 export function reconcileVerifiedDriverAliases(dataset: ComparisonDataset): ComparisonDataset {
   const identityNames = new Map<string, Map<string, number>>()
+  const customerIdsByName = new Map<string, Set<string>>()
   dataset.races.forEach((race) =>
     race.results.forEach((result) => {
       if (!result.sourceDriverId || result.sourceDriverId.startsWith('name:')) return
+      if (race.series !== 'cup') {
+        const name = canonicalDriverName(result.driverName)
+        const ids = customerIdsByName.get(name) ?? new Set<string>()
+        ids.add(result.sourceDriverId)
+        customerIdsByName.set(name, ids)
+      }
       const identity = `${race.series}:${result.sourceDriverId}`
       const names = identityNames.get(identity) ?? new Map<string, number>()
       names.set(result.driverName, (names.get(result.driverName) ?? 0) + 1)
@@ -44,6 +51,7 @@ export function reconcileVerifiedDriverAliases(dataset: ComparisonDataset): Comp
     const preferred = entries.sort((a, b) =>
       Number(/\d+$/.test(a[0])) - Number(/\d+$/.test(b[0])) || b[1] - a[1] || a[0].localeCompare(b[0]),
     )[0][0]
+    if (entries.some(([name]) => (customerIdsByName.get(canonicalDriverName(name))?.size ?? 0) > 1)) return
     entries.forEach(([name]) => aliases.set(canonicalDriverName(name), preferred))
   })
 

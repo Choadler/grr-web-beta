@@ -50,7 +50,7 @@ export function DriverProfilePage() {
         {!profile && (name && !current ? <p role="status">Loading driver profile…</p> : <p>Driver profile unavailable.</p>)}
       </div>
       {profile && profile.records.length > 0 && <MemberDriverStats links={profile.records} publicProfile />}
-      <Link className="button button--secondary" to="/driver-history">Browse Driver History</Link>
+      <Link className="button button--secondary" to="/driver-history">Browse Driver Search</Link>
     </div>
   </section>
 }
