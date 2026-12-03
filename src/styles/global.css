@@ -110,6 +110,8 @@ a {
 .cup-race > .button { justify-self: start; min-height: 44px; }
 .gt-race {
   grid-template-columns: minmax(7.25rem, .65fr) minmax(0, 3fr) auto;
+  row-gap: .65rem;
+  padding-block: .65rem;
 }
 .gt-race .cup-race__date {
   display: grid;
@@ -150,7 +152,7 @@ a {
 }
 .gt-race__class {
   display: grid;
-  grid-template-rows: 2.25rem 1fr;
+  grid-template-rows: minmax(1.75rem, auto) 1fr;
   min-width: 0;
   padding: .35rem .55rem .5rem;
   border: 1px solid #ffffff20;
@@ -168,7 +170,7 @@ a {
 }
 .gt-race__class .cup-race__honors { border-block-end: 0; padding-block-end: 0; }
 .gt-race__class .cup-race__honor {
-  grid-template-rows: 22px minmax(2.5em, auto);
+  grid-template-rows: 22px auto;
   padding-inline: .375rem;
 }
 .gt-race__class .cup-race__winner { line-height: 1.25; }
