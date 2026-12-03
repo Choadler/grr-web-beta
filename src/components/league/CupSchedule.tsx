@@ -12,7 +12,7 @@ const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-dig
 
 function WinnerMark({ name, photo }: { name: string; photo?: string | null }) {
   const [failed, setFailed] = useState(false)
-  if (photo && !failed) return <img className="cup-race__avatar" src={photo} alt="" width="36" height="36" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+  if (photo && !failed) return <img className="cup-race__avatar" src={photo} alt="" width="22" height="22" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
   return <span className="cup-race__avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('')}</span>
 }
 
@@ -25,8 +25,6 @@ export function CupRaceCard({ event, season, next = false, now, preview = false,
   const image = logo ?? (event.logoId ? cupLogoUrl(event.logoId) : '')
   const [failedLogo, setFailedLogo] = useState('')
   const winner = event.winner
-  const winnerText = winner && <><WinnerMark key={event.profilePhoto} name={winner} photo={event.profilePhoto} />
-    <span><strong>{winner}</strong>{event.carNumber && <small>#{event.carNumber}</small>}</span></>
   return <article className={['cup-race', event.chase ? 'cup-race--chase' : '', next ? 'cup-race--next' : ''].join(' ')}>
     <div className="cup-race__date">
       <small>{date ? weekday.format(date) : 'Round ' + event.round}</small>
@@ -40,20 +38,24 @@ export function CupRaceCard({ event, season, next = false, now, preview = false,
         {event.distance && <p>{event.distance}</p>}
         {event.status === 'completed' && event.description && <p>{event.description}</p>}
       </div>
-      {image && image !== failedLogo && <img className="cup-race__logo" src={image} alt="" width="96" height="60" loading="lazy" onError={() => setFailedLogo(image)} />}
+      {image && image !== failedLogo && <img className="cup-race__logo" src={image} alt="" width="172" height="64" loading="lazy" onError={() => setFailedLogo(image)} />}
     </div>
     <div className="cup-race__info">
       {event.status === 'completed' && (winner || event.pole) ? <>
         <div className="cup-race__honors">
           {winner && <div className="cup-race__honor">
-            <small>Winner</small>
+            <div className="cup-race__honor-label">
+              <WinnerMark key={event.profilePhoto} name={winner} photo={event.profilePhoto} />
+              <small>Winner</small>
+            </div>
             {!preview && event.winnerId
-              ? <Link className="cup-race__winner" to={`/driver-profile?${new URLSearchParams({ name: winner, series: 'cup' })}`}>{winnerText}</Link>
-              : <div className="cup-race__winner">{winnerText}</div>}
+              ? <Link className="cup-race__winner" to={`/driver-profile?${new URLSearchParams({ name: winner, series: 'cup' })}`}>{winner}</Link>
+              : <span className="cup-race__winner">{winner}</span>}
+            {event.carNumber && <small>#{event.carNumber}</small>}
           </div>}
           {event.pole && <div className="cup-race__honor">
-            <small>Pole</small>
-            {preview ? <strong>{event.pole}</strong> : <Link className="cup-race__pole" to={`/driver-profile?${new URLSearchParams({ name: event.pole, series: 'cup' })}`}>{event.pole}</Link>}
+            <div className="cup-race__honor-label"><small>Pole</small></div>
+            {preview ? <span className="cup-race__pole">{event.pole}</span> : <Link className="cup-race__pole" to={`/driver-profile?${new URLSearchParams({ name: event.pole, series: 'cup' })}`}>{event.pole}</Link>}
           </div>}
         </div>
         {event.eventStatus !== 'scheduled' && <small>Schedule status · {event.eventStatus}</small>}

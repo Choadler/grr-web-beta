@@ -66,30 +66,47 @@ a {
 .cup-race__date strong { line-height: 1; font-size: 1.65rem; text-transform: uppercase; }
 .cup-race small { color: #d0dbcf; font-size: .72rem; text-transform: uppercase; }
 .cup-race__date time, .cup-race p { font-size: .85rem; color: #dce4da; }
-.cup-race__event { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
+.cup-race__event { display: grid; align-items: center; gap: 1rem; }
+.cup-race__event:has(.cup-race__logo) {
+  grid-template-columns: minmax(0, 1fr) clamp(7.5rem, 12vw, 10.75rem);
+}
 .cup-race h3 { margin: .2rem 0; font-size: clamp(1rem, 2vw, 1.25rem); line-height: 1.15; text-transform: uppercase; }
 .cup-race p { margin: .15rem 0 0; }
-.cup-race__logo { object-fit: contain; max-width: 6rem; max-height: 3.75rem; flex: 0 1 25%; min-width: 0; }
+.cup-race__logo { object-fit: contain; max-width: 6rem; max-height: 3.75rem; }
+.cup-race__event > .cup-race__logo {
+  inline-size: 100%;
+  block-size: 4rem;
+  max-width: none;
+  max-height: none;
+}
 .cup-race__honors {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-  gap: .5rem;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding-block: .45rem;
+  border-block: 1px solid #ffffff20;
 }
 .cup-race__honor {
   display: grid;
   align-content: start;
-  gap: .35rem;
+  gap: .25rem;
   min-width: 0;
-  padding: .55rem .65rem;
-  border: 1px solid #ffffff24;
-  background: #ffffff06;
+  padding-inline: .65rem;
+  text-align: center;
 }
-.cup-race__honor > small { font-weight: 700; letter-spacing: .06em; }
-.cup-race__winner { display: flex; align-items: center; gap: .5rem; }
-.cup-race__pole { font-weight: 700; }
-.cup-race__honor a { text-decoration-color: #ffffff65; text-underline-offset: .18em; }
-.cup-race__winner small { display: block; }
-.cup-race__avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; background: #303b2e; object-fit: cover; font-size: .75rem; }
+.cup-race__honor + .cup-race__honor { border-inline-start: 1px solid #ffffff20; }
+.cup-race__honor-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-block-size: 22px;
+}
+.cup-race__honor-label small { letter-spacing: .07em; }
+.cup-race__winner, .cup-race__pole { font-size: .95rem; font-weight: 600; line-height: 1.25; }
+.cup-race__honor a { text-decoration-color: #ffffff45; text-underline-offset: .18em; }
+.cup-race__honor a:hover { text-decoration-color: currentColor; }
+.cup-race__avatar { display: grid; place-items: center; width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%; background: #303b2e; object-fit: cover; font-size: .6rem; }
 .cup-race > .button { justify-self: start; min-height: 44px; }
 .cup-schedule-admin { margin-block-start: 1rem; }
 .cup-schedule-admin select, .cup-schedule-editor input, .cup-schedule-editor textarea {
@@ -132,6 +149,8 @@ a {
 }
 @media (max-width: 480px) {
   .cup-race { padding: .7rem; }
+  .cup-race__event:has(.cup-race__logo) { grid-template-columns: minmax(0, 1fr) clamp(5.5rem, 30vw, 8rem); }
+  .cup-race__event > .cup-race__logo { block-size: 3rem; }
   .cup-schedule-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
