@@ -1,4 +1,4 @@
-import countryCodes from '../config/countryCodes.json'
+import countryCodes from '../config/countryCodes.ts'
 import type { Hometown } from './memberAccount'
 
 const regions = new Intl.DisplayNames(['en'], { type: 'region' })

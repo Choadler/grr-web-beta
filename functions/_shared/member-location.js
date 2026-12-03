@@ -1,4 +1,4 @@
-import countryCodes from '../../src/config/countryCodes.json' with { type: 'json' }
+import countryCodes from '../../src/config/countryCodes.ts'
 import { AccountError } from './member-security.js'
 import { placeIdBucket, placeSearchBucket, placeSearchName } from './geonames-index.js'
 

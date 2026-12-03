@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { placeIdBucket, placeSearchBucket, placeSearchName } from '../functions/_shared/geonames-index.js'
-import countryCodes from '../src/config/countryCodes.json' with { type: 'json' }
+import countryCodes from '../src/config/countryCodes.ts'
 
 const source = 'https://download.geonames.org/export/dump/'
 const sourceDir = process.env.GRR_GEONAMES_SOURCE_DIR
