@@ -111,6 +111,21 @@ a {
 .gt-race {
   grid-template-columns: minmax(7.25rem, .65fr) minmax(0, 3fr) auto;
 }
+.gt-race .cup-race__date {
+  display: grid;
+  justify-items: center;
+  gap: .6rem;
+  text-align: center;
+}
+.gt-race__date-text {
+  display: grid;
+  gap: .25rem;
+}
+.gt-race__logo {
+  inline-size: min(100%, 9rem);
+  block-size: 3.5rem;
+  object-fit: contain;
+}
 .gt-race__classes {
   grid-column: 1 / -1;
   display: grid;
@@ -201,9 +216,8 @@ a {
   .cup-race__info:has(.cup-race__honors), .cup-race > .button { grid-column: 1 / -1; }
   .cup-race > .button { justify-self: end; }
   .gt-race .cup-race__info, .gt-race__classes:has(> :last-child) { grid-column: 1 / -1; }
+  .gt-race__date-text { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: .5rem; }
   .gt-race .cup-race__event { grid-column: 1; }
-  .gt-race .cup-race__event:has(.cup-race__logo) { grid-column: 1 / -1; }
-  .gt-race:has(.cup-race__logo) > .button { grid-row: 3; }
   .gt-race > .button { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 800px) {

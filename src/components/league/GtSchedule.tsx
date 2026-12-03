@@ -34,18 +34,19 @@ function GtRaceCard({ event, season, classes, next }: Pick<GtSchedulePayload, 's
   const resultsUrl = '/pages/gt-race-results?' + new URLSearchParams({ season: season.id, event: event.eventId })
   return <article className={`cup-race gt-race${next ? ' cup-race--next' : ''}`}>
     <div className="cup-race__date">
-      <small>{date ? weekday.format(date) : 'Date'}</small>
-      <strong>{date ? day.format(date) : 'TBD'}</strong>
-      {date && Number.isFinite(+time) && <time dateTime={event.date + 'T' + season.raceTime}>{clock.format(time)} {zone}</time>}
+      <div className="gt-race__date-text">
+        <small>{date ? weekday.format(date) : 'Date'}</small>
+        <strong>{date ? day.format(date) : 'TBD'}</strong>
+        {date && Number.isFinite(+time) && <time dateTime={event.date + 'T' + season.raceTime}>{clock.format(time)} {zone}</time>}
+      </div>
+      {logo && logo !== failedLogo && <img className="gt-race__logo" src={logo} alt="" width="144" height="56" loading="lazy" onError={() => setFailedLogo(logo)} />}
     </div>
     <div className="cup-race__event">
       <div>
         <small>Round {event.round} · {event.format === 'endurance' ? 'Endurance' : 'Sprint'}</small>
         <h3>{event.track}</h3>
         {event.trackConfig && event.trackConfig !== event.track && <p>{event.trackConfig}</p>}
-        {event.laps > 0 && <p>{event.laps} {event.laps === 1 ? 'lap' : 'laps'}</p>}
       </div>
-      {logo && logo !== failedLogo && <img className="cup-race__logo" src={logo} alt="" width="172" height="64" loading="lazy" onError={() => setFailedLogo(logo)} />}
     </div>
     {completed
       ? <Link className="button button--secondary" to={resultsUrl}>Race results <span aria-hidden="true">→</span></Link>
