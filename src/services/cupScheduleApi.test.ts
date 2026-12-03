@@ -42,12 +42,12 @@ test('Cup schedule preserves source associations, separates official winners, an
     VALUES ('srh-1-11','srh-1',11,27,'2026-08-31','Oval','Original','',1),
     ('srh-1-12','srh-1',12,28,'2026-08-30','Road','Round 28','',1),
     ('srh-2-21','srh-2',21,1,'2025-08-30','Other track','Other season','',0);
-    INSERT INTO cup_drivers(srh_driver_id,display_name) VALUES (7,'Official Driver'),(8,'Stage Driver');
+    INSERT INTO cup_drivers(srh_driver_id,display_name) VALUES (7,'Official Driver'),(8,'Stage Driver'),(9,'Pole Driver');
     INSERT INTO cup_sessions(srh_race_id,event_id,session_type) VALUES
       (41,'srh-1-11','RACE'),(42,'srh-1-11','SEGMENT'),(43,'srh-1-12','SEGMENT');
-    INSERT INTO cup_results(srh_race_participant_id,season_id,event_id,srh_race_id,srh_driver_id,finish_position,car_number)
-    VALUES (61,'srh-1','srh-1-11',41,7,1,'069'),(62,'srh-1','srh-1-11',42,8,1,'84'),
-      (63,'srh-1','srh-1-12',43,8,1,'84');`)
+    INSERT INTO cup_results(srh_race_participant_id,season_id,event_id,srh_race_id,srh_driver_id,finish_position,car_number,start_position)
+    VALUES (61,'srh-1','srh-1-11',41,7,1,'069',2),(62,'srh-1','srh-1-11',42,8,1,'84',1),
+      (63,'srh-1','srh-1-12',43,8,1,'84',1),(64,'srh-1','srh-1-11',41,9,2,'9',1);`)
 
   const endpoint = 'https://grassrootsracing.org/admin/api/cup/schedule?season=srh-1'
   const headers = { 'Cf-Access-Authenticated-User-Email': 'editor@example.test' }
@@ -70,18 +70,26 @@ test('Cup schedule preserves source associations, separates official winners, an
   const initial = (await publicGet()).schedule
   assert.equal(initial[0].winner, 'Official Driver')
   assert.equal(initial[0].profilePhoto, null)
+  assert.equal(initial[0].pole, 'Pole Driver')
+  assert.equal(initial[0].poleProfilePhoto, null)
   assert.equal(initial[0].carNumber, '069')
   assert.equal(initial[1].winner, null)
   assert.equal(initial[1].status, 'scheduled')
   assert.equal(initial[0].chase, 1)
   sql.exec(`INSERT INTO member_accounts(id,discord_id,username,avatar,verified_at,created_at)
-    VALUES ('winner','123456789012345678','Fixture Member','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,1);
+    VALUES ('winner','123456789012345678','Fixture Member','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,1),
+      ('pole','123456789012345679','Pole Member','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',1,1);
     INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at)
-    VALUES ('cup','7','winner','Different display name',1);`)
+    VALUES ('cup','7','winner','Different display name',1),('cup','9','pole','Different pole display name',1);`)
   assert.equal((await publicGet()).schedule[0].profilePhoto,
     'https://cdn.discordapp.com/avatars/123456789012345678/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?size=128')
-  sql.exec("UPDATE member_accounts SET deletion_requested=1 WHERE id='winner'")
+  const withPhotos = (await publicGet()).schedule[0]
+  assert.equal(withPhotos.poleProfilePhoto,
+    'https://cdn.discordapp.com/avatars/123456789012345679/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png?size=128')
+  assert.equal(Object.hasOwn(withPhotos, 'poleDiscordId'), false)
+  sql.exec("UPDATE member_accounts SET deletion_requested=1 WHERE id IN ('winner','pole')")
   assert.equal((await publicGet()).schedule[0].profilePhoto, null)
+  assert.equal((await publicGet()).schedule[0].poleProfilePhoto, null)
   assert.equal((await post('srh-1-11', '', { finishPosition: 2 })).status, 400)
   assert.equal((await post('srh-1-11', '', { date: '2026-02-30' })).status, 400)
   assert.equal((await post('srh-1-11', '', { date: '2026-03-08', time: '02:30' })).status, 400)

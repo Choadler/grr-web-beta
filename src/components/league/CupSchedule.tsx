@@ -10,7 +10,7 @@ const calendarDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'num
 const calendarMonth = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
 
-function WinnerMark({ name, photo }: { name: string; photo?: string | null }) {
+function DriverMark({ name, photo }: { name: string; photo?: string | null }) {
   const [failed, setFailed] = useState(false)
   if (photo && !failed) return <img className="cup-race__avatar" src={photo} alt="" width="22" height="22" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
   return <span className="cup-race__avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('')}</span>
@@ -45,7 +45,7 @@ export function CupRaceCard({ event, season, next = false, now, preview = false,
         <div className="cup-race__honors">
           {winner && <div className="cup-race__honor">
             <div className="cup-race__honor-label">
-              <WinnerMark key={event.profilePhoto} name={winner} photo={event.profilePhoto} />
+              <DriverMark key={event.profilePhoto} name={winner} photo={event.profilePhoto} />
               <small>Winner</small>
             </div>
             {!preview && event.winnerId
@@ -54,7 +54,10 @@ export function CupRaceCard({ event, season, next = false, now, preview = false,
             {event.carNumber && <small>#{event.carNumber}</small>}
           </div>}
           {event.pole && <div className="cup-race__honor">
-            <div className="cup-race__honor-label"><small>Pole</small></div>
+            <div className="cup-race__honor-label">
+              <DriverMark key={event.poleProfilePhoto} name={event.pole} photo={event.poleProfilePhoto} />
+              <small>Pole</small>
+            </div>
             {preview ? <span className="cup-race__pole">{event.pole}</span> : <Link className="cup-race__pole" to={`/driver-profile?${new URLSearchParams({ name: event.pole, series: 'cup' })}`}>{event.pole}</Link>}
           </div>}
         </div>
