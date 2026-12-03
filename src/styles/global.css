@@ -139,6 +139,15 @@ a {
 .gt-race__classes:has(> :last-child:nth-child(-n+3)) {
   grid-column-start: 2;
 }
+@media (min-width: 961px) {
+  .gt-race:has(.gt-race__classes > :last-child:nth-child(-n+3)):has(.gt-race__logo) .cup-race__date {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: normal;
+    align-self: stretch;
+    align-items: center;
+  }
+}
 .gt-race__class {
   display: grid;
   grid-template-rows: 2.25rem 1fr;
