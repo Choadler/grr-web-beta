@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { SportingCodeAdmin } from '../components/admin/SportingCodeAdmin'
+import { GtScheduleLogoEditor } from '../components/admin/GtScheduleLogoEditor'
 import { LeagueAdminNav, type LeagueAdminTool } from '../components/admin/LeagueAdminNav'
 import { ImportSourceViewer, type ImportSource } from '../components/admin/ImportSourceViewer'
 import { GtDiscordAnnouncements } from '../components/admin/GtDiscordAnnouncements'
@@ -1013,12 +1014,13 @@ function ScheduleEditor({
   })
   const [event, setEvent] = useState(blank())
   const [viewId, setViewId] = useState('')
+  const [logoEventId, setLogoEventId] = useState('')
   const completed = rows.filter((item) => item.status === 'completed').length
   const standard = rows.filter((item) => item.format === 'standard').length
   const endurance = rows.filter((item) => item.format === 'endurance').length
   return (
     <Section
-      title="Schedule"
+      title="Schedule Management"
       eyebrow="Calendar"
       summary={`${completed} completed · ${rows.length - completed} scheduled · ${standard} standard · ${endurance} endurance · ${rows.length} total`}
       {...control}
@@ -1039,7 +1041,8 @@ function ScheduleEditor({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id}>
+              <Fragment key={row.id}>
+              <tr>
                 <td>{row.round}</td>
                 <td>{row.date}</td>
                 <td className="table-name-cell">{row.track}{row.trackConfig ? <small className="admin-table__subline">{row.trackConfig}</small> : null}</td>
@@ -1062,6 +1065,10 @@ function ScheduleEditor({
                 <td>{row.laps}</td>
                 <td>{row.status}</td>
                 <td>
+                  <button type="button" onClick={() => setEvent(row)}>Edit schedule</button>{' '}
+                  <button type="button" disabled={Boolean(logoEventId)} onClick={() => setLogoEventId(row.id)}>
+                    {row.logoId ? 'Manage logo' : 'Add logo'}
+                  </button>{' '}
                   {state.results[row.id]?.length ? (
                     <>
                       <button type="button" onClick={() => setViewId(row.id)}>
@@ -1093,6 +1100,10 @@ function ScheduleEditor({
                   </button>
                 </td>
               </tr>
+              {logoEventId === row.id && <tr><td colSpan={7}>
+                <GtScheduleLogoEditor event={row} onClose={() => setLogoEventId('')} onSaved={refresh} />
+              </td></tr>}
+              </Fragment>
             ))}
           </tbody>
         </table>

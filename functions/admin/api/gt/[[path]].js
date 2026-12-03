@@ -1,6 +1,7 @@
 import { canonicalGtTrackName } from '../../../_shared/gtTrackNames.js'
 import { canonicalGtCarName } from '../../../_shared/gtCarNames.js'
 import { automaticGroup, enqueueAutomatic, requestAnnouncementDelivery } from '../../../_shared/gtDiscord.js'
+import { deleteGtLogo } from '../../../_shared/gt-schedule-logo.js'
 
 const json = (value, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -17,7 +18,7 @@ async function state(db) {
     db.prepare('SELECT season_id,format_key,config_json FROM gt_format_points_configs').all(),
     db
       .prepare(
-        'SELECT id,season_id AS seasonId,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,subsession_id AS subsessionId FROM gt_events ORDER BY race_date,round_number',
+        'SELECT id,season_id AS seasonId,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,subsession_id AS subsessionId,logo_id AS logoId FROM gt_events ORDER BY race_date,round_number',
       )
       .all(),
     db
@@ -340,9 +341,10 @@ export async function onRequestPost(context) {
           item.subsessionId ?? null,
         )
         .run()
-    } else if (body.action === 'deleteEvent')
-      await db.prepare('DELETE FROM gt_events WHERE id=?').bind(body.eventId).run()
-    else if (body.action === 'saveAssignment') {
+    } else if (body.action === 'deleteEvent') {
+      const event = await db.prepare('DELETE FROM gt_events WHERE id=? RETURNING logo_id').bind(body.eventId).first()
+      await deleteGtLogo(env.GALLERY_BUCKET, event?.logo_id)
+    } else if (body.action === 'saveAssignment') {
       const item = body.assignment
       await db
         .prepare(

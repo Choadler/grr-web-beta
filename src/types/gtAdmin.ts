@@ -33,6 +33,8 @@ export type GtScheduledEvent = {
   format: GtRaceFormat
   status: 'scheduled' | 'completed'
   subsessionId?: number
+  logoId?: string | null
+  logoDataUrl?: string
 }
 export type GtDriverAssignment = {
   id?: number

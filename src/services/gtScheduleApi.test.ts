@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import test from 'node:test'
 import { loadGt } from '../../functions/api/gt.js'
+import { onRequest as manageLogo } from '../../functions/admin/api/gt/schedule-logo.js'
+import { onRequestGet as publicLogo } from '../../functions/api/gt-logo/[id].js'
+import { onRequestPost as gtAdminPost } from '../../functions/admin/api/gt/[[path]].js'
 import type { GtSchedulePayload } from '../types/gtSchedule.ts'
 
 test('GT schedule honors respect season classes, official results, and public avatars', async (t) => {
@@ -71,4 +74,59 @@ test('GT schedule honors respect season classes, official results, and public av
   const archived = await get('&season=past')
   assert.deepEqual(archived.classes.map(({ key }) => key), ['gt3-pro'])
   assert.equal(archived.schedule[0].honors['gt3-pro'].winner?.name, 'Archived Driver')
+
+  await t.test('logos stay tied to their race through upload, replacement, removal and deletion', async () => {
+    const assets = new Map<string, Uint8Array>()
+    const env = { INDYCAR_DB: db, GALLERY_BUCKET: {
+      async put(key: string, bytes: Uint8Array) { assets.set(key, bytes) },
+      async get(key: string) {
+        const body = assets.get(key)
+        return body && { body, httpEtag: '"gt-logo"' }
+      },
+      async delete(key: string) { assets.delete(key) },
+    } }
+    const admin = { memberAdmin: { id: 'admin', permission: 'admin' } }
+    const url = 'https://www.grassrootsracing.org/admin/api/gt/schedule-logo?event=scheduled'
+    const logo = new Blob([Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAD8D+JaQAA3AAAAAA', 'base64')], { type: 'image/webp' })
+    const post = (previous = '', file: Blob | null = logo, data: object = admin) => {
+      const body = new FormData()
+      body.set('previousLogo', previous)
+      if (file) body.set('logo', file, 'logo.webp')
+      else body.set('removeLogo', 'true')
+      return manageLogo({ env, data, request: new Request(url, { method: 'POST', body }) })
+    }
+    const lookup = (id: string) => publicLogo({ env, params: { id } })
+    assert.equal((await post('', logo, {})).status, 403)
+    assert.equal((await post('', new Blob(['invalid'], { type: 'image/webp' }))).status, 400)
+    assert.equal(assets.size, 0)
+
+    const first = await post()
+    assert.equal(first.status, 200)
+    const { logoId } = await first.json()
+    assert.equal((await get()).schedule[1].logoId, logoId)
+    assert.equal((await lookup(logoId)).headers.get('Content-Type'), 'image/webp')
+    sql.exec("UPDATE gt_seasons SET status='draft' WHERE id='current'")
+    assert.equal((await lookup(logoId)).status, 404)
+    assert.equal((await manageLogo({ env, data: admin, request: new Request(url) })).status, 200)
+    sql.exec("UPDATE gt_seasons SET status='active' WHERE id='current'")
+    assert.equal((await post()).status, 409)
+
+    const replacement = await post(logoId)
+    assert.equal(replacement.status, 200)
+    const { logoId: newId } = await replacement.json()
+    assert.equal(assets.has('gt-schedule/' + logoId), false)
+    assert.equal((await lookup(logoId)).status, 404)
+    assert.equal((await lookup(newId)).status, 200)
+    assert.equal((await post(newId, null)).status, 200)
+    assert.equal((await get()).schedule[1].logoId, null)
+    assert.equal(assets.size, 0)
+
+    assert.equal((await post()).status, 200)
+    const removed = await gtAdminPost({ env, request: new Request(url, {
+      method: 'POST', body: JSON.stringify({ action: 'deleteEvent', eventId: 'scheduled' }),
+    }) })
+    assert.equal(removed.status, 200)
+    assert.equal(assets.size, 0)
+    assert.equal((await get()).schedule.length, 1)
+  })
 })

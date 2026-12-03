@@ -83,3 +83,7 @@ Production already records `0032_gt_class_metadata.sql`. Its release copy is inc
 - Review the production D1 ledger and required bindings. Apply approved pending migrations in ascending order before releasing code that uses them. Test migration compatibility against production schema in an isolated database.
 - Build the exact reviewed commit from a clean checkout after it is on GitHub `main`. When using a direct Pages upload, record its Git commit hash as the deployment source.
 - After promotion, verify the Cloudflare source matches the promoted GitHub commit and smoke-test the public site, My GRR, driver profiles, and the actual administrator sign-in flow. Record the deployment ID and the prior source in the release notes.
+
+## GT schedule logos
+
+Apply `0034_gt_schedule_logos.sql` before deploying GT logo support. Existing events have no logo until one is added in **GT Admin → Schedule Management**. The shared `GALLERY_BUCKET` stores optimized logos under `gt-schedule/`. Draft-season logos require administrator access. For the release smoke check, save and replace a logo, verify the public GT card, then remove the logo and verify it is no longer served.

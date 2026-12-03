@@ -266,7 +266,10 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
         }
         if (copy.drivers || copy.teams) state.assignments.push(...state.assignments.filter((entry) => entry.seasonId === sourceId && entry.active !== false).map((entry) => ({ ...entry, id: undefined, seasonId: item.id, team: copy.teams ? entry.team : '' })))
         if (copy.teams) state.teams.push(...state.teams.filter((team) => team.seasonId === sourceId).map((team) => ({ ...team, id: crypto.randomUUID(), seasonId: item.id })))
-        if (copy.schedule) state.schedule.push(...state.schedule.filter((event) => event.seasonId === sourceId).map((event) => ({ ...event, id: crypto.randomUUID(), seasonId: item.id, status: 'scheduled' as const, subsessionId: undefined })))
+        if (copy.schedule) state.schedule.push(...state.schedule.filter((event) => event.seasonId === sourceId).map((event) => ({
+          ...event, id: crypto.randomUUID(), seasonId: item.id, status: 'scheduled' as const,
+          subsessionId: undefined, logoId: undefined, logoDataUrl: undefined,
+        })))
       }
     }
     if (action === 'savePoints') {
@@ -320,7 +323,10 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     if (action === 'saveEvent') {
       const item = { ...(data.event as GtScheduledEvent), track: canonicalGtTrackName((data.event as GtScheduledEvent).track) }
       const index = state.schedule.findIndex((event) => event.id === item.id)
-      if (index >= 0) state.schedule[index] = item
+      if (index >= 0) {
+        const { logoId, logoDataUrl } = state.schedule[index]
+        state.schedule[index] = { ...item, logoId, logoDataUrl }
+      }
       else state.schedule.push(item)
     }
     if (action === 'deleteEvent')
@@ -448,6 +454,36 @@ export const gtClassesForSeason = (state: Pick<GtAdminState, 'classes'>, seasonI
     ? state.classes[seasonId]
     : gtClasses.map((item, index) => ({ ...item, sortOrder: index + 1 }) as GtSeasonClass)
 
+export const gtAdminLogoUrl = (event: GtScheduledEvent) => event.logoDataUrl ??
+  endpoint + '/schedule-logo?' + new URLSearchParams({ event: event.id, logo: event.logoId ?? '' })
+
+export async function saveGtEventLogo(event: GtScheduledEvent, logo: Blob | null) {
+  if (import.meta.env.DEV) {
+    const logoDataUrl = logo ? await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(new Error('Could not read the race logo.'))
+      reader.readAsDataURL(logo)
+    }) : undefined
+    const state = localState()
+    const current = state.schedule.find((item) => item.id === event.id)
+    if (!current || (current.logoId ?? null) !== (event.logoId ?? null)) throw new Error('This race or logo changed. Reload the schedule and try again.')
+    current.logoId = logo ? crypto.randomUUID() : null
+    current.logoDataUrl = logoDataUrl
+    saveLocal(state)
+    return
+  }
+  const form = new FormData()
+  form.set('previousLogo', event.logoId ?? '')
+  if (logo) form.set('logo', logo, 'logo.webp')
+  else form.set('removeLogo', 'true')
+  const response = await adminFetch(gtAdminLogoUrl(event), { method: 'POST', body: form })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.error ?? 'Could not update the race logo.')
+  }
+}
+
 export function loadLocalGtSchedule(requestedSeason: string | null): GtSchedulePayload | null {
   if (!import.meta.env.DEV) return null
   const state = localState()
@@ -464,8 +500,8 @@ export function loadLocalGtSchedule(requestedSeason: string | null): GtScheduleP
       const pole = classRows.find((row) => row.pole)
       return [key, { winner: winner && { name: winner.driver }, pole: pole && { name: pole.driver } }]
     }))
-    const { id, round, date, track, trackConfig, laps, format, status } = event
-    return { eventId: id, round, date, track, trackConfig, laps, format, status, honors }
+    const { id, round, date, track, trackConfig, laps, format, status, logoId, logoDataUrl } = event
+    return { eventId: id, round, date, track, trackConfig, laps, format, status, logoId, logoDataUrl, honors }
   })
   return { season, classes, schedule }
 }

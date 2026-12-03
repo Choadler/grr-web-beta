@@ -286,7 +286,7 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
     if (url.searchParams.get('honors') === '1') {
       const [events, classes, honors] = await db.batch([
         db.prepare(`SELECT id AS eventId,round_number AS round,race_date AS date,track,
-          track_config AS trackConfig,laps,race_format AS format,status
+          track_config AS trackConfig,laps,race_format AS format,status,logo_id AS logoId
           FROM gt_events WHERE season_id=? ORDER BY round_number`).bind(scheduleSeason.id),
         db.prepare(`SELECT class_key AS key,label FROM gt_season_classes
           WHERE season_id=? ORDER BY sort_order,class_key`).bind(scheduleSeason.id),

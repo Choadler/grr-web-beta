@@ -112,24 +112,59 @@ a {
   grid-template-columns: minmax(7.25rem, .65fr) minmax(0, 3fr) auto;
 }
 .gt-race__classes {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: .75rem 1rem;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(12rem, 1fr);
+  gap: .75rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: #667961 var(--charcoal);
+}
+.gt-race__classes:has(> :last-child:nth-child(-n+3)) {
+  grid-column-start: 2;
 }
 .gt-race__class {
+  display: grid;
+  grid-template-rows: 2.25rem 1fr;
   min-width: 0;
-  padding: .4rem .55rem 0;
+  padding: .35rem .55rem .5rem;
+  border: 1px solid #ffffff20;
   background: #ffffff06;
 }
 .gt-race__class h4 {
-  margin: 0 0 .35rem;
+  align-self: center;
+  margin: 0;
   color: #d0dbcf;
   font-size: .75rem;
+  line-height: 1.15;
   letter-spacing: .07em;
   text-align: center;
   text-transform: uppercase;
 }
+.gt-race__class .cup-race__honors { border-block-end: 0; padding-block-end: 0; }
+.gt-race__class .cup-race__honor {
+  grid-template-rows: 22px minmax(2.5em, auto);
+  padding-inline: .375rem;
+}
+.gt-race__class .cup-race__winner { line-height: 1.25; }
+.gt-logo-editor {
+  display: grid;
+  justify-items: start;
+  gap: .65rem;
+  margin: .35rem 0;
+  padding: .75rem 1rem;
+  border: 1px solid #ffffff30;
+}
+.gt-logo-editor label { display: grid; gap: .3rem; }
+.gt-logo-editor__preview {
+  display: grid;
+  place-items: center;
+  inline-size: min(14rem, 100%);
+  block-size: 5rem;
+  background: var(--charcoal);
+}
+.gt-logo-editor__preview img { max-inline-size: 90%; max-block-size: 4rem; object-fit: contain; }
 .cup-schedule-admin { margin-block-start: 1rem; }
 .cup-schedule-admin select, .cup-schedule-editor input, .cup-schedule-editor textarea {
   max-width: 100%;
@@ -165,8 +200,10 @@ a {
   .cup-race__event { grid-column: 1 / -1; grid-row: 2; }
   .cup-race__info:has(.cup-race__honors), .cup-race > .button { grid-column: 1 / -1; }
   .cup-race > .button { justify-self: end; }
-  .gt-race .cup-race__info, .gt-race__classes { grid-column: 1 / -1; }
+  .gt-race .cup-race__info, .gt-race__classes:has(> :last-child) { grid-column: 1 / -1; }
   .gt-race .cup-race__event { grid-column: 1; }
+  .gt-race .cup-race__event:has(.cup-race__logo) { grid-column: 1 / -1; }
+  .gt-race:has(.cup-race__logo) > .button { grid-row: 3; }
   .gt-race > .button { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 800px) {

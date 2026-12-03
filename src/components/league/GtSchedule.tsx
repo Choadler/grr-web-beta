@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DriverProfileLink } from '../DriverProfileLink'
 import { ScheduleDriverMark } from './ScheduleDriverMark'
-import { loadGtSchedule } from '../../services/gtSchedule'
+import { gtLogoUrl, loadGtSchedule } from '../../services/gtSchedule'
 import type { GtScheduleEvent, GtSchedulePayload, ScheduleDriver } from '../../types/gtSchedule'
 import { normalizeScheduleDate } from '../../utils/raceTime'
 
@@ -29,6 +29,8 @@ function GtRaceCard({ event, season, classes, next }: Pick<GtSchedulePayload, 's
   const time = new Date('2000-01-01T' + season.raceTime + ':00Z')
   const zone = season.timezone === 'America/New_York' ? 'ET' : season.timezone
   const completed = event.status === 'completed'
+  const logo = event.logoDataUrl ?? (event.logoId ? gtLogoUrl(event.logoId) : '')
+  const [failedLogo, setFailedLogo] = useState('')
   const resultsUrl = '/pages/gt-race-results?' + new URLSearchParams({ season: season.id, event: event.eventId })
   return <article className={`cup-race gt-race${next ? ' cup-race--next' : ''}`}>
     <div className="cup-race__date">
@@ -43,11 +45,12 @@ function GtRaceCard({ event, season, classes, next }: Pick<GtSchedulePayload, 's
         {event.trackConfig && event.trackConfig !== event.track && <p>{event.trackConfig}</p>}
         {event.laps > 0 && <p>{event.laps} {event.laps === 1 ? 'lap' : 'laps'}</p>}
       </div>
+      {logo && logo !== failedLogo && <img className="cup-race__logo" src={logo} alt="" width="172" height="64" loading="lazy" onError={() => setFailedLogo(logo)} />}
     </div>
     {completed
       ? <Link className="button button--secondary" to={resultsUrl}>Race results <span aria-hidden="true">→</span></Link>
       : <div className="cup-race__info"><strong>{next ? 'Next race' : event.date ? 'Upcoming' : 'Date TBD'}</strong></div>}
-    {completed && classes.length > 0 && <div className="gt-race__classes">
+    {completed && classes.length > 0 && <div className="gt-race__classes" role="region" aria-label={`Round ${event.round} class honors`} tabIndex={0}>
       {classes.map(({ key, label }) => <section key={key} className="gt-race__class" aria-label={label}>
         <h4>{label}</h4>
         <div className="cup-race__honors">
