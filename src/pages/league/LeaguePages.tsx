@@ -2,6 +2,7 @@ import { DriverProfileLink } from '../../components/DriverProfileLink'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CupSchedule } from '../../components/league/CupSchedule'
+import { GtSchedule } from '../../components/league/GtSchedule'
 import { DataTable, EmptyTableRow } from '../../components/league/DataTable'
 import { CupSportingCode } from '../../components/league/CupSportingCode'
 import { GtSportingCode } from '../../components/league/GtSportingCode'
@@ -91,16 +92,16 @@ function useCupSeasons(scheduleOnly = false) {
   return orderSeasons(seasons)
 }
 
-function useGtSeasons() {
+function useGtSeasons(scheduleOnly = false) {
   const [seasons, setSeasons] = useState<GtSeasonSummary[]>([])
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/api/gt?list=seasons', { signal: controller.signal, headers: { Accept: 'application/json' } })
+    fetch(scheduleOnly ? '/api/gt?list=schedule-seasons' : '/api/gt?list=seasons', { signal: controller.signal, headers: { Accept: 'application/json' } })
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Season list unavailable')))
       .then((payload: { seasons?: GtSeasonSummary[] }) => setSeasons(payload.seasons ?? []))
       .catch(() => undefined)
     return () => controller.abort()
-  }, [])
+  }, [scheduleOnly])
   return orderSeasons(seasons)
 }
 
@@ -612,29 +613,18 @@ export function GtBroadcastPage() {
 }
 
 export const GtSchedulePage = () => {
-  const classes = useGtSeasonClasses()
-  const winnerKey = { 'gt3-am': 'am', 'gt3-pro': 'pro', gtp: 'gtp' } as const
-  return <DataPage
-    league="gt"
-    title="GT League Schedule"
-    loader={gtSchedule}
-    contentAfterTable={
-      <p className="standings-legend">
-        Endurance race practice opens at <strong>7:30PM EST</strong>. Sprint race practice opens at <strong>8:00PM EST</strong>.
-      </p>
-    }
-    rowLink={(row) => typeof row.resultsUrl === 'string' ? row.resultsUrl : undefined}
-    rowClassName={(row) =>
-      row.state === 'next' ? 'schedule-row--next' : row.state === 'done' ? 'schedule-row--done' : ''
-    }
-    columns={[
-      { key: 'round', label: 'Round' },
-      { key: 'date', label: 'Date' },
-      { key: 'track', label: 'Track' },
-      { key: 'raceType', label: 'Race Type' },
-      ...classes.map((item) => ({ key: winnerKey[item.key], label: `${item.label} Winner`, driverProfile: true })),
-    ]}
-  />
+  const seasons = useGtSeasons(true)
+  const requested = new URLSearchParams(window.location.search).get('season')
+  const selected = !seasons.length || seasons.some((season) => season.id === requested)
+    ? requested
+    : seasons.some((season) => season.status === 'active') ? null : seasons[0].id
+  return <PageShell league="gt" title="GT League Schedule" compact tight raceBanner={false}>
+    <SeasonSelector seasons={seasons} />
+    <GtSchedule key={selected ?? 'active'} season={selected} />
+    <p className="standings-legend">
+      Endurance race practice opens at <strong>7:30PM EST</strong>. Sprint race practice opens at <strong>8:00PM EST</strong>.
+    </p>
+  </PageShell>
 }
 const gtStandingsStatColumns: LiveColumn[] = [
   { key: 'starts', label: 'Starts' },

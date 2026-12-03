@@ -108,6 +108,28 @@ a {
 .cup-race__honor a:hover { text-decoration-color: currentColor; }
 .cup-race__avatar { display: grid; place-items: center; width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%; background: #303b2e; object-fit: cover; font-size: .6rem; }
 .cup-race > .button { justify-self: start; min-height: 44px; }
+.gt-race {
+  grid-template-columns: minmax(7.25rem, .65fr) minmax(0, 3fr) auto;
+}
+.gt-race__classes {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem 1rem;
+}
+.gt-race__class {
+  min-width: 0;
+  padding: .4rem .55rem 0;
+  background: #ffffff06;
+}
+.gt-race__class h4 {
+  margin: 0 0 .35rem;
+  color: #d0dbcf;
+  font-size: .75rem;
+  letter-spacing: .07em;
+  text-align: center;
+  text-transform: uppercase;
+}
 .cup-schedule-admin { margin-block-start: 1rem; }
 .cup-schedule-admin select, .cup-schedule-editor input, .cup-schedule-editor textarea {
   max-width: 100%;
@@ -143,12 +165,17 @@ a {
   .cup-race__event { grid-column: 1 / -1; grid-row: 2; }
   .cup-race__info:has(.cup-race__honors), .cup-race > .button { grid-column: 1 / -1; }
   .cup-race > .button { justify-self: end; }
+  .gt-race .cup-race__info, .gt-race__classes { grid-column: 1 / -1; }
+  .gt-race .cup-race__event { grid-column: 1; }
+  .gt-race > .button { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 800px) {
   .cup-schedule-admin__events li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
   .cup-race { padding: .7rem; }
+  .gt-race .cup-race__event, .gt-race > .button { grid-column: 1 / -1; }
+  .gt-race > .button { grid-row: auto; }
   .cup-race__event:has(.cup-race__logo) { grid-template-columns: minmax(0, 1fr) clamp(5.5rem, 30vw, 8rem); }
   .cup-race__event > .cup-race__logo { block-size: 3rem; }
   .cup-schedule-fields { grid-template-columns: minmax(0, 1fr); }

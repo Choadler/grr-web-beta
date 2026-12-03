@@ -13,6 +13,7 @@ import type {
   GtSeasonClass,
   GtTeam,
 } from '../types/gtAdmin'
+import type { GtSchedulePayload } from '../types/gtSchedule'
 import { canonicalGtTrackName } from './gtTrackNames'
 import { gtRoster, gtTeamRoster, normalizeGtDriverName } from '../config/gtRoster'
 import { canonicalGtCarName } from '../config/gtCars'
@@ -446,6 +447,28 @@ export const gtClassesForSeason = (state: Pick<GtAdminState, 'classes'>, seasonI
   state.classes[seasonId]?.length
     ? state.classes[seasonId]
     : gtClasses.map((item, index) => ({ ...item, sortOrder: index + 1 }) as GtSeasonClass)
+
+export function loadLocalGtSchedule(requestedSeason: string | null): GtSchedulePayload | null {
+  if (!import.meta.env.DEV) return null
+  const state = localState()
+  const season = requestedSeason
+    ? state.seasons.find((item) => item.id === requestedSeason && item.status !== 'draft')
+    : state.seasons.find((item) => item.status === 'active')
+  if (!season) return null
+  const classes = gtClassesForSeason(state, season.id)
+  const schedule = state.schedule.filter((event) => event.seasonId === season.id).map((event) => {
+    const rows = event.status === 'completed' ? state.results[event.id] ?? [] : []
+    const honors = Object.fromEntries(classes.map(({ key }) => {
+      const classRows = rows.filter((row) => row.classKey === key)
+      const winner = classRows.find((row) => row.classPosition === 1)
+      const pole = classRows.find((row) => row.pole)
+      return [key, { winner: winner && { name: winner.driver }, pole: pole && { name: pole.driver } }]
+    }))
+    const { id, round, date, track, trackConfig, laps, format, status } = event
+    return { eventId: id, round, date, track, trackConfig, laps, format, status, honors }
+  })
+  return { season, classes, schedule }
+}
 
 export function loadLocalGtPublic(): GtPublicData | null {
   if (!import.meta.env.DEV) return null
