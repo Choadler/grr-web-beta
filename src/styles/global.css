@@ -49,9 +49,9 @@ a {
 .cup-schedule__legend::before { content: '■'; margin-inline-end: .6rem; }
 .cup-race {
   display: grid;
-  grid-template-columns: minmax(7.25rem, .75fr) minmax(0, 2.2fr) minmax(0, 1.3fr) minmax(8.75rem, auto);
+  grid-template-columns: minmax(7.25rem, .65fr) minmax(0, 2fr) minmax(17rem, 1.65fr) auto;
   align-items: center;
-  gap: .85rem;
+  gap: .85rem clamp(1rem, 2vw, 2rem);
   min-height: 6.25rem;
   padding: .8rem 1rem;
   border: 1px solid #ffffff24;
@@ -66,11 +66,28 @@ a {
 .cup-race__date strong { line-height: 1; font-size: 1.65rem; text-transform: uppercase; }
 .cup-race small { color: #d0dbcf; font-size: .72rem; text-transform: uppercase; }
 .cup-race__date time, .cup-race p { font-size: .85rem; color: #dce4da; }
-.cup-race__event { display: flex; align-items: center; gap: .65rem; justify-content: space-between; }
+.cup-race__event { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
 .cup-race h3 { margin: .2rem 0; font-size: clamp(1rem, 2vw, 1.25rem); line-height: 1.15; text-transform: uppercase; }
 .cup-race p { margin: .15rem 0 0; }
 .cup-race__logo { object-fit: contain; max-width: 6rem; max-height: 3.75rem; flex: 0 1 25%; min-width: 0; }
+.cup-race__honors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: .5rem;
+}
+.cup-race__honor {
+  display: grid;
+  align-content: start;
+  gap: .35rem;
+  min-width: 0;
+  padding: .55rem .65rem;
+  border: 1px solid #ffffff24;
+  background: #ffffff06;
+}
+.cup-race__honor > small { font-weight: 700; letter-spacing: .06em; }
 .cup-race__winner { display: flex; align-items: center; gap: .5rem; }
+.cup-race__pole { font-weight: 700; }
+.cup-race__honor a { text-decoration-color: #ffffff65; text-underline-offset: .18em; }
 .cup-race__winner small { display: block; }
 .cup-race__avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; background: #303b2e; object-fit: cover; font-size: .75rem; }
 .cup-race > .button { justify-self: start; min-height: 44px; }
@@ -103,11 +120,14 @@ a {
 }
 .cup-schedule-admin__events li > div { display: grid; gap: .2rem; }
 .cup-schedule-admin__events small { color: #d0dbcf; }
-@media (max-width: 800px) {
+@media (max-width: 960px) {
   .cup-race { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: .55rem .85rem; }
   .cup-race__date { grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
   .cup-race__event { grid-column: 1 / -1; grid-row: 2; }
+  .cup-race__info:has(.cup-race__honors), .cup-race > .button { grid-column: 1 / -1; }
   .cup-race > .button { justify-self: end; }
+}
+@media (max-width: 800px) {
   .cup-schedule-admin__events li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {

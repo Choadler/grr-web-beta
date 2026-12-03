@@ -43,11 +43,19 @@ export function CupRaceCard({ event, season, next = false, now, preview = false,
       {image && image !== failedLogo && <img className="cup-race__logo" src={image} alt="" width="96" height="60" loading="lazy" onError={() => setFailedLogo(image)} />}
     </div>
     <div className="cup-race__info">
-      {winner && event.status === 'completed' ? <>
-        <small>Winner</small>
-        {!preview && event.winnerId
-          ? <Link className="cup-race__winner" to={`/driver-profile?${new URLSearchParams({ name: winner, series: 'cup' })}`}>{winnerText}</Link>
-          : <div className="cup-race__winner">{winnerText}</div>}
+      {event.status === 'completed' && (winner || event.pole) ? <>
+        <div className="cup-race__honors">
+          {winner && <div className="cup-race__honor">
+            <small>Winner</small>
+            {!preview && event.winnerId
+              ? <Link className="cup-race__winner" to={`/driver-profile?${new URLSearchParams({ name: winner, series: 'cup' })}`}>{winnerText}</Link>
+              : <div className="cup-race__winner">{winnerText}</div>}
+          </div>}
+          {event.pole && <div className="cup-race__honor">
+            <small>Pole</small>
+            {preview ? <strong>{event.pole}</strong> : <Link className="cup-race__pole" to={`/driver-profile?${new URLSearchParams({ name: event.pole, series: 'cup' })}`}>{event.pole}</Link>}
+          </div>}
+        </div>
         {event.eventStatus !== 'scheduled' && <small>Schedule status · {event.eventStatus}</small>}
       </> : <>
         <strong>{next ? event.eventStatus === 'postponed' ? 'Next race · Postponed' : 'Next race' : cupScheduleState(event, now ?? previewTime)}</strong>

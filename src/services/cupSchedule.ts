@@ -19,6 +19,7 @@ export type CupScheduleEvent = {
   status: CupEventStatus | 'completed'
   winner: string | null
   winnerId: number | null
+  pole?: string | null
   carNumber?: string | null
   profilePhoto?: string | null
   logoId: string | null
