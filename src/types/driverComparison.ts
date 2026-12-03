@@ -36,6 +36,9 @@ export type ComparisonRace = {
   seasonName: string
   date: string
   track: string
+  eventName?: string
+  displayTrack?: string
+  displayDate?: string
   round?: number
   resultsUrl: string
   results: ComparisonResult[]

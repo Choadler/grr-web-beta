@@ -1,6 +1,7 @@
 import { DriverProfileLink } from '../../components/DriverProfileLink'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { CupSchedule } from '../../components/league/CupSchedule'
 import { DataTable, EmptyTableRow } from '../../components/league/DataTable'
 import { CupSportingCode } from '../../components/league/CupSportingCode'
 import { GtSportingCode } from '../../components/league/GtSportingCode'
@@ -84,9 +85,9 @@ type SeasonSummary = { id: string; name: string; status: string; isComplete: boo
 const championshipSignature = (value?: SeasonChampionship) => value
   ? `${value.seasonId}:${value.seasonName}:${value.champions.map((champion) => `${champion.classKey ?? ''}:${champion.label}:${champion.driver}`).join('|')}`
   : ''
-function useCupSeasons() {
+function useCupSeasons(scheduleOnly = false) {
   const [seasons, setSeasons] = useState<CupSeasonSummary[]>([])
-  useEffect(() => { const controller = new AbortController(); fetch('/api/cup?list=seasons', { signal: controller.signal }).then((response) => response.ok ? response.json() : Promise.reject()).then((payload: { seasons?: CupSeasonSummary[] }) => setSeasons(payload.seasons ?? [])).catch(() => undefined); return () => controller.abort() }, [])
+  useEffect(() => { const controller = new AbortController(); fetch(scheduleOnly ? '/api/cup?list=schedule-seasons' : '/api/cup?list=seasons', { signal: controller.signal }).then((response) => response.ok ? response.json() : Promise.reject()).then((payload: { seasons?: CupSeasonSummary[] }) => setSeasons(payload.seasons ?? [])).catch(() => undefined); return () => controller.abort() }, [scheduleOnly])
   return orderSeasons(seasons)
 }
 
@@ -127,6 +128,7 @@ function PageShell({
   title,
   eyebrow,
   compact = false,
+  raceBanner = true,
   tight = false,
   children,
 }: {
@@ -134,6 +136,7 @@ function PageShell({
   title: string
   eyebrow?: string
   compact?: boolean
+  raceBanner?: boolean
   tight?: boolean
   showChampionship?: boolean
   children: React.ReactNode
@@ -143,7 +146,7 @@ function PageShell({
   return (
     <>
       {active && <LeagueNav label={config.label} items={config.nav} />}
-      {active && <aside className="league-race-banner">
+      {active && raceBanner && <aside className="league-race-banner">
         <LeagueCountdown
           leagueLabel={config.label}
           variant="banner"
@@ -494,24 +497,17 @@ export const CupStandingsPage = () => {
     ]}
   />
 }
-export const CupSchedulePage = () => (
-  <DataPage
-    league="cup"
-    title="GRR Cup Series 2026 Calendar"
-    eyebrow="Race schedule, winners, and pole sitters"
-    loader={cupSchedule}
-    rowLink={(row) => typeof row.resultsUrl === 'string' ? row.resultsUrl : undefined}
-    columns={[
-      { key: 'round', label: 'Rd' },
-      { key: 'date', label: 'Date' },
-      { key: 'eventName', label: 'Race Name' },
-      { key: 'track', label: 'Track' },
-      { key: 'type', label: 'Type' },
-      { key: 'winner', label: 'Winner' },
-      { key: 'pole', label: 'Pole', driverProfile: true },
-    ]}
-  />
-)
+export function CupSchedulePage() {
+  const seasons = useCupSeasons(true)
+  const requested = new URLSearchParams(window.location.search).get('season')
+  const selected = !seasons.length || seasons.some((season) => season.id === requested)
+    ? requested
+    : seasons.some((season) => season.status === 'active') ? null : seasons[0].id
+  return <PageShell league="cup" title="GRR Cup Series Schedule" compact tight raceBanner={false}>
+    <SeasonSelector seasons={seasons} />
+    <CupSchedule key={selected ?? 'active'} season={selected} />
+  </PageShell>
+}
 
 const cupResultColumns: LiveColumn[] = [
   { key: 'position', label: 'Pos' },

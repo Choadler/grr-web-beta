@@ -52,7 +52,7 @@ function d1CupSeries(payload: unknown): ComparisonDataset {
     })
     const date = text(race.date)
     if (season && !season.year) season.year = Number(date.slice(0, 4)) || undefined
-    return { key: `cup:${text(race.id)}`, sourceEventId: text(race.id), series: 'cup', seasonKey: season?.key ?? `cup:${text(race.seasonId)}`, seasonName: season?.name ?? 'Cup', date, track: text(race.track), round: number(race.round), resultsUrl: `${resultUrl('cup')}?season=${encodeURIComponent(season?.id ?? text(race.seasonId))}&event=${encodeURIComponent(text(race.id))}`, results }
+    return { key: `cup:${text(race.id)}`, sourceEventId: text(race.id), series: 'cup', seasonKey: season?.key ?? `cup:${text(race.seasonId)}`, seasonName: season?.name ?? 'Cup', date, track: text(race.track), eventName: text(race.eventName), displayTrack: text(race.displayTrack), displayDate: race.displayDate === null ? 'TBD' : text(race.displayDate) || undefined, round: number(race.round), resultsUrl: `${resultUrl('cup')}?season=${encodeURIComponent(season?.id ?? text(race.seasonId))}&event=${encodeURIComponent(text(race.id))}`, results }
   })
   return { seasons, races }
 }

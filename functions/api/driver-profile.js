@@ -1,4 +1,4 @@
-import { normalizeDriverName } from '../_shared/member-drivers.js'
+import { normalizeDriverName, publicDriverAvatar } from '../_shared/member-drivers.js'
 import { publicRacingProfile } from '../_shared/member-location.js'
 
 export async function onRequestGet({ request, env }) {
@@ -35,9 +35,7 @@ export async function onRequestGet({ request, env }) {
   }
   const records = claimed ? JSON.parse(row.linked_records) : claimed === false ? JSON.parse(row.records) : []
   const nameForDisplay = records.find((record) => record.league === series)?.name ?? records[0]?.name ?? JSON.parse(row.records)[0].name
-  const avatar = claimed && /^\d{17,20}$/.test(row.discord_id ?? '') && /^(?:a_)?[a-f0-9]{32}$/i.test(row.avatar ?? '')
-    ? 'https://cdn.discordapp.com/avatars/' + row.discord_id + '/' + row.avatar + '.png?size=128'
-    : null
+  const avatar = claimed ? publicDriverAvatar(row.discord_id, row.avatar) : null
   return Response.json({
     claimed, records, name: nameForDisplay, avatar,
     racingProfile: claimed ? publicRacingProfile(row.racing_profile) : null,

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLeagueStatus } from '../services/leagueStatus'
-import { bulkCalendarFilename, calendarFilename, googleCalendarUrl, icsCalendar, loadCombinedSchedule, monthDays, multiEventIcs, scheduleDisplay, shiftMonth, sortSchedule, updateScheduleParams, validMonth, type CombinedScheduleEvent, type ScheduleDisplay, type ScheduleSeries } from '../services/combinedSchedule'
+import { bulkCalendarFilename, calendarFilename, googleCalendarUrl, icsCalendar, loadCombinedSchedule, monthDays, multiEventIcs, scheduleDisplay, shiftMonth, sortSchedule, updateScheduleParams, validMonth, type CombinedScheduleEvent, type ScheduleDisplay, type ScheduleSeason, type ScheduleSeries } from '../services/combinedSchedule'
 
 type HistoryView = 'all' | 'upcoming' | 'completed'
 type BulkScope = 'upcoming' | 'all'
@@ -67,36 +67,67 @@ function MonthCalendar({ events, month, setMonth }: { events: CombinedScheduleEv
   </section>
 }
 
-function BulkCalendar({ events, selectedSeason }: { events: CombinedScheduleEvent[]; selectedSeason: string }) {
+function BulkCalendar({ seasons, selectedSeason }: { seasons: ScheduleSeason[]; selectedSeason: string }) {
   const [open, setOpen] = useState(false)
   const [requestedSeries, setSeries] = useState<'all' | ScheduleSeries>('all')
   const { isActive } = useLeagueStatus()
   const [scope, setScope] = useState<BulkScope>('upcoming')
   const [useSeason, setUseSeason] = useState(selectedSeason !== 'all')
-  const availableSeries = seriesOptions.filter(([key]) => key === 'all' || isActive(key) || scope === 'all' && events.some((event) => event.series === key))
+  const [exporting, setExporting] = useState(false)
+  const [message, setMessage] = useState('')
+  const exportRequest = useRef<AbortController>(undefined)
+  useEffect(() => () => exportRequest.current?.abort(), [])
+  const availableSeries = seriesOptions.filter(([key]) => key === 'all' || isActive(key) || scope === 'all' && seasons.some((season) => season.series === key))
   const series = availableSeries.find(([key]) => key === requestedSeries)?.[0] ?? 'all'
-  const selected = events.filter((event) => (series === 'all' || event.series === series) && (scope === 'all' || event.state === 'upcoming') && (!useSeason || selectedSeason === 'all' || selectedSeason === 'current' && event.seasonStatus === 'active' && isActive(event.series) || selectedSeason === `${event.series}:${event.seasonId}`))
-  const exportCalendar = () => downloadCalendar(multiEventIcs(selected, window.location.origin), bulkCalendarFilename(series))
-  return <section className="bulk-calendar" aria-labelledby="bulk-calendar-title"><button className="button" type="button" aria-expanded={open} aria-controls="bulk-calendar-options" onClick={() => setOpen(!open)}>Add Schedule to Calendar</button>{open && <div id="bulk-calendar-options"><div><p className="eyebrow">One-time calendar import</p><h2 id="bulk-calendar-title">Add a GRR schedule</h2><p>Download {selected.length} dated race{selected.length === 1 ? '' : 's'} as one calendar file. This is a one-time import, not a subscription; download again to receive later schedule changes.</p></div><div className="bulk-calendar__controls"><label><span>Series</span><select value={series} onChange={(event) => setSeries(event.target.value as 'all' | ScheduleSeries)}>{availableSeries.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label><span>Events included</span><select value={scope} onChange={(event) => setScope(event.target.value as BulkScope)}><option value="upcoming">Upcoming races only</option><option value="all">All available races, including history</option></select></label>{selectedSeason !== 'all' && <label className="bulk-calendar__check"><input type="checkbox" checked={useSeason} onChange={(event) => setUseSeason(event.target.checked)} /><span>Use the selected season filter</span></label>}</div><div className="bulk-calendar__actions"><button type="button" disabled={!selected.length} onClick={exportCalendar}>Download for Google Calendar import</button><button type="button" disabled={!selected.length} onClick={exportCalendar}>Download for Apple Calendar</button></div><p className="bulk-calendar__note">In Google Calendar, use Settings → Import &amp; export to import the downloaded file. Apple Calendar and other compatible apps can open it directly.</p></div>}</section>
+  const exportCalendar = async () => {
+    const controller = new AbortController()
+    exportRequest.current = controller
+    setExporting(true)
+    setMessage('')
+    try {
+      const result = await loadCombinedSchedule(controller.signal, { series, season: useSeason ? selectedSeason : 'all' })
+      const selected = result.events.filter((event) => (isActive(event.series) || event.state === 'completed') &&
+        (scope === 'all' || event.state === 'upcoming') && (!useSeason || selectedSeason !== 'current' || isActive(event.series)))
+      const content = multiEventIcs(selected, window.location.origin)
+      if (content) downloadCalendar(content, bulkCalendarFilename(series))
+      if (result.unavailableSeries.length) setMessage('Some series were unavailable for this export.')
+      else if (!content) setMessage('No dated races match this calendar selection.')
+    } catch {
+      if (!controller.signal.aborted) setMessage('The calendar download is temporarily unavailable.')
+    } finally {
+      if (!controller.signal.aborted) setExporting(false)
+    }
+  }
+  return <section className="bulk-calendar" aria-labelledby="bulk-calendar-title"><button className="button" type="button" aria-expanded={open} aria-controls="bulk-calendar-options" onClick={() => setOpen(!open)}>Add Schedule to Calendar</button>{open && <div id="bulk-calendar-options"><div><p className="eyebrow">One-time calendar import</p><h2 id="bulk-calendar-title">Add a GRR schedule</h2><p>Download the selected races as one calendar file. Download again after schedule changes.</p></div><div className="bulk-calendar__controls"><label><span>Series</span><select value={series} onChange={(event) => setSeries(event.target.value as 'all' | ScheduleSeries)}>{availableSeries.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label><span>Events included</span><select value={scope} onChange={(event) => setScope(event.target.value as BulkScope)}><option value="upcoming">Upcoming races only</option><option value="all">All available races, including history</option></select></label>{selectedSeason !== 'all' && <label className="bulk-calendar__check"><input type="checkbox" checked={useSeason} onChange={(event) => setUseSeason(event.target.checked)} /><span>Use the selected season filter</span></label>}</div><div className="bulk-calendar__actions"><button type="button" disabled={exporting} onClick={exportCalendar}>Download for Google Calendar import</button><button type="button" disabled={exporting} onClick={exportCalendar}>Download for Apple Calendar</button></div>{(exporting || message) && <p role="status">{exporting ? 'Preparing calendar…' : message}</p>}<p className="bulk-calendar__note">In Google Calendar, use Settings → Import &amp; export to import the downloaded file. Apple Calendar and other compatible apps can open it directly.</p></div>}</section>
 }
 
 export function SchedulePage() {
   const [params, setParams] = useSearchParams()
   const { isActive } = useLeagueStatus()
-  const [loadedEvents, setEvents] = useState<CombinedScheduleEvent[]>([])
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [partial, setPartial] = useState<string[]>([])
+  const [loaded, setLoaded] = useState<{ key: string; payload?: Awaited<ReturnType<typeof loadCombinedSchedule>> }>()
   const requestedHistory = params.get('history') ?? params.get('view')
   const history = (['all', 'upcoming', 'completed'].includes(requestedHistory ?? '') ? requestedHistory : 'all') as HistoryView
   const display = scheduleDisplay(params.get('display'))
   const month = validMonth(params.get('month'))
   const season = params.get('season') ?? (history === 'completed' ? 'all' : 'current')
-  const events = loadedEvents.filter((event) => isActive(event.series) || event.state === 'completed')
-  const availableSeries = seriesOptions.filter(([key]) => key === 'all' || isActive(key) || history === 'completed' && events.some((event) => event.series === key))
+  const catalog = loaded?.payload?.seasons ?? []
+  const availableSeries = seriesOptions.filter(([key]) => key === 'all' || isActive(key) || history === 'completed' && catalog.some((entry) => entry.series === key))
   const requestedSeries = params.get('series')
-  const series = availableSeries.find(([key]) => key === requestedSeries)?.[0] ?? 'all'
-  useEffect(() => { const controller = new AbortController(); loadCombinedSchedule(controller.signal).then((result) => { setEvents(result.events); setPartial(result.unavailableSeries); setStatus('ready') }).catch((error) => { if (error?.name !== 'AbortError') setStatus('error') }); return () => controller.abort() }, [])
-  const seasons = [...new Map(events.filter((event) => series === 'all' || event.series === series).map((event) => [`${event.series}:${event.seasonId}`, event])).values()]
+  const series = availableSeries.find(([key]) => key === requestedSeries)?.[0] ??
+    (history === 'completed' && seriesOptions.some(([key]) => key === requestedSeries) ? requestedSeries as ScheduleSeries : 'all')
+  const loadKey = series + ':' + season
+  useEffect(() => {
+    const controller = new AbortController()
+    loadCombinedSchedule(controller.signal, { series, season })
+      .then((payload) => setLoaded({ key: loadKey, payload }))
+      .catch(() => { if (!controller.signal.aborted) setLoaded({ key: loadKey }) })
+    return () => controller.abort()
+  }, [loadKey, series, season])
+  const payload = loaded?.key === loadKey ? loaded.payload : undefined
+  const status = loaded?.key !== loadKey ? 'loading' : payload ? 'ready' : 'error'
+  const partial = payload?.unavailableSeries ?? []
+  const events = (payload?.events ?? []).filter((event) => isActive(event.series) || event.state === 'completed')
+  const seasons = catalog.filter((event) => series === 'all' || event.series === series)
   const update = (key: string, value: string, defaultValue: string, preserveScroll = false) => setParams(updateScheduleParams(params, key, value, defaultValue), preserveScroll ? { state: { preserveScroll: true } } : undefined)
   const seasonEvents = events.filter((event) => (series === 'all' || event.series === series) && (season === 'all' || season === 'current' && event.seasonStatus === 'active' && isActive(event.series) || season === `${event.series}:${event.seasonId}`))
   const filtered = seasonEvents.filter((event) => history === 'all' || history === 'completed' && event.state === 'completed' || history === 'upcoming' && event.state !== 'completed')
@@ -106,7 +137,7 @@ export function SchedulePage() {
   return <><header className="page-hero page-hero--compact schedule-hero"><div className="container"><p className="eyebrow">Every GRR series · One calendar</p><h1>Race Schedule</h1><p>Upcoming races and historical results across Grassroots Racing.</p></div></header><div className="page-content page-content--tight container schedule-page">
     <div className="schedule-view-toggle" role="group" aria-label="Schedule display"><button type="button" className={display === 'calendar' ? 'is-active' : ''} aria-pressed={display === 'calendar'} onClick={() => setDisplay('calendar')}>Calendar</button><button type="button" className={display === 'list' ? 'is-active' : ''} aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>List</button></div>
     <form className="schedule-filters" aria-label="Schedule filters" onReset={(event) => { event.preventDefault(); setParams(display === 'list' ? { display: 'list' } : {}) }}><label><span>Series</span><select value={series} onChange={(event) => update('series', event.target.value, 'all')}>{availableSeries.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label><span>Season</span><select value={season} onChange={(event) => update('season', event.target.value, history === 'completed' ? 'all' : 'current')}><option value="current">Current seasons</option><option value="all">All seasons</option>{seasons.map((event) => <option value={`${event.series}:${event.seasonId}`} key={`${event.series}:${event.seasonId}`}>{series === 'all' ? `${event.seriesLabel} · ` : ''}{event.season}{event.seasonStatus === 'active' && isActive(event.series) ? ' — Current' : ''}</option>)}</select></label><fieldset><legend>Event history</legend>{(['all', 'upcoming', 'completed'] as HistoryView[]).map((item) => <button type="button" className={history === item ? 'filter-button is-active' : 'filter-button'} aria-pressed={history === item} onClick={() => update('history', item, 'all')} key={item}>{item === 'all' ? 'All events' : item[0].toUpperCase() + item.slice(1)}</button>)}</fieldset><button className="schedule-filters__reset" type="reset">Reset filters</button></form>
-    <BulkCalendar events={events} selectedSeason={season} />
+    <BulkCalendar seasons={catalog} selectedSeason={season} />
     {status === 'loading' && <div className="state-message" role="status">Loading the complete GRR schedule…</div>}{status === 'error' && <div className="state-message" role="alert"><strong>Schedule unavailable</strong><p>Please try again shortly.</p></div>}{partial.length > 0 && <p className="schedule-notice" role="status">Some series are temporarily unavailable; available schedule data is shown.</p>}
     {status === 'ready' && display === 'calendar' && <MonthCalendar events={filtered} month={month} setMonth={(value, preserveScroll) => update('month', value, currentMonth(), preserveScroll)} />}
     {status === 'ready' && display === 'list' && history !== 'completed' && <section className="schedule-section" aria-labelledby="upcoming-title"><div className="schedule-section__heading"><div><p className="eyebrow">Next on track</p><h2 id="upcoming-title">Upcoming Events</h2></div><span>{upcoming.length} event{upcoming.length === 1 ? '' : 's'}</span></div>{upcoming.length ? <div className="schedule-list">{upcoming.map((event) => <EventCard event={event} key={event.id} />)}</div> : <p className="schedule-empty">No upcoming events match these filters.</p>}</section>}

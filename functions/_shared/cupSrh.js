@@ -30,12 +30,20 @@ export function parseCupRaceIntervals(html) {
   return intervals
 }
 
-export function applyCupRaceIntervals(event, intervals) {
+export function parseCupCarNumbers(html) {
+  const numbers = new Map()
+  const pattern = /\{[^{}]*?\brpid:(\d+),\s*driver_number:(?:"([0-9]{1,6})"|([0-9]{1,6}))(?=\s*[,}])/g
+  for (const match of String(html).matchAll(pattern)) numbers.set(Number(match[1]), match[2] ?? match[3])
+  return numbers
+}
+
+export function applyCupRaceIntervals(event, intervals, carNumbers = new Map()) {
   return {
     ...event,
     results: event.results.map((row) => ({
       ...row,
       finishInterval: intervals.get(row.srhRaceParticipantId) ?? null,
+      carNumber: carNumbers.get(row.srhRaceParticipantId) ?? null,
     })),
   }
 }
@@ -80,26 +88,40 @@ export function parseCupSchedule(html, srhSeasonId) {
 
   const id = `srh-${srhSeasonId}`
   const events = []
+  const headings = [...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)]
+  const timeColumn = headings.findIndex((heading) => htmlText(heading[1].replace(/<br\s*\/?>/gi, ' ')) === 'Race Time')
+  let chaseStart = null
   for (const row of table.matchAll(/<tr\b[^>]*\bid=["']sch_(\d+)["'][^>]*>([\s\S]*?)<\/tr>/gi)) {
     const cells = Array.from(row[2].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi), (cell) => cell[1])
     const raceNumber = htmlText(cells[0])
     // SRH leaves the race number blank on Chase markers.
     if (cells.length < 6 || (raceNumber && !/^\d+$/.test(raceNumber))) throw new Error('Unexpected SimRacerHub Cup schedule row.')
-    if (!raceNumber) continue
+    if (!raceNumber) {
+      if (/\bchase\b/i.test(htmlText(cells[4]))) chaseStart = events.length
+      continue
+    }
     const date = htmlText(cells[1])
     const timestamp = Date.parse(`${date} UTC`)
     if (date && !Number.isFinite(timestamp)) throw new Error('Unexpected SimRacerHub Cup race date.')
     const trackLink = cells[4].match(/<a\b[^>]*\bhref=["'][^"']*config_stats\.php\?config_id=\d+[^"']*["'][^>]*>([\s\S]*?)<\/a>/i)
     const eventName = cells[4].match(/<b>([\s\S]*?)<\/b>/i)
-    const laps = htmlText(cells[5]).match(/^([\d,]+) Laps?$/i)
+    const length = htmlText(cells[5])
+    const laps = length.match(/^([\d,]+) Laps?$/i)
+    const raceTime = timeColumn >= 0 ? htmlText(cells[timeColumn]).match(/^(1[0-2]|[1-9]):([0-5]\d) (AM|PM)$/i) : null
+    // SRH's calendar date timestamp renders as midnight when no start time is set.
+    const sourceTime = raceTime && raceTime[0].toUpperCase() !== '12:00 AM'
+      ? String(Number(raceTime[1]) % 12 + (raceTime[3].toUpperCase() === 'PM' ? 12 : 0)).padStart(2, '0') + ':' + raceTime[2]
+      : null
     events.push({
       id: `${id}-${row[1]}`, srhScheduleId: Number(row[1]), round: events.length + 1,
       raceDate: date ? new Date(timestamp).toISOString().slice(0, 10) : null,
       track: htmlText(trackLink?.[1]) || pendingTrack, trackConfig: '',
       eventName: htmlText(eventName?.[1]) || null, scheduledLaps: laps ? Number(laps[1].replace(/,/g, '')) : null,
+      sourceTime, sourceDistance: length && length !== '—' && length !== '-' ? length : null,
       pointsCount: htmlText(cells[2]) === 'No' ? 0 : 1, sessions: [], results: [],
     })
   }
+  if (chaseStart !== null) events.forEach((event, index) => { event.sourceChase = Number(index >= chaseStart) })
   return { season: { id, srhSeasonId, name, sourceUrl: `${CUP_SRH_ROOT}/season_schedule.php?season_id=${srhSeasonId}` }, drivers: [], events }
 }
 
@@ -119,7 +141,9 @@ export function normalizeCupSeason(payload, requestedSeasonId) {
   })).filter((driver) => driver.srhDriverId && driver.displayName)
   const driverNames = new Map(drivers.map((driver) => [driver.srhDriverId, driver.displayName]))
   const tracks = payload.tracks ?? {}
-  const competitionSchedules = values(payload.schedules).filter((schedule) => !isChaseMarker(schedule))
+  const schedules = values(payload.schedules)
+  const chaseMarker = schedules.findIndex(isChaseMarker)
+  const competitionSchedules = schedules.filter((schedule) => !isChaseMarker(schedule))
   const events = competitionSchedules.map((schedule, index) => {
     const track = tracks[String(schedule.config_id)] ?? {}
     const sessions = Object.entries(schedule.race_id ?? {}).map(([sessionNumber, raceId], sessionIndex) => ({
@@ -140,6 +164,7 @@ export function normalizeCupSeason(payload, requestedSeasonId) {
       raceDate: schedule.race_date ? new Date(Number(schedule.race_date) * 1000).toISOString().slice(0, 10) : null,
       track: String(track.track_name ?? '').trim() || String(track.name ?? '').trim() || pendingTrack, trackConfig: String(track.config_name ?? '').trim(),
       eventName: schedule.event_name ?? null, scheduledLaps: integer(schedule.race_laps),
+      sourceChase: chaseMarker < 0 ? null : Number(index >= chaseMarker),
       pointsCount: schedule.points_count === 'N' ? 0 : 1, sessions, results,
     }
   })

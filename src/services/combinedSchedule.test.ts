@@ -1,14 +1,46 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bulkCalendarFilename, googleCalendarUrl, icsCalendar, monthDays, multiEventIcs, normalizeScheduleRows, normalizeScheduleState, scheduleDisplay, shiftMonth, sortSchedule, uniqueCalendarEvents, updateScheduleParams, validMonth } from './combinedSchedule.ts'
+import { bulkCalendarFilename, googleCalendarUrl, icsCalendar, loadCombinedSchedule, monthDays, multiEventIcs, normalizeScheduleRows, normalizeScheduleState, scheduleDisplay, shiftMonth, sortSchedule, uniqueCalendarEvents, updateScheduleParams, validMonth } from './combinedSchedule.ts'
 
 const season = { id: 's1', name: 'Season 1', status: 'active' }
+
+test('loads only the selected season detail while retaining the season catalog', async (t) => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { location: { origin: 'https://example.test' }, setTimeout, clearTimeout },
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  const archived = { id: 's2', name: 'Archive', status: 'archived' }
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests.push(url)
+    return Response.json(url.includes('list=')
+      ? { seasons: [season, archived] }
+      : { season: archived, schedule: [{ eventId: 'race', eventName: 'Override', date: '2020-05-28', time: '19:15', status: 'scheduled' }] })
+  })
+  const result = await loadCombinedSchedule(new AbortController().signal, { series: 'cup', season: 'cup:s2' })
+  assert.equal(result.seasons.length, 6)
+  assert.deepEqual(requests.filter((url) => url.includes('view=')), ['/api/cup?view=schedule&season=s2'])
+  assert.equal(result.events[0].name, 'Override')
+  assert.equal(result.events[0].state, 'awaiting')
+  assert.equal(result.events[0].time, '19:15')
+})
 
 test('combines winner data, multiple GT winners, and results links without inference', () => {
   const rows = normalizeScheduleRows('gt', { season, schedule: [{ eventId: 'e1', date: '2026-08-10', track: 'Spa', state: 'done', gtp: 'A', pro: 'B', am: '—' }], events: [{ sourceEventId: 'e1' }] }, season)
   assert.deepEqual(rows[0].winners, ['A', 'B'])
   assert.equal(rows[0].state, 'completed')
   assert.equal(rows[0].resultsUrl, '/pages/gt-race-results?season=s1&event=e1')
+})
+
+test('uses configured GT winner order and ignores stale compatibility fields', () => {
+  const rows = normalizeScheduleRows('gt', { season, schedule: [
+    { eventId: 'e1', winners: [
+      { classKey: 'bronze-fixture', driver: 'First' },
+      { classKey: 'custom-fixture', driver: 'Second' },
+    ], pro: 'Legacy' },
+    { eventId: 'e2', winners: [], gtp: 'Legacy' },
+  ] }, season)
+  assert.deepEqual(rows.map((row) => row.winners), [['First', 'Second'], []])
 })
 
 test('sorts upcoming nearest first and completed newest first', () => {

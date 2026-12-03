@@ -163,7 +163,7 @@ function DriverRaceHistory({ histories, heading = 'Race History', onClear }: { h
   const rows = [...raceMap.values()].sort((a, b) => b.race.date.localeCompare(a.race.date) || (b.race.round ?? 0) - (a.race.round ?? 0))
   return <section className="comparison-panel" id="driver-race-history">
     <div className="comparison-panel__heading"><div><p className="eyebrow">Complete record</p><h2>{heading}</h2></div><div className="driver-history-result-count"><strong>{rows.length}</strong>{onClear && <button type="button" onClick={onClear}>Show all races</button>}</div></div>
-    <div className="comparison-race-table driver-history-table"><table><thead><tr><th>Date</th><th>Series</th><th className="table-name-cell">Season / Track</th>{histories.map((history) => <th key={history.driver.key}><DriverProfileLink name={history.driver.name} /></th>)}<th /></tr></thead><tbody>{rows.map(({ race, results }) => <tr key={race.key}><td>{race.date}</td><td><span className="comparison-series-tag">{seriesLabels[race.series]}</span></td><td className="table-name-cell"><small>{race.seasonName} · Round {race.round ?? '—'}</small><Link className="comparison-race-link" to={race.resultsUrl}>{race.track}</Link></td>{histories.map((history) => { const result = results.get(history.driver.key); return <td key={history.driver.key}>{result ? <><strong>{place(result.finish)}</strong><small>Start {result.start ? place(result.start) : '—'} · {result.points ?? '—'} pts</small></> : <span className="driver-history-dns">Did not start</span>}</td> })}<td><details><summary>Details</summary><div className="comparison-race-detail">{histories.map((history) => { const result = results.get(history.driver.key); return result ? <div key={history.driver.key}><strong><DriverProfileLink name={history.driver.name} /></strong><span>Finish {place(result.finish)} · Start {result.start ? place(result.start) : '—'}</span><span>Points {result.points ?? '—'} · Laps led {result.lapsLed ?? 0}</span>{race.series === 'cup' && <span>Stage points {result.stagePoints ?? 0} · Stage wins {result.stageWins ?? 0}</span>}<span>{result.pole ? 'Pole · ' : ''}{result.fastestLap ? 'Fastest lap · ' : ''}{result.status || 'Status unavailable'}</span></div> : null })}<Link to={race.resultsUrl}>View Full Race Results</Link></div></details></td></tr>)}</tbody></table></div>
+    <div className="comparison-race-table driver-history-table"><table><thead><tr><th>Date</th><th>Series</th><th className="table-name-cell">Season / Track</th>{histories.map((history) => <th key={history.driver.key}><DriverProfileLink name={history.driver.name} /></th>)}<th /></tr></thead><tbody>{rows.map(({ race, results }) => <tr key={race.key}><td>{race.displayDate ?? race.date}</td><td><span className="comparison-series-tag">{seriesLabels[race.series]}</span></td><td className="table-name-cell"><small>{race.seasonName} · Round {race.round ?? '—'}</small><Link className="comparison-race-link" to={race.resultsUrl}>{race.eventName || race.displayTrack || race.track}</Link></td>{histories.map((history) => { const result = results.get(history.driver.key); return <td key={history.driver.key}>{result ? <><strong>{place(result.finish)}</strong><small>Start {result.start ? place(result.start) : '—'} · {result.points ?? '—'} pts</small></> : <span className="driver-history-dns">Did not start</span>}</td> })}<td><details><summary>Details</summary><div className="comparison-race-detail">{histories.map((history) => { const result = results.get(history.driver.key); return result ? <div key={history.driver.key}><strong><DriverProfileLink name={history.driver.name} /></strong><span>Finish {place(result.finish)} · Start {result.start ? place(result.start) : '—'}</span><span>Points {result.points ?? '—'} · Laps led {result.lapsLed ?? 0}</span>{race.series === 'cup' && <span>Stage points {result.stagePoints ?? 0} · Stage wins {result.stageWins ?? 0}</span>}<span>{result.pole ? 'Pole · ' : ''}{result.fastestLap ? 'Fastest lap · ' : ''}{result.status || 'Status unavailable'}</span></div> : null })}<Link to={race.resultsUrl}>View Full Race Results</Link></div></details></td></tr>)}</tbody></table></div>
   </section>
 }
 
@@ -468,14 +468,14 @@ export function DriverComparisonPage() {
                       <div>
                         <span>Biggest {driverA.name} advantage</span>
                         <strong>+{comparison.biggestA.margin} positions</strong>
-                        <small>{comparison.biggestA.race.track}</small>
+                        <small>{comparison.biggestA.race.eventName || comparison.biggestA.race.track}</small>
                       </div>
                     )}
                     {comparison.biggestB && (
                       <div>
                         <span>Biggest {driverB.name} advantage</span>
                         <strong>+{comparison.biggestB.margin} positions</strong>
-                        <small>{comparison.biggestB.race.track}</small>
+                        <small>{comparison.biggestB.race.eventName || comparison.biggestB.race.track}</small>
                       </div>
                     )}
                     {comparison.closest && (
@@ -485,7 +485,7 @@ export function DriverComparisonPage() {
                           {comparison.closest.margin} position
                           {comparison.closest.margin === 1 ? '' : 's'}
                         </strong>
-                        <small>{comparison.closest.race.track}</small>
+                        <small>{comparison.closest.race.eventName || comparison.closest.race.track}</small>
                       </div>
                     )}
                     {comparison.bestCombined && (
@@ -494,7 +494,7 @@ export function DriverComparisonPage() {
                         <strong>
                           P{comparison.bestCombined.finishA} + P{comparison.bestCombined.finishB}
                         </strong>
-                        <small>{comparison.bestCombined.race.track}</small>
+                        <small>{comparison.bestCombined.race.eventName || comparison.bestCombined.race.track}</small>
                       </div>
                     )}
                     <div>
@@ -544,7 +544,7 @@ export function DriverComparisonPage() {
                             <tr key={item.race.key}>
                               <td>{item.race.date}</td>
                               <td>{seriesLabels[item.race.series]}</td>
-                              <td className="table-name-cell"><Link className="comparison-race-link" to={item.race.resultsUrl}>{item.race.track}</Link></td>
+                              <td className="table-name-cell"><Link className="comparison-race-link" to={item.race.resultsUrl}>{item.race.eventName || item.race.displayTrack || item.race.track}</Link></td>
                               <td className={item.winner === 'a' ? 'is-winner' : item.winner === 'b' ? 'is-loser' : ''}>
                                 {place(item.finishA)}
                               </td>
@@ -628,7 +628,7 @@ export function DriverComparisonPage() {
                       {comparison.sharedRaces.map((item) => (
                         <details key={item.race.key}>
                           <summary>
-                            <strong><Link className="comparison-race-link" to={item.race.resultsUrl}>{item.race.track}</Link></strong>
+                            <strong><Link className="comparison-race-link" to={item.race.resultsUrl}>{item.race.eventName || item.race.displayTrack || item.race.track}</Link></strong>
                             <span>
                               {seriesLabels[item.race.series]} • {item.race.date}
                             </span>

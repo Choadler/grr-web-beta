@@ -57,17 +57,22 @@ export function normalizeScheduleDate(value: string) {
   return calendarDate(parts.year, parts.month, parts.day)
 }
 
-export function easternRaceTime(date: string) {
+/** Convert an explicit wall-clock schedule using its IANA zone; reject invalid dates/times. */
+export function easternRaceTime(date: string, time = '20:00'): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return NaN
   const [year, month, day] = date.split('-').map(Number)
-  if (!year || !month || !day) return Number.NaN
-  const estimate = Date.UTC(year, month - 1, day, 20)
-  const parts = Object.fromEntries(
-    easternParts.formatToParts(estimate).map((part) => [part.type, Number(part.value)]),
-  )
-  const offset =
-    Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) -
-    estimate
-  return estimate - offset
+  const [hour, minute] = time.split(':').map(Number)
+  const wall = Date.UTC(year, month - 1, day, hour, minute)
+  if (hour > 23 || minute > 59 || new Date(wall).toISOString().slice(0, 10) !== date) return NaN
+  let result = wall
+  for (let i = 0; i < 3; i++) {
+    const parts = Object.fromEntries(easternParts.formatToParts(result).map((part) => [part.type, Number(part.value)]))
+    const represented = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+    const correction = wall - represented
+    if (!correction) return result
+    result += correction
+  }
+  return NaN
 }
 
 export function formatRemaining(milliseconds: number) {

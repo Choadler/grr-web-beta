@@ -7,7 +7,7 @@ import { indyStandings } from './indycar.js'
 const json = (value, status = 200) =>
   Response.json(value, {
     status,
-    headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600' },
+    headers: { 'Cache-Control': 'public, max-age=60' },
   })
 
 async function loadComparison({ env, request }) {
@@ -17,8 +17,9 @@ async function loadComparison({ env, request }) {
     observedAll(db.prepare(`SELECT s.id,s.name,
       (SELECT st.srh_driver_id FROM cup_standings st WHERE st.season_id=s.id AND st.championship_position=1 AND s.is_complete=1) AS championId
       FROM cup_seasons s WHERE s.status<>'draft' ORDER BY s.srh_season_id`), env, '/api/driver-comparison', 'cup-seasons'),
-    observedAll(db.prepare(`SELECT e.id,e.season_id AS seasonId,e.round_number AS round,e.race_date AS date,e.track
-      FROM cup_events e JOIN cup_seasons s ON s.id=e.season_id
+    observedAll(db.prepare(`SELECT e.id,e.season_id AS seasonId,e.round_number AS round,e.race_date AS date,e.track,
+      e.display_name AS eventName,e.display_track AS displayTrack,e.display_date AS displayDate
+      FROM cup_effective_events e JOIN cup_seasons s ON s.id=e.season_id
       WHERE s.status<>'draft' AND EXISTS (SELECT 1 FROM cup_sessions cs JOIN cup_results r ON r.srh_race_id=cs.srh_race_id WHERE cs.event_id=e.id AND cs.session_type='RACE')
       ORDER BY e.race_date,e.round_number`), env, '/api/driver-comparison', 'cup-races'),
     observedAll(db.prepare(`WITH stage_totals AS (
@@ -80,5 +81,5 @@ async function loadComparison({ env, request }) {
 }
 
 export async function onRequestGet(context) {
-  return cachedPublicGet(context, 1800, () => loadComparison(context))
+  return cachedPublicGet(context, 60, () => loadComparison(context))
 }

@@ -243,3 +243,7 @@ export async function approveClaim(db, actor, id, verifiedSnapshot = null) {
     throw error
   }
 }
+export function publicDriverAvatar(discordId, avatar) {
+  if (!/^\d{17,20}$/.test(discordId ?? '') || !/^(?:a_)?[a-f0-9]{32}$/i.test(avatar ?? '')) return null
+  return 'https://cdn.discordapp.com/avatars/' + discordId + '/' + avatar + '.png?size=128'
+}

@@ -1,7 +1,9 @@
 import { cachedPublicGet } from '../_shared/publicCache.js'
 import { observedAll } from '../_shared/d1Observability.js'
+import { cupScheduleRows, cupTimezone } from '../_shared/cupSchedule.js'
 
-const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=300' } })
+const json = (value, status = 200, cache = 'public, max-age=30, stale-while-revalidate=300') =>
+  Response.json(value, { status, headers: { 'Cache-Control': status === 200 ? cache : 'no-store' } })
 const identity = (row) => `id:${row.srhDriverId}`
 
 export const formatCupInterval = (row, leader) => {
@@ -25,7 +27,7 @@ async function loadCup({ env, request }) {
   const url = new URL(request.url)
   if (url.searchParams.get('list') === 'schedule-seasons') {
     const seasons = await db.prepare("SELECT id,name,status,is_complete AS isComplete FROM cup_seasons WHERE status<>'draft' ORDER BY srh_season_id DESC").all()
-    return json({ seasons: seasons.results })
+    return json({ seasons: seasons.results }, 200, 'public, max-age=30')
   }
   if (url.searchParams.get('list') === 'seasons') {
     const seasons = await db.prepare(`SELECT s.id,s.name,s.status,s.is_complete AS isComplete,s.srh_season_id AS srhSeasonId,s.last_synced_at AS lastSyncedAt,
@@ -55,9 +57,10 @@ async function loadCup({ env, request }) {
     const key = url.searchParams.get('driver') ?? ''
     const driverId = career && key.startsWith('id:') ? Number(key.slice(3)) : null
     if (career && !Number.isFinite(driverId)) return json({ error: 'A valid Cup driver is required.' }, 400)
-    const resultStatement = db.prepare(`SELECT r.srh_driver_id AS srhDriverId,d.display_name AS driver,r.season_id AS seasonId,s.name AS season,e.id AS eventId,e.round_number AS round,e.race_date AS date,e.track,
+    const resultStatement = db.prepare(`SELECT r.srh_driver_id AS srhDriverId,d.display_name AS driver,r.season_id AS seasonId,s.name AS season,e.id AS eventId,e.round_number AS round,
+      ${career ? 'e.display_date AS date,e.display_track AS track,e.display_name AS eventName' : 'e.race_date AS date,e.track'},
       r.finish_position AS finish,r.start_position AS start,r.laps_completed AS laps,r.laps_led AS lapsLed,r.incidents,r.total_points AS points,r.fastest_lap_time AS fastestLapTime,r.status
-      FROM cup_results r JOIN cup_sessions cs ON cs.srh_race_id=r.srh_race_id AND cs.session_type='RACE' JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id JOIN cup_seasons s ON s.id=r.season_id AND s.status<>'draft' JOIN cup_events e ON e.id=r.event_id
+      FROM cup_results r JOIN cup_sessions cs ON cs.srh_race_id=r.srh_race_id AND cs.session_type='RACE' JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id JOIN cup_seasons s ON s.id=r.season_id AND s.status<>'draft' JOIN ${career ? 'cup_effective_events' : 'cup_events'} e ON e.id=r.event_id
       ${career ? 'WHERE r.srh_driver_id=?' : ''} ORDER BY e.race_date,e.round_number,r.finish_position`)
     const standingStatement = db.prepare(`SELECT st.season_id AS seasonId,st.srh_driver_id AS srhDriverId,st.championship_position AS championshipPosition,st.stage_wins AS stageWins,st.poles,s.status AS seasonStatus,s.is_complete AS isComplete FROM cup_standings st JOIN cup_seasons s ON s.id=st.season_id AND s.status<>'draft' ${career ? 'WHERE st.srh_driver_id=?' : ''}`)
     const [resultData, standingData] = await Promise.all([
@@ -78,7 +81,7 @@ async function loadCup({ env, request }) {
     const selected = rows
     if (!selected.length) return json({ error: 'That Cup driver was not found.' }, 404)
     const seasonGroups = new Map(); selected.forEach((row)=>seasonGroups.set(row.seasonId,[...(seasonGroups.get(row.seasonId)??[]),row]))
-    return json({ driverKey:key,driver:selected[0].driver,seasonsEntered:seasonGroups.size,championships:[...seasonGroups.keys()].filter((seasonId)=>standings.some((item)=>item.seasonId===seasonId&&identity(item)===key&&item.championshipPosition===1&&Number(item.isComplete)===1)).length,...summary(selected),seasons:[...seasonGroups.values()].map((items)=>({seasonId:items[0].seasonId,season:items[0].season,championshipPosition:standingFor(standings,items[0])?.championshipPosition,...summary(items)})),races:selected })
+    return json({ driverKey:key,driver:selected[0].driver,seasonsEntered:seasonGroups.size,championships:[...seasonGroups.keys()].filter((seasonId)=>standings.some((item)=>item.seasonId===seasonId&&identity(item)===key&&item.championshipPosition===1&&Number(item.isComplete)===1)).length,...summary(selected),seasons:[...seasonGroups.values()].map((items)=>({seasonId:items[0].seasonId,season:items[0].season,championshipPosition:standingFor(standings,items[0])?.championshipPosition,...summary(items)})),races:selected }, 200, 'no-store')
   }
   if (url.searchParams.get('view') === 'schedule') {
     const requestedSeason = url.searchParams.get('season')
@@ -86,21 +89,17 @@ async function loadCup({ env, request }) {
       ? await db.prepare("SELECT id,name,status,is_complete AS isComplete FROM cup_seasons WHERE id=? AND status<>'draft'").bind(requestedSeason).first()
       : await db.prepare("SELECT id,name,status,is_complete AS isComplete FROM cup_seasons WHERE status='active' LIMIT 1").first()
     if (!scheduleSeason) return json({ error: 'No public Cup season is available.' }, 404)
-    const scheduleData = await db.prepare(`SELECT e.id AS eventId,e.round_number AS round,e.race_date AS date,e.track,e.event_name AS eventName,e.scheduled_laps AS laps,
-      CASE WHEN EXISTS(SELECT 1 FROM cup_sessions cs JOIN cup_results r ON r.srh_race_id=cs.srh_race_id WHERE cs.event_id=e.id AND cs.session_type='RACE') THEN 'completed' ELSE 'scheduled' END AS status,
-      (SELECT d.display_name FROM cup_results r JOIN cup_sessions cs ON cs.srh_race_id=r.srh_race_id AND cs.session_type='RACE' JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id WHERE r.event_id=e.id ORDER BY r.finish_position LIMIT 1) AS winner,
-      (SELECT d.display_name FROM cup_results r JOIN cup_sessions cs ON cs.srh_race_id=r.srh_race_id AND cs.session_type='RACE' JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id WHERE r.event_id=e.id ORDER BY r.start_position LIMIT 1) AS pole
-      FROM cup_events e WHERE e.season_id=? AND TRIM(COALESCE(e.track,''))<>'' ORDER BY e.round_number`).bind(scheduleSeason.id).all()
+    const scheduleData = await cupScheduleRows(db, scheduleSeason.id)
     return json({
-      season: scheduleSeason,
+      season: { ...scheduleSeason, timezone: cupTimezone },
       schedule: scheduleData.results,
       events: scheduleData.results.filter((event) => event.status === 'completed').map((event) => ({ sourceEventId: event.eventId })),
-    })
+    }, 200, 'no-store')
   }
   const season = await selectedSeason(db, url.searchParams.get('season'))
   if (!season) return json({ error: 'No public Cup season is available.' }, 404)
   const [eventData, standingData, resultData] = await Promise.all([
-    observedAll(db.prepare("SELECT id,round_number AS round,race_date AS date,track,track_config AS trackConfig,event_name AS eventName,scheduled_laps AS laps,srh_schedule_id AS scheduleId FROM cup_events WHERE season_id=? AND TRIM(COALESCE(track,''))<>'' ORDER BY round_number").bind(season.id), env, '/api/cup', 'events'),
+    observedAll(db.prepare("SELECT id,round_number AS round,display_date AS date,display_track AS track,track_config AS trackConfig,display_name AS eventName,display_time AS time,display_status AS status,scheduled_laps AS laps,srh_schedule_id AS scheduleId FROM cup_effective_events WHERE season_id=? AND TRIM(COALESCE(track,''))<>'' ORDER BY round_number").bind(season.id), env, '/api/cup', 'events'),
     observedAll(db.prepare(`SELECT st.championship_position AS rank,d.display_name AS driver,st.points,st.starts,st.wins,st.stage_wins AS stageWins,st.poles,st.top5,st.top10,st.laps_led AS lapsLed,st.srh_driver_id AS driverId FROM cup_standings st JOIN cup_drivers d ON d.srh_driver_id=st.srh_driver_id WHERE st.season_id=? ORDER BY st.championship_position`).bind(season.id), env, '/api/cup', 'standings'),
     observedAll(db.prepare(`SELECT r.*,d.display_name,cs.session_type,cs.sort_order FROM cup_results r JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id JOIN cup_sessions cs ON cs.srh_race_id=r.srh_race_id WHERE r.season_id=? ORDER BY r.event_id,cs.sort_order,r.finish_position`).bind(season.id), env, '/api/cup', 'results'),
   ])
@@ -128,15 +127,15 @@ async function loadCup({ env, request }) {
         return { position: row.finish_position, driver: row.display_name, start: row.start_position, interval: formatCupInterval(row, leader), laps: row.laps_completed, led: row.laps_led, racePoints: row.race_points, stagePoints, bonus: row.bonus_points, penalty: row.penalty_points, total: (row.total_points ?? 0) + (race ? stagePoints : 0), incidents: row.incidents, status: row.status ?? '—', averagePosition: row.average_position, passes: row.passes, quality: row.quality_passes, fastestLap: fastestRow?.srh_race_participant_id === row.srh_race_participant_id ? 1 : 0 }
       }) }
     })
-    return { id: event.scheduleId, sourceEventId: event.id, label: `${event.track} — ${event.date ?? 'TBD'}`, track: event.track, date: event.date, sessions }
+    return { id: event.scheduleId, sourceEventId: event.id, label: `${event.eventName} — ${event.date ?? 'TBD'}`, track: event.track, date: event.date, sessions }
   }).filter((event) => event.sessions.length)
   const schedule = events.map((event)=>{ const race=raceEvents.find((item)=>item.sourceEventId===event.id)?.sessions.find((item)=>item.label==='Overall Race Finish'); return {...event,winner:race?.rows.find((row)=>row.position===1)?.driver??'—',pole:race?.rows.find((row)=>row.start===1)?.driver??'—',state:race?'done':'upcoming'} })
-  return json({ season, standings, schedule, events:raceEvents, source:'in-house' })
+  return json({ season, standings, schedule, events:raceEvents, source:'in-house' }, 200, 'no-store')
 }
 
 export async function onRequestGet(context) {
   const view = new URL(context.request.url).searchParams.get('view')
-  if (view === 'history' || view === 'career')
+  if (view === 'history')
     return cachedPublicGet(context, 1800, () => loadCup(context))
   return loadCup(context)
 }

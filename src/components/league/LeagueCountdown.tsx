@@ -3,7 +3,7 @@ import type { ScheduledRace } from '../../config/schedules'
 import type { DataLoader, TableRow } from '../../types/league'
 import { easternRaceTime, formatRemaining, normalizeScheduleDate } from '../../utils/raceTime'
 
-type CountdownRace = { date: string; track: string }
+type CountdownRace = { date: string; track: string; time?: string }
 type CountdownPart = { value: string; label: string }
 type Props = {
   schedule?: ScheduledRace[]
@@ -14,10 +14,12 @@ type Props = {
 
 function rowsToRaces(rows: TableRow[]): CountdownRace[] {
   return rows
-    .filter((row) => row.state !== 'done' && row.status !== 'completed')
+    .filter((row) => row.state !== 'done' && row.status !== 'completed' && row.status !== 'cancelled' &&
+      (row.status !== 'postponed' || Boolean(row.time && row.date)))
     .map((row) => ({
       date: normalizeScheduleDate(String(row.date ?? '')),
-      track: String(row.track ?? ''),
+      track: String(row.eventName || row.track || ''),
+      time: typeof row.time === 'string' ? row.time : undefined,
     }))
     .filter((race) => race.date && race.track)
 }
@@ -57,9 +59,9 @@ export function LeagueCountdown({ schedule, loader, leagueLabel, variant = 'card
   }, [loader])
 
   const races = useMemo(() => {
-    const source = schedule?.map((race) => ({ date: race.date, track: race.track })) ?? loadedRaces
+    const source: CountdownRace[] = schedule ?? loadedRaces
     return source
-      .map((race) => ({ ...race, startsAt: easternRaceTime(race.date) }))
+      .map((race) => ({ ...race, startsAt: easternRaceTime(race.date, race.time) }))
       .filter((race) => Number.isFinite(race.startsAt))
       .sort((a, b) => a.startsAt - b.startsAt)
   }, [loadedRaces, schedule])
@@ -82,7 +84,7 @@ export function LeagueCountdown({ schedule, loader, leagueLabel, variant = 'card
     )
 
   const racing = races.find(
-    (race) => now >= race.startsAt && now < race.startsAt + 4 * 60 * 60 * 1000,
+    (race) => !race.time && now >= race.startsAt && now < race.startsAt + 4 * 60 * 60 * 1000,
   )
   if (racing)
     return (
@@ -98,7 +100,7 @@ export function LeagueCountdown({ schedule, loader, leagueLabel, variant = 'card
     return (
       <div className={className}>
         <span>{heading}</span>
-        <strong>Season Complete</strong>
+        <strong>{races.some((race) => race.time && now >= race.startsAt) ? 'Awaiting results' : 'Season Complete'}</strong>
       </div>
     )
 

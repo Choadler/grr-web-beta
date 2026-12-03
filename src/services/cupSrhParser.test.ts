@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyCupRaceIntervals, discoverCupSeasons, normalizeCupSeason, parseCupRaceIntervals, validateCupSeason } from '../../functions/_shared/cupSrh.js'
+import { applyCupRaceIntervals, discoverCupSeasons, normalizeCupSeason, parseCupRaceIntervals, parseCupSchedule, validateCupSeason } from '../../functions/_shared/cupSrh.js'
 import { formatCupInterval } from '../../functions/api/cup.js'
 
 test('discovers Cup seasons without guessing IDs', () => {
@@ -43,11 +43,38 @@ test('excludes an SRH Chase control marker and keeps race rounds contiguous', ()
       { schedule_id: '28', race_date: 1, config_id: '14', event_name: 'GRR Southern 500' },
       { schedule_id: '29', race_date: 1, config_id: '', chase: 'Y', event_name: 'GRR Chase For the Cup', race_id: { '0.0': '376853' } },
       { schedule_id: '30', race_date: 2, config_id: '15', event_name: 'GRR Cup Series @ Gateway' },
+      { schedule_id: '31', race_date: 3, config_id: null, event_name: 'Upcoming race' },
     ],
   })
 
   assert.deepEqual(normalized.events.map((event) => [event.round, event.eventName]), [
     [1, 'GRR Southern 500'],
     [2, 'GRR Cup Series @ Gateway'],
+    [3, 'Upcoming race'],
   ])
+  assert.equal(normalized.events[2].track, 'To Be Determined')
+})
+
+test('reads a schedule before SRH has standings and preserves races without tracks', () => {
+  const html = `
+    <button>Winter Season 26-27</button><ul class='dropdown-menu'><ul>
+    <li><a href='season_schedule.php?season_id=31237'>Schedule</a></li>
+    <li><a href='javascript:gSetActiveSeason(5601,12921, 31237)'>Set Active Season</a></li>
+    </ul></ul>
+    <table id='sched_table'>
+      <tr id='sch_382428'><td>1</td><td>Nov 30, 2026</td><td>Yes</td><td>&nbsp;</td>
+        <td><div><b>GRR Cup Series - Week 1</b></div></td><td>&nbsp;</td></tr>
+      <tr id='sch_382429'><td>&nbsp;</td><td>Dec 7, 2026</td><td>&nbsp;</td><td>&nbsp;</td>
+        <td><div><b>GRR Chase For the Cup</b></div></td><td>&nbsp;</td></tr>
+      <tr id='sch_382430'><td>2</td><td>Dec 14, 2026</td><td>No</td><td>&nbsp;</td>
+        <td><div><a href='config_stats.php?config_id=157'>Daytona International Speedway Oval</a></div></td><td>100 Laps</td></tr>
+    </table>`
+  const { season, drivers, events } = parseCupSchedule(html, 31237)
+  assert.equal(season.name, 'Winter Season 26-27')
+  assert.deepEqual(drivers, [])
+  assert.deepEqual(events.map((event) => [event.srhScheduleId, event.round, event.raceDate, event.track, event.scheduledLaps, event.pointsCount]), [
+    [382428, 1, '2026-11-30', 'To Be Determined', null, 1],
+    [382430, 2, '2026-12-14', 'Daytona International Speedway Oval', 100, 0],
+  ])
+  assert.throws(() => parseCupSchedule(html, 28581), /Unexpected SimRacerHub Cup schedule/)
 })

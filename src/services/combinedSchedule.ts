@@ -1,7 +1,8 @@
-import { fetchJson } from './http'
+import { fetchJson } from './http.ts'
+import { easternRaceTime } from '../utils/raceTime.ts'
 
 export type ScheduleSeries = 'cup' | 'gt' | 'indycar'
-export type ScheduleState = 'upcoming' | 'completed' | 'cancelled' | 'postponed' | 'other'
+export type ScheduleState = 'upcoming' | 'completed' | 'cancelled' | 'postponed' | 'awaiting' | 'other'
 
 export type CombinedScheduleEvent = {
   id: string
@@ -24,6 +25,10 @@ export type CombinedScheduleEvent = {
 
 type UnknownRecord = Record<string, unknown>
 type SeasonSummary = { id: string; name: string; status?: string }
+export type ScheduleSeason = {
+  series: ScheduleSeries; seriesLabel: string; seasonId: string; season: string; seasonStatus: string
+}
+type ScheduleSelection = { season: string; series: ScheduleSeries | 'all' }
 
 const seriesConfig: Record<ScheduleSeries, { label: string; endpoint: string; results: string }> = {
   cup: { label: 'Cup Series', endpoint: '/api/cup', results: '/pages/cup-latest-race-results' },
@@ -43,13 +48,13 @@ const easternDate = () => {
   return `${value('year')}-${value('month')}-${value('day')}`
 }
 
-export function normalizeScheduleState(row: UnknownRecord, completedEventIds: Set<string>, today = easternDate()): ScheduleState {
+export function normalizeScheduleState(row: UnknownRecord, completedEventIds: Set<string>, today = easternDate(), inferCompletion = true): ScheduleState {
   const status = text(row.status).toLowerCase()
   if (status === 'cancelled' || status === 'canceled') return 'cancelled'
   if (status === 'postponed') return 'postponed'
   if (status === 'completed' || row.state === 'done' || completedEventIds.has(String(row.eventId ?? row.id ?? ''))) return 'completed'
   const date = text(row.date)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date < today) return 'completed'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date < today) return inferCompletion ? 'completed' : 'awaiting'
   if (!status || status === 'scheduled' || row.state === 'upcoming' || row.state === 'next') return 'upcoming'
   return 'other'
 }
@@ -62,9 +67,13 @@ export function normalizeScheduleRows(series: ScheduleSeries, payload: UnknownRe
   const schedule = Array.isArray(payload.schedule) ? payload.schedule as UnknownRecord[] : []
   return schedule.map((row, index) => {
     const eventId = String(row.eventId ?? row.id ?? row.scheduleId ?? `${index + 1}`)
-    const state = normalizeScheduleState(row, completedEventIds)
+    const normalized = normalizeScheduleState(row, completedEventIds, undefined, series !== 'cup')
+    const state = series === 'cup' && normalized === 'upcoming' &&
+      easternRaceTime(text(row.date), text(row.time)) <= Date.now() ? 'awaiting' : normalized
     const winners = series === 'gt'
-      ? [row.gtp, row.pro, row.am].filter(validWinner).map(String)
+      ? Array.isArray(row.winners)
+        ? row.winners.map((winner) => winner?.driver).filter(validWinner).map(String)
+        : [row.gtp, row.pro, row.am].filter(validWinner).map(String)
       : [row.winner].filter(validWinner).map(String)
     const params = new URLSearchParams({ season: String(season.id ?? fallbackSeason.id), event: eventId })
     const track = text(row.track)
@@ -80,39 +89,57 @@ export function normalizeScheduleRows(series: ScheduleSeries, payload: UnknownRe
       name: eventName || track || `Round ${row.round ?? index + 1}`,
       track: track || undefined,
       date: text(row.date) || undefined,
-      time: text(season.raceTime) || undefined,
+      time: text(row.time) || text(season.raceTime) || undefined,
       timezone: text(season.timezone) || undefined,
       state,
-      statusLabel: state === 'completed' ? 'Completed' : state === 'upcoming' ? 'Upcoming' : state[0].toUpperCase() + state.slice(1),
+      statusLabel: state === 'awaiting' ? 'Awaiting results' : state[0].toUpperCase() + state.slice(1),
       winners,
       resultsUrl: state === 'completed' && completedEventIds.has(eventId) ? `${config.results}?${params}` : undefined,
     }
   })
 }
 
-async function loadSeries(series: ScheduleSeries, signal: AbortSignal) {
+async function loadSeries(series: ScheduleSeries, selection: ScheduleSelection, signal: AbortSignal) {
   const config = seriesConfig[series]
   const endpoint = config.endpoint.split('?')[0]
   const listed = await fetchJson(`${endpoint}?list=schedule-seasons`, signal, undefined, false, false) as UnknownRecord
   const seasons = Array.isArray(listed.seasons) ? listed.seasons as SeasonSummary[] : []
-  const payloads = await Promise.all(seasons.map(async (season) => {
+  const selected = selection.series === 'all' || selection.series === series ? seasons.filter((season) =>
+    selection.season === 'all' || selection.season === 'current' && season.status === 'active' ||
+    selection.season === `${series}:${season.id}`) : []
+  const payloads = await Promise.allSettled(selected.map(async (season) => {
     const payload = await fetchJson(`${endpoint}?view=schedule&season=${encodeURIComponent(season.id)}`, signal, undefined, false, false) as UnknownRecord
     return normalizeScheduleRows(series, payload, season)
   }))
-  return payloads.flat()
+  return {
+    seasons: seasons.map((season): ScheduleSeason => ({
+      series, seriesLabel: config.label, seasonId: season.id, season: season.name, seasonStatus: season.status ?? '',
+    })),
+    events: payloads.flatMap((result) => result.status === 'fulfilled' ? result.value : []),
+    partial: payloads.some((result) => result.status === 'rejected'),
+    failed: payloads.length > 0 && payloads.every((result) => result.status === 'rejected'),
+  }
 }
 
-export async function loadCombinedSchedule(signal: AbortSignal) {
-  const settled = await Promise.allSettled((Object.keys(seriesConfig) as ScheduleSeries[]).map((series) => loadSeries(series, signal)))
+export async function loadCombinedSchedule(signal: AbortSignal, selection: ScheduleSelection) {
+  const series = Object.keys(seriesConfig) as ScheduleSeries[]
+  const settled = await Promise.allSettled(series.map((key) => loadSeries(key, selection, signal)))
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-  const events = settled.flatMap((result) => result.status === 'fulfilled' ? result.value : [])
-  if (!events.length && settled.every((result) => result.status === 'rejected')) throw new Error('The GRR schedule is temporarily unavailable.')
-  return { events, unavailableSeries: settled.flatMap((result, index) => result.status === 'rejected' ? [(Object.keys(seriesConfig) as ScheduleSeries[])[index]] : []) }
+  const events = settled.flatMap((result) => result.status === 'fulfilled' ? result.value.events : [])
+  if (!events.length && settled.every((result) => result.status === 'rejected' || result.value.failed)) throw new Error('The GRR schedule is temporarily unavailable.')
+  return {
+    events,
+    seasons: settled.flatMap((result) => result.status === 'fulfilled' ? result.value.seasons : []),
+    unavailableSeries: series.filter((_, index) => {
+      const result = settled[index]
+      return result.status === 'rejected' || result.value.partial
+    }),
+  }
 }
 
 const dateKey = (event: CombinedScheduleEvent) => {
   if (!event.date) return Number.POSITIVE_INFINITY
-  const parsed = Date.parse(`${event.date}T00:00:00Z`)
+  const parsed = Date.parse(`${event.date}T${event.time ?? '00:00'}:00Z`)
   return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY
 }
 export function sortSchedule(events: CombinedScheduleEvent[], group: 'upcoming' | 'completed') {

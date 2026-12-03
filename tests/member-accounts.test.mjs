@@ -278,6 +278,11 @@ test('driver ownership and approval are atomic and racing data survives unlinkin
   assert.equal(db.prepare('SELECT count(*) AS count FROM cup_drivers').get().count, 1)
 })
 
+function authenticatedAdmin(context) {
+  const data = {}
+  return middleware({ ...context, data, next: () => adminApi({ ...context, data }) })
+}
+
 test('OAuth state, PKCE, membership lifecycle, sessions, CSRF and admin boundary', async (t) => {
   const { db, binding } = fixture()
   const env = { INDYCAR_DB: binding, GRR_DISCORD_CLIENT_SECRET: 'mock', GRR_DISCORD_GUILD_ID: guild, GRR_OAUTH_ENCRYPTION_KEY: random() }
@@ -331,7 +336,7 @@ test('OAuth state, PKCE, membership lifecycle, sessions, CSRF and admin boundary
   assert.equal((await call('sign-out', { method: 'POST', headers: { Origin: 'https://example.org', Cookie: cookie, 'Content-Type': 'application/json' }, body: '{}' })).status, 403)
   const adminRequest = new Request(adminOrigin + '/admin/api/accounts/session', { headers: { Cookie: cookie } })
   assert.equal((await adminApi({ request: adminRequest, env, params: { path: ['session'] } })).status, 401)
-  const protection = await middleware({ request: new Request(adminOrigin + '/admin/api/gt'), env: { ...env, GRR_ADMIN_AUTH_MODE: 'discord' }, data: {}, next() { throw new Error('Unauthorized request reached admin API') } })
+  const protection = await middleware({ request: new Request(memberOrigin + '/admin/api/gt'), env, data: {}, next() { throw new Error('Unauthorized request reached admin API') } })
   assert.equal(protection.status, 401)
   username = 'renamed'
   const returning = await finish(await start())
@@ -373,8 +378,8 @@ test('manual and trusted automatic claims, admin authorization, denial and delet
   insert.run(memberId, discordId, 'member', 'Preview Driver #46', JSON.stringify([role]), 'user', time, time + 300, time)
   insert.run(superId, guild, 'super', null, '[]', 'super', time, time + 300, time)
   const insertSession = db.prepare('INSERT INTO member_sessions VALUES (?,?,?,?,?)')
-  insertSession.run(await hash(adminToken), superId, 'admin', time, time + 1000)
-  insertSession.run(await hash(memberToken), memberId, 'admin', time, time + 1000)
+  insertSession.run(await hash(adminToken), superId, 'member', time, time + 1000)
+  insertSession.run(await hash(memberToken), memberId, 'member', time, time + 1000)
   db.exec("INSERT INTO cup_drivers(srh_driver_id,display_name) VALUES (46,'Preview Driver'); INSERT INTO member_settings VALUES ('automatic_claims','true')")
   await normalizeIndex(binding)
   const driver = { league: 'cup', driver_key: '46', confirmed: true }
@@ -382,9 +387,9 @@ test('manual and trusted automatic claims, admin authorization, denial and delet
   const pending = await submitClaim(binding, { ...env, GRR_TRUST_DISCORD_NICKNAMES: 'false' }, member, driver)
   assert.equal(db.prepare('SELECT status FROM member_claims WHERE id=?').get(pending).status, 'pending')
   await assert.rejects(submitClaim(binding, env, member, driver), /claim_pending/)
-  const admin = (body, token = adminToken) => adminApi({ request: new Request(adminOrigin + '/admin/api/accounts', {
+  const admin = (body, token = adminToken) => authenticatedAdmin({ request: new Request(memberOrigin + '/admin/api/accounts', {
     method: 'POST', body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json', Origin: adminOrigin, Cookie: '__Host-grr-admin=' + token },
+    headers: { 'Content-Type': 'application/json', Origin: memberOrigin, Cookie: '__Host-grr-member=' + token },
   }), env, params: {} })
   assert.equal((await admin({ action: 'deny', id: pending, reason: 'insufficient evidence' }, memberToken)).status, 403)
   assert.equal((await admin({ action: 'deny', id: pending })).status, 400)
@@ -416,16 +421,16 @@ test('staff may approve a driver claim, while Super Admin can grant staff permis
   const insertSession = db.prepare('INSERT INTO member_sessions VALUES (?,?,?,?,?)')
   const staffToken = random()
   const superToken = random()
-  insertSession.run(await hash(staffToken), staffId, 'admin', time, time + 1000)
-  insertSession.run(await hash(superToken), superId, 'admin', time, time + 1000)
+  insertSession.run(await hash(staffToken), staffId, 'member', time, time + 1000)
+  insertSession.run(await hash(superToken), superId, 'member', time, time + 1000)
 
   const claimId = crypto.randomUUID()
   db.prepare("INSERT INTO member_claims(id,account_id,league,driver_key,name,explanation,dispute,status,created_at) VALUES (?,?,'cup','901','Fixture Driver','',0,'pending',?)")
     .run(claimId, memberId, time)
-  const manage = (token, body) => adminApi({
-    request: new Request(adminOrigin + '/admin/api/accounts', {
+  const manage = (token, body) => authenticatedAdmin({
+    request: new Request(memberOrigin + '/admin/api/accounts', {
       method: 'POST', body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json', Origin: adminOrigin, Cookie: '__Host-grr-admin=' + token },
+      headers: { 'Content-Type': 'application/json', Origin: memberOrigin, Cookie: '__Host-grr-member=' + token },
     }),
     env, params: {},
   })
@@ -438,15 +443,17 @@ test('staff may approve a driver claim, while Super Admin can grant staff permis
   assert.equal(db.prepare('SELECT permission FROM member_accounts WHERE id=?').get(memberId).permission, 'admin')
 })
 
-test('the production admin host continues to use Access by default', async () => {
+test('production admin redirects the legacy host and requires a My GRR session on www', async () => {
   let calls = 0
   const next = () => { calls++; return new Response('protected origin') }
-  const go = (origin) => middleware({ request: new Request(origin + '/admin/api/gt'), env: {}, data: {}, next })
+  const { binding } = fixture()
+  const go = (origin) => middleware({ request: new Request(origin + '/admin/api/gt'), env: { INDYCAR_DB: binding }, data: {}, next })
   const bare = await go(adminOrigin)
-  assert.equal(bare.status, 200)
-  assert.equal(bare.headers.get('Cache-Control'), 'private, no-store')
-  assert.equal(calls, 1)
-  assert.equal((await go(memberOrigin)).status, 308)
+  assert.equal(bare.status, 308)
+  assert.equal(bare.headers.get('Location'), memberOrigin + '/admin/api/gt')
+  const canonical = await go(memberOrigin)
+  assert.equal(canonical.status, 401)
+  assert.match(canonical.headers.get('Cache-Control'), /no-store/)
   assert.equal((await go('https://release-check.example')).status, 404)
-  assert.equal(calls, 1)
+  assert.equal(calls, 0)
 })

@@ -67,3 +67,19 @@ Do not expose the R2 bucket publicly. Approved files are served through `/api/ga
 ## Race sponsorship inquiries
 
 Apply `migrations/0020_sponsorship_inquiries.sql` to `grr-scoring`, then redeploy. The public form uses the existing Turnstile widget, stores inquiry details in the shared `INDYCAR_DB` database, and stores logos under a private `sponsorships/` prefix in `GALLERY_BUCKET`. Administrators review and update inquiries at `/admin/sponsorships`; the logo routes remain behind Cloudflare Access. Add a Cloudflare rate-limiting rule for `POST /api/sponsorship` alongside the gallery upload rule.
+
+## Cup schedule management
+
+1. Apply `migrations/0033_cup_schedule_metadata.sql` to the shared D1 database before deploying the new Pages Functions. The migration adds a presentation view, an event override table, and source fields for schedule details and historical car numbers.
+2. Deploy the site with its existing `INDYCAR_DB` and private `GALLERY_BUCKET` bindings. The Cup logo routes use a dedicated prefix in the gallery bucket. Verify that the existing My GRR administrator session protects `/admin/cup/schedule` and `/admin/api/cup/schedule`.
+3. Use Cup Season Manager to sync each season that needs historical car numbers, source distances, or the SRH Chase designation backfilled. Existing public events and results are available immediately after migration.
+4. Use **Schedule Management** to edit the GRR presentation. An inherited field follows the latest SRH sync. A postponed event stays in Dates TBD until an administrator sets a replacement date. Keep the SRH schedule up to date separately.
+
+Production already records `0032_gt_class_metadata.sql`. Its release copy is included here for new environments. Apply migrations in numeric order. The production ledger has no `0024` entry, and this release contains no `0024` migration.
+
+## Keep GitHub and production in sync
+
+- Before promotion, check the active Cloudflare Pages production deployment's **Source** against GitHub `main`. If the source differs, retrieve the deployed commit, inspect its ancestry and tree, and reconcile it through a review branch before preparing a production build.
+- Review the production D1 ledger and required bindings. Apply approved pending migrations in ascending order before releasing code that uses them. Test migration compatibility against production schema in an isolated database.
+- Build the exact reviewed commit from a clean checkout after it is on GitHub `main`. When using a direct Pages upload, record its Git commit hash as the deployment source.
+- After promotion, verify the Cloudflare source matches the promoted GitHub commit and smoke-test the public site, My GRR, driver profiles, and the actual administrator sign-in flow. Record the deployment ID and the prior source in the release notes.

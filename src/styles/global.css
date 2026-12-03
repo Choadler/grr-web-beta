@@ -36,6 +36,85 @@ a {
   width: min(calc(100% - 2rem), var(--content));
   margin-inline: auto;
 }
+.cup-schedule { display: grid; gap: 1.6rem; }
+.cup-schedule__month { display: grid; gap: .55rem; }
+.cup-schedule__month h2 {
+  margin: 0 0 .2rem;
+  padding-block-end: .45rem;
+  border-bottom: 1px solid #ffffff30;
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  text-transform: uppercase;
+}
+.cup-schedule__legend { margin: 0; color: #ffe080; font-weight: 700; }
+.cup-schedule__legend::before { content: '■'; margin-inline-end: .6rem; }
+.cup-race {
+  display: grid;
+  grid-template-columns: minmax(7.25rem, .75fr) minmax(0, 2.2fr) minmax(0, 1.3fr) minmax(8.75rem, auto);
+  align-items: center;
+  gap: .85rem;
+  min-height: 6.25rem;
+  padding: .8rem 1rem;
+  border: 1px solid #ffffff24;
+  border-inline-start: 3px solid #ffffff32;
+  background: var(--charcoal);
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.cup-race--chase { border-inline-start-color: #e7bc46; }
+.cup-race--next { background: #1c2a19; border-block-start-color: #67bd64; }
+.cup-race__date, .cup-race__info { display: grid; gap: .22rem; }
+.cup-race__date strong { line-height: 1; font-size: 1.65rem; text-transform: uppercase; }
+.cup-race small { color: #d0dbcf; font-size: .72rem; text-transform: uppercase; }
+.cup-race__date time, .cup-race p { font-size: .85rem; color: #dce4da; }
+.cup-race__event { display: flex; align-items: center; gap: .65rem; justify-content: space-between; }
+.cup-race h3 { margin: .2rem 0; font-size: clamp(1rem, 2vw, 1.25rem); line-height: 1.15; text-transform: uppercase; }
+.cup-race p { margin: .15rem 0 0; }
+.cup-race__logo { object-fit: contain; max-width: 6rem; max-height: 3.75rem; flex: 0 1 25%; min-width: 0; }
+.cup-race__winner { display: flex; align-items: center; gap: .5rem; }
+.cup-race__winner small { display: block; }
+.cup-race__avatar { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; background: #303b2e; object-fit: cover; font-size: .75rem; }
+.cup-race > .button { justify-self: start; min-height: 44px; }
+.cup-schedule-admin { margin-block-start: 1rem; }
+.cup-schedule-admin select, .cup-schedule-editor input, .cup-schedule-editor textarea {
+  max-width: 100%;
+  min-height: 44px;
+  padding: .5rem;
+  border: 1px solid #ffffff55;
+  background: var(--charcoal);
+  color: #fff;
+  color-scheme: dark;
+}
+.cup-schedule-editor label, .cup-schedule-editor fieldset { display: grid; gap: .35rem; min-width: 0; }
+.cup-schedule-editor fieldset { margin: 1rem 0; padding: .8rem; border: 1px solid #ffffff38; }
+.cup-schedule-editor textarea { resize: vertical; }
+.cup-schedule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.cup-schedule-field-note, .cup-schedule-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block: .35rem; }
+.cup-schedule-editor button, .cup-schedule-admin__events button { min-height: 44px; }
+.cup-schedule-admin__events { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.cup-schedule-admin__events li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: .55rem 1rem;
+  align-items: center;
+  padding: .7rem;
+  background: var(--charcoal);
+  border: 1px solid #ffffff24;
+  overflow-wrap: anywhere;
+}
+.cup-schedule-admin__events li > div { display: grid; gap: .2rem; }
+.cup-schedule-admin__events small { color: #d0dbcf; }
+@media (max-width: 800px) {
+  .cup-race { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: .55rem .85rem; }
+  .cup-race__date { grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+  .cup-race__event { grid-column: 1 / -1; grid-row: 2; }
+  .cup-race > .button { justify-self: end; }
+  .cup-schedule-admin__events li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .cup-race { padding: .7rem; }
+  .cup-schedule-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

@@ -5,11 +5,11 @@ import {
   adaptRecentResults,
   adaptSimRacerEvents,
   adaptSimRacerLatestResults,
-  adaptSimRacerSchedule,
   adaptSimRacerStandings,
 } from './adapters'
 import { easternRaceTime, normalizeScheduleDate } from '../utils/raceTime'
 import { fetchJson } from './http'
+import { cupResultsUrl, loadCupSchedule } from './cupSchedule'
 import { loadLocalGtPublic } from './gtAdmin'
 import { loadLocalIndyPublic } from './indycarAdmin'
 import { addCupChaseStatus } from './cupChase'
@@ -218,10 +218,12 @@ export const indyStandings: DataLoader = async (signal) => {
   }
 }
 export const cupSchedule: DataLoader = async (signal) => {
-  const local = await cupInHouse(signal)
-  if (!local) return adaptSimRacerSchedule(await fetchJson(publicEndpoints.cup.standings, signal), cupCalendar, true)
-  const season = new URLSearchParams(window.location.search).get('season')
-  return { rows: (local.schedule ?? []).map((value) => { const row = value as Record<string, unknown>; return { ...row, resultsUrl: row.state === 'done' ? `/pages/cup-latest-race-results?${season ? `season=${encodeURIComponent(season)}&` : ''}event=${encodeURIComponent(String(row.id))}` : '' } }) as never[], label: local.season?.name }
+  const payload = await loadCupSchedule(null, signal)
+  return { rows: payload.schedule.map((race) => ({
+    eventId: race.eventId, eventName: race.eventName, track: race.track, date: race.date ?? '',
+    time: race.time, status: race.status,
+    resultsUrl: race.status === 'completed' ? cupResultsUrl(payload.season.id, race.eventId) : '',
+  })), label: payload.season.name }
 }
 export const cupDetailedResults: DataLoader = async (signal) =>
   adaptSimRacerLatestResults(await fetchJson(publicEndpoints.cup.standings, signal))
