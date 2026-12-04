@@ -243,6 +243,71 @@ a {
   .cup-schedule-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
+@media (max-width: 960px) {
+  .cup-schedule .cup-race {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .7rem;
+    padding: .75rem .85rem;
+    min-height: 0;
+  }
+  .cup-schedule .cup-race__date {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+    padding-block-end: .5rem;
+    border-block-end: 1px solid #ffffff20;
+    text-align: start;
+  }
+  .cup-schedule .cup-race__date strong { font-size: 1.2rem; }
+  .cup-schedule .cup-race__date time { margin-inline-start: auto; }
+  .cup-schedule .gt-race__date-text { justify-content: start; gap: .25rem .5rem; }
+  .cup-schedule .gt-race__date-text time { margin-inline-start: 0; }
+  .cup-schedule .gt-race__logo { inline-size: clamp(4rem, 20vw, 7rem); block-size: 2.5rem; }
+  .cup-schedule .cup-race__event { grid-column: 1; }
+  .cup-schedule .cup-race__event:has(.cup-race__logo) {
+    gap: .6rem;
+    grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 21vw, 8rem);
+  }
+  .cup-schedule .cup-race__info { grid-column: 1; }
+  .cup-schedule .cup-race > .button {
+    grid-column: 1;
+    grid-row: auto;
+    order: 1;
+    justify-self: stretch;
+    justify-content: center;
+    margin: 0;
+    padding: .45rem .75rem;
+    font-size: .75rem;
+  }
+  .cup-schedule .gt-race__classes {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    grid-auto-flow: row;
+    gap: .4rem;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .cup-schedule .cup-race__date { justify-content: start; }
+  .cup-schedule .gt-race .cup-race__date { flex-wrap: nowrap; }
+  .cup-schedule .gt-race__logo { flex: none; margin-inline-start: auto; }
+  .cup-schedule .gt-race__classes { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .cup-schedule .gt-race__class {
+    grid-template: auto / minmax(3.55rem, .65fr) minmax(0, 2fr);
+    padding: .45rem 0;
+    border-width: 1px 0 0;
+    background: transparent;
+  }
+  .cup-schedule .gt-race__class:last-child { border-block-end-width: 1px; }
+  .cup-schedule .gt-race__class h4 { text-align: start; padding-inline-end: .3rem; }
+  .cup-schedule .gt-race__class .cup-race__honors { border: 0; padding: 0; }
+  .cup-schedule .gt-race__class .cup-race__honor { gap: .15rem; padding-inline: .25rem; }
+  .cup-schedule .gt-race__class .cup-race__honor-label { gap: .25rem; }
+  .cup-schedule .cup-race__winner, .cup-schedule .cup-race__pole { font-size: .85rem; }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
