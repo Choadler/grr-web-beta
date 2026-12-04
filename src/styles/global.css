@@ -1689,6 +1689,34 @@ button:focus-visible {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+.comparison-driver-search__field { position: relative; min-width: 0; }
+.comparison-driver-search__suggestions,
+.comparison-driver-search__empty {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + .25rem) 0 auto;
+  margin: 0;
+  border: 1px solid #526451;
+  background: #111a12;
+  box-shadow: 0 .5rem 1rem #0006;
+  font-size: .9rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.comparison-driver-search__suggestions { list-style: none; padding: .25rem; }
+.comparison-driver-search__suggestions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .4rem .6rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.comparison-driver-search__suggestions li:is(:hover, [aria-selected="true"]) { background: #243924; }
+.comparison-driver-search__suggestions small { flex: none; color: #c0d0bd; font-weight: 600; }
+.comparison-driver-search__empty { padding: .7rem; color: #c0d0bd; font-weight: 600; }
 .comparison-driver-search input,
 .comparison-filterbar select,
 .comparison-panel select {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DriverProfileLink } from '../components/DriverProfileLink'
 import { ErrorState, LoadingState } from '../components/league/States'
@@ -34,49 +34,96 @@ function DriverSearch({
   label,
   value,
   options,
-  disabledKey,
   disabledKeys = [],
   onChange,
 }: {
   label: string
   value?: DriverOption
   options: DriverOption[]
-  disabledKey?: string
   disabledKeys?: string[]
   onChange: (driver?: DriverOption) => void
 }) {
-  const [query, setQuery] = useState(value?.name ?? '')
-  const listId = `comparison-${label.toLowerCase().replace(' ', '-')}`
+  const id = useId()
+  const [draft, setDraft] = useState<{ key?: string; text: string }>()
+  const [open, setOpen] = useState(false)
+  const [activeKey, setActiveKey] = useState<string>()
+  const query = draft && draft.key === value?.key ? draft.text : value?.name ?? ''
+  const term = query.trim().toLocaleLowerCase()
+  const searching = open && Boolean(term) && query !== value?.name
+  const suggestions = searching ? options.flatMap((driver) => {
+    if (disabledKeys.includes(driver.key)) return []
+    const name = driver.name.toLocaleLowerCase()
+    const match = name.indexOf(term)
+    return match < 0 ? [] : [{ driver, rank: name === term ? 0 : match === 0 ? 1 : 2 }]
+  }).sort((a, b) => a.rank - b.rank).slice(0, 6).map(({ driver }) => driver) : []
+  const expanded = suggestions.length > 0
+  const activeIndex = suggestions.findIndex((driver) => driver.key === activeKey)
+  const listId = `${id}-suggestions`
+  const dismiss = () => {
+    setOpen(false)
+    setActiveKey(undefined)
+  }
+  const select = (driver: DriverOption) => {
+    setDraft(undefined)
+    dismiss()
+    onChange(driver)
+  }
   return (
-    <label className="comparison-driver-search">
-      <span>{label}</span>
-      <input
-        type="search"
-        list={listId}
-        value={query}
-        placeholder="Search driver name"
-        onChange={(event) => {
-          const next = event.target.value
-          setQuery(next)
-          onChange(
-            options.find(
-              (driver) =>
-                driver.name.toLocaleLowerCase() === next.toLocaleLowerCase() &&
-                driver.key !== disabledKey && !disabledKeys.includes(driver.key),
-            ),
-          )
-        }}
-      />
-      <datalist id={listId}>
-        {options
-          .filter((driver) => driver.key !== disabledKey && !disabledKeys.includes(driver.key))
-          .map((driver) => (
-            <option value={driver.name} key={driver.key}>
-              {driver.starts} starts
-            </option>
+    <div className="comparison-driver-search">
+      <label htmlFor={id}>{label}</label>
+      <div className="comparison-driver-search__field">
+        <input
+          type="search"
+          id={id}
+          role="combobox"
+          autoComplete="off"
+          aria-autocomplete="list"
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+          value={query}
+          placeholder="Search driver name"
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            dismiss()
+            if (value) setDraft(undefined)
+          }}
+          onChange={(event) => {
+            const next = event.target.value
+            setOpen(true)
+            setActiveKey(undefined)
+            setDraft({ key: next ? value?.key : undefined, text: next })
+            if (!next && value) onChange()
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape' && open) {
+              event.preventDefault()
+              dismiss()
+            } else if (expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+              event.preventDefault()
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              const next = activeIndex < 0 ? (step === 1 ? 0 : suggestions.length - 1) :
+                (activeIndex + step + suggestions.length) % suggestions.length
+              setActiveKey(suggestions[next].key)
+            } else if (expanded && event.key === 'Enter') {
+              event.preventDefault()
+              select(suggestions[Math.max(activeIndex, 0)])
+            }
+          }}
+        />
+        {expanded && <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="comparison-driver-search__suggestions">
+          {suggestions.map((driver, index) => (
+            <li key={driver.key} id={`${listId}-${index}`} role="option" aria-selected={index === activeIndex}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => select(driver)}>
+              <span>{driver.name}</span>
+              <small>{driver.starts} {driver.starts === 1 ? 'start' : 'starts'}</small>
+            </li>
           ))}
-      </datalist>
-    </label>
+        </ul>}
+        {searching && !expanded && <p role="status" className="comparison-driver-search__empty">No matching drivers</p>}
+      </div>
+    </div>
   )
 }
 
@@ -293,7 +340,7 @@ export function DriverComparisonPage() {
       </header>
       <div className="container comparison-content">
         <section className="comparison-controls driver-history-controls" aria-label="Driver Search controls">
-          <div className="driver-history-searches">{Array.from({ length: driverSlots }, (_, offset) => { const index = offset + 1; const value = findDriver(params.get(`driver${index}`)); return <div className="driver-history-search-row" key={index}><DriverSearch key={`${index}-${value?.key ?? 'empty'}`} label={index === 1 ? 'Find a driver' : `Driver ${index}`} value={value} options={options} disabledKeys={selectedDrivers.filter((driver) => driver.key !== value?.key).map((driver) => driver.key)} onChange={(driver) => update({ [`driver${index}`]: driver?.key })} />{index > 1 && <button className="driver-history-remove" type="button" aria-label={`Remove driver ${index}`} onClick={() => { const values: Record<string, string | undefined> = {}; for (let move = index; move < driverSlots; move += 1) values[`driver${move}`] = params.get(`driver${move + 1}`) ?? undefined; values[`driver${driverSlots}`] = undefined; update(values); setDriverSlots((count) => Math.max(1, count - 1)) }}>Remove</button>}</div> })}</div>
+          <div className="driver-history-searches">{Array.from({ length: driverSlots }, (_, offset) => { const index = offset + 1; const value = findDriver(params.get(`driver${index}`)); return <div className="driver-history-search-row" key={index}><DriverSearch label={index === 1 ? 'Find a driver' : `Driver ${index}`} value={value} options={options} disabledKeys={selectedDrivers.filter((driver) => driver.key !== value?.key).map((driver) => driver.key)} onChange={(driver) => update({ [`driver${index}`]: driver?.key })} />{index > 1 && <button className="driver-history-remove" type="button" aria-label={`Remove driver ${index}`} onClick={() => { const values: Record<string, string | undefined> = {}; for (let move = index; move < driverSlots; move += 1) values[`driver${move}`] = params.get(`driver${move + 1}`) ?? undefined; values[`driver${driverSlots}`] = undefined; update(values); setDriverSlots((count) => Math.max(1, count - 1)) }}>Remove</button>}</div> })}</div>
           {driverSlots < 4 && <button className="button button--secondary driver-history-add" type="button" onClick={() => setDriverSlots((count) => Math.min(4, count + 1))}>+ Add Driver</button>}
           {selectedDrivers.length > 1 && <span className="driver-history-mode">Comparing {selectedDrivers.length} drivers</span>}
         </section>
