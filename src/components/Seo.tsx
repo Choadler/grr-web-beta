@@ -5,7 +5,10 @@ import routes from '../../seo-routes.json'
 const publicOrigin = 'https://www.grassrootsracing.org'
 const defaultImage = '/assets/branding/grr-logo.webp'
 
-const accountPages = new Map([
+const nonIndexedPages = new Map([
+  ['/driver-profile', { title: 'Driver Profile | Grassroots Racing', description: 'View a GRR driver’s public racing profile and history.' }],
+  ['/driver-comparison', { title: 'GRR Driver Search & Statistics', description: 'Explore racing histories and compare GRR drivers.' }],
+  ['/wrapped', { title: 'GRR Wrapped | Grassroots Racing', description: 'Explore annual racing recaps from Grassroots Racing.' }],
   ['/my-grr', { title: 'My GRR | Grassroots Racing', description: 'Manage your Grassroots Racing account.' }],
   ['/my-grr/settings', { title: 'Account Settings | Grassroots Racing', description: 'Manage your GRR racing profile and account.' }],
   ['/privacy', { title: 'Account Privacy | Grassroots Racing', description: 'Learn how Grassroots Racing handles account data.' }],
@@ -42,10 +45,10 @@ export function Seo() {
   useEffect(() => {
     const admin = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
     const route = routes.find((item) => item.path === location.pathname)
-    const accountPage = accountPages.get(location.pathname.replace(/\/+$/, ''))
+    const pageMetadata = nonIndexedPages.get(location.pathname.replace(/\/+$/, ''))
     const wrappedYear = /^\/wrapped\/(20\d{2})(?:\/community|\/driver\/[\da-f-]{36})?\/?$/.exec(location.pathname)?.[1]
-    const title = admin ? 'Grassroots Racing Administration' : accountPage?.title ?? route?.title ?? (wrappedYear ? wrappedYear + ' GRR Wrapped | Grassroots Racing' : 'Page Not Found | Grassroots Racing')
-    const description = accountPage?.description ?? route?.description ?? (wrappedYear ? 'An annual racing recap from Grassroots Racing.' : 'The requested Grassroots Racing page is not available.')
+    const title = admin ? 'Grassroots Racing Administration' : pageMetadata?.title ?? route?.title ?? (wrappedYear ? wrappedYear + ' GRR Wrapped | Grassroots Racing' : 'Page Not Found | Grassroots Racing')
+    const description = admin ? 'Grassroots Racing administration and league management.' : pageMetadata?.description ?? route?.description ?? (wrappedYear ? 'An annual racing recap from Grassroots Racing.' : 'The requested Grassroots Racing page is not available.')
     const input = new URLSearchParams(location.search)
     const canonicalParams = new URLSearchParams()
     if (input.get('season')) canonicalParams.set('season', input.get('season')!)
@@ -56,7 +59,7 @@ export function Seo() {
 
     document.title = title
     upsertMeta('meta[name="description"]', { name: 'description', content: description })
-    upsertMeta('meta[name="robots"]', { name: 'robots', content: admin || accountPage || !route ? 'noindex, nofollow' : 'index, follow' })
+    upsertMeta('meta[name="robots"]', { name: 'robots', content: admin || pageMetadata || !route ? 'noindex, nofollow' : 'index, follow' })
     upsertMeta('meta[property="og:title"]', { property: 'og:title', content: title })
     upsertMeta('meta[property="og:description"]', { property: 'og:description', content: description })
     upsertMeta('meta[property="og:url"]', { property: 'og:url', content: canonical })
