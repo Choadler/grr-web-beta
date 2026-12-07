@@ -65,10 +65,10 @@ export async function wrappedPng(recap: WrappedRecap, slide: WrappedSlide | unde
     text(slide.title.toUpperCase(), pad, height * .55, width * .032, width - 2 * pad, '#d7e0ca', 1)
     if (slide.rows?.length) {
       const step = Math.min(height * .095, height * .31 / slide.rows.length)
-      const column = width * .29
+      const column = width * (width > height ? .36 : .45)
       slide.rows.forEach((entry, index) => {
         const y = height * .615 + index * step
-        text(entry.label.toUpperCase(), pad, y, Math.min(width * .023, step * .35), column - 16, '#d7e0ca', 1)
+        text(entry.label.toUpperCase(), pad, y, Math.min(width * .026, step * .33), column - 16, '#d7e0ca', 2)
         text(entry.value.toUpperCase(), pad + column, y, Math.min(width * .034, step * .45), width - 2 * pad - column, accent, 1)
         if (entry.detail) text(entry.detail, pad + column, y + step * .35,
           Math.min(width * .018, step * .27), width - 2 * pad - column, '#f7f7e9', 1)
