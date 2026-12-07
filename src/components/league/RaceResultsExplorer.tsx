@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { RaceEvent, RaceEventsLoader } from '../../types/league'
-import { ErrorState, LoadingState } from './States'
+import { OverlayDialog } from '../OverlayDialog'
+import { EmptyState, ErrorState, LoadingState } from './States'
 import { LiveDataTable, type LiveColumn } from './LiveDataTable'
 import type { PngExportOptions } from '../../utils/tableExport'
 import { defaultRaceSessionIndex, isOverallSession } from '../../utils/raceSessionSelection'
@@ -59,7 +60,7 @@ export function RaceResultsExplorer({
   overallPngOptions?: PngExportOptions
   league: CertificateLeague
 }) {
-  const [events, setEvents] = useState<RaceEvent[]>([])
+  const [events, setEvents] = useState<RaceEvent[]>()
   const [eventIndex, setEventIndex] = useState(0)
   const [sessionIndex, setSessionIndex] = useState(0)
   const [error, setError] = useState('')
@@ -72,6 +73,7 @@ export function RaceResultsExplorer({
     const controller = new AbortController()
     loader(controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return
         setEvents(result.events)
         setSeason(result.season ?? '')
         const requestedEvent = new URLSearchParams(window.location.search).get('event')
@@ -87,14 +89,13 @@ export function RaceResultsExplorer({
         setSessionIndex(defaultRaceSessionIndex(result.events[nextEventIndex]))
         setError('')
       })
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : 'The data source returned an error.')
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Race results are temporarily unavailable.')
       })
     return () => controller.abort()
   }, [loader, retry])
 
-  const event = events[eventIndex]
+  const event = events?.[eventIndex]
   const session = event?.sessions[sessionIndex] ?? event?.sessions[0]
   const overallSession = session ? isOverallSession(session.label) : false
   const tableLoader = useMemo(
@@ -103,12 +104,14 @@ export function RaceResultsExplorer({
   )
   const winners = event && session ? certificateWinners(league, event, session) : []
   const requiresCertificateClass = league === 'gt' && session?.label === 'Overall' && winners.length > 1
-  if (error) return <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} />
-  if (!event || !session) return <LoadingState label={`Loading ${title}…`} />
+  if (error) return <ErrorState message={error} onRetry={() => { setError(''); setEvents(undefined); setRetry((value) => value + 1) }} />
+  if (!events) return <LoadingState label={`Loading ${title}…`} />
+  if (!event) return <EmptyState title="No race results yet" message="Published results will appear here for this season." />
 
   const downloadCertificate = (className?: string) => {
     setShowCertificateClassPicker(false)
     setCertificateStatus('Preparing certificate PDF...')
+    if (!session) return
     downloadRaceWinnerCertificates({ league, season, event, session, className })
       .then(() => setCertificateStatus('Winner certificate PDF downloaded.'))
       .catch((reason: unknown) =>
@@ -169,7 +172,7 @@ export function RaceResultsExplorer({
         )}
       </div>
       {showCertificateClassPicker && (
-        <div className="certificate-class-prompt" role="dialog" aria-modal="true" aria-labelledby="certificate-class-title">
+        <OverlayDialog className="certificate-class-prompt" onDismiss={() => setShowCertificateClassPicker(false)} aria-labelledby="certificate-class-title">
           <div className="certificate-class-prompt__panel">
             <p className="eyebrow">Race winner certificate</p>
             <h2 id="certificate-class-title">Select a class</h2>
@@ -194,9 +197,10 @@ export function RaceResultsExplorer({
               </button>
             </div>
           </div>
-        </div>
+        </OverlayDialog>
       )}
       {certificateStatus && <p className="data-note" role="status">{certificateStatus}</p>}
+      {!session ? <EmptyState title="No published sessions for this race" /> : <>
       <p className="results-legend">
         <span className="fastest-lap-dot" aria-hidden="true" /> Fastest lap
       </p>
@@ -218,6 +222,7 @@ export function RaceResultsExplorer({
                 <button
                   className={sessionIndex === index ? 'filter-button is-active' : 'filter-button'}
                   type="button"
+                  aria-pressed={sessionIndex === index}
                   key={`${event.id}-${item.label}-${item.id}`}
                   onClick={() => {
                     setSessionIndex(index)
@@ -235,6 +240,7 @@ export function RaceResultsExplorer({
         rowClassName={podiumClass}
         pngOptions={overallSession ? overallPngOptions : undefined}
       />
+      </>}
     </>
   )
 }

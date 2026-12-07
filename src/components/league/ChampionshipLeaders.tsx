@@ -1,38 +1,25 @@
 import { DriverProfileLink } from '../DriverProfileLink'
 import { useEffect, useState } from 'react'
-import type { DataLoader } from '../../types/league'
+import { loadStandingsGroups, type StandingsGroup, type StandingsSource } from '../../services/standingsPresentation'
 
-type LeaderSource = { label?: string; loader: DataLoader }
-type Leader = { label?: string; name: string }
-
-export function ChampionshipLeaders({ sources }: { sources: LeaderSource[] }) {
-  const [leaders, setLeaders] = useState<Leader[]>([])
-  const [emptyMessage, setEmptyMessage] = useState<string>()
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-
+export function ChampionshipLeaders({ sources }: { sources: StandingsSource[] }) {
+  const [groups, setGroups] = useState<StandingsGroup[]>()
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all(sources.map(async ({ label, loader }) => {
-      const result = await loader(controller.signal)
-      const leader = result.rows.find((row) => Number(row.rank) === 1) ?? result.rows[0]
-      return { label, name: String(leader?.driver ?? ''), emptyMessage: result.emptyMessage }
-    })).then((result) => {
-      setLeaders(result.filter((leader) => leader.name))
-      setEmptyMessage(result.length === 1 ? result[0].emptyMessage : undefined)
-      setStatus('ready')
-    }).catch(() => {
-      if (!controller.signal.aborted) setStatus('error')
+    void loadStandingsGroups(sources, controller.signal).then(result => {
+      if (!controller.signal.aborted) setGroups(result)
     })
     return () => controller.abort()
   }, [sources])
 
   return <div className="championship-leaders">
     <span>{sources.length > 1 ? 'Current Championship Leaders' : 'Current Championship Leader'}</span>
-    {status === 'loading' && <strong>Loading standings…</strong>}
-    {status === 'error' && <strong>Standings unavailable</strong>}
-    {status === 'ready' && leaders.map((leader) => <strong key={leader.label ?? leader.name}>
-      {leader.label && <small>{leader.label}</small>}<DriverProfileLink name={leader.name} />
-    </strong>)}
-    {status === 'ready' && !leaders.length && <strong>{emptyMessage ?? 'Standings unavailable'}</strong>}
+    {!groups && <strong role="status">Loading standings…</strong>}
+    {groups?.map(({ label, rows, emptyMessage }, index) => {
+      const leader = rows.find(row => Number(row.rank) === 1) ?? rows[0]
+      return <strong key={index}>{label && <small>{label}</small>}
+        {leader?.driver ? <DriverProfileLink name={String(leader.driver)} /> : emptyMessage}
+      </strong>
+    })}
   </div>
 }

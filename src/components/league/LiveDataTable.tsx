@@ -68,9 +68,9 @@ export function LiveDataTable({
         setStatus('ready')
         onResult?.(result)
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (controller.signal.aborted) return
-        setMessage(error instanceof Error ? error.message : 'The data source returned an error.')
+        setMessage('This table is temporarily unavailable.')
         setStatus('error')
       })
     return () => controller.abort()
@@ -174,6 +174,7 @@ export function LiveDataTable({
         columns={columns.map((column) => column.label)}
         className={tableClassName}
         stickyColumn={stickyColumn && columns.indexOf(stickyColumn)}
+        sortedColumn={sort ? { index: columns.findIndex(column => column.key === sort.key), direction: sort.direction === 1 ? 'ascending' : 'descending' } : undefined}
         header={(column) => {
           const item = columns.find((candidate) => candidate.label === column)
           if (!item) return column

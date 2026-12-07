@@ -124,6 +124,9 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null)
+  const [dismissedGroup, setDismissedGroup] = useState<string | null>(null)
+  const drawer = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const closeMenu = () => {
     setOpen(false)
     setExpandedGroup(null)
@@ -136,12 +139,47 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
     location.pathname === href || items?.some((item) => location.pathname === item.href)
 
   useEffect(() => {
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+    if (!open) return
+    const panel = drawer.current
+    const toggle = menuButton.current
+    const links = () => [...(panel?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled)') ?? [])]
+      .filter(control => control.getClientRects().length > 0)
+    links()[0]?.focus({ preventScroll: true })
+    function dismiss() {
+      setOpen(false)
+      setExpandedGroup(null)
     }
-    document.addEventListener('keydown', close)
-    return () => document.removeEventListener('keydown', close)
-  }, [])
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        dismiss()
+        toggle?.focus({ preventScroll: true })
+      }
+      if (event.key !== 'Tab') return
+      const controls = links()
+      const first = controls[0]
+      const last = controls.at(-1)
+      if (document.activeElement === toggle || (event.shiftKey && document.activeElement === first) ||
+        (!event.shiftKey && document.activeElement === last)) {
+        event.preventDefault()
+        const next = document.activeElement === toggle ? (event.shiftKey ? last : first) : toggle
+        next?.focus()
+      }
+    }
+    function outside(event: PointerEvent) {
+      if (!panel?.contains(event.target as Node) && !toggle?.contains(event.target as Node)) dismiss()
+    }
+    const desktop = matchMedia('(min-width: 1101px)')
+    desktop.addEventListener('change', dismiss)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', handleKey)
+    window.addEventListener('popstate', dismiss)
+    return () => {
+      desktop.removeEventListener('change', dismiss)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', handleKey)
+      window.removeEventListener('popstate', dismiss)
+    }
+  }, [open])
 
   useEffect(() => {
     document.body.classList.toggle('mobile-nav-open', open)
@@ -161,6 +199,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
         </div>
         <nav
           id="main-navigation"
+          ref={drawer}
           className={open ? 'main-nav is-open' : 'main-nav'}
           aria-label="Primary"
         >
@@ -170,7 +209,18 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
           </div>
           <ul className="desktop-nav-list">
             {activeNavigation.map((g) => (
-              <li className={g.items ? 'nav-group' : ''} key={g.label}>
+              <li className={g.items ? 'nav-group' : ''} key={g.label}
+                data-dismissed={dismissedGroup === g.label || undefined}
+                onPointerEnter={() => setDismissedGroup(null)}
+                onFocus={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setDismissedGroup(null)
+                }}
+                onKeyDown={(event) => {
+                  if (g.items && event.key === 'Escape') {
+                    setDismissedGroup(g.label)
+                    event.currentTarget.querySelector('a')?.focus()
+                  }
+                }}>
                 <NavLink
                   className={[
                     g.href === externalLinks.discord ? 'discord-button' : '',
@@ -203,7 +253,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                 <li className={group.items ? 'mobile-nav-group' : ''} key={`mobile-${group.label}`}>
                   <div className="mobile-nav-row">
                     <NavLink
-                      className={group.href === externalLinks.discord ? 'discord-button' : undefined}
+                      className={group.href === externalLinks.discord ? 'discord-button' : groupIsActive(group.href, group.items) ? 'is-current-section' : undefined}
                       to={group.href}
                       onClick={closeMenu}
                     >
@@ -240,6 +290,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
         <MemberNavigation member={member} placement="desktop" />
         <button
           className="menu-toggle"
+          ref={menuButton}
           type="button"
           aria-expanded={open}
           aria-controls="main-navigation"
@@ -331,6 +382,9 @@ function League({
     </article>
   )
 }
+const cupLeaderSource = [{ loader: cupStandings }]
+const indyLeaderSource = [{ loader: indyStandings }]
+
 function GtChampionshipLeaders() {
   const classes = useGtSeasonClasses()
   const sources = useMemo(() => classes?.map(item => ({ label: item.label, loader: gtStandings(item.key) })), [classes])
@@ -391,7 +445,7 @@ function Home({ member }: { member: boolean }) {
           href="/pages/grr-cup-series"
           image="/assets/home/cup-series.webp"
           alt="GRR Cup Series racing"
-          leaders={<ChampionshipLeaders sources={[{ loader: cupStandings }]} />}
+          leaders={<ChampionshipLeaders sources={cupLeaderSource} />}
           countdown={<LeagueCountdown loader={cupSchedule} />}
         />}
         {isActive('gt') && <League
@@ -409,7 +463,7 @@ function Home({ member }: { member: boolean }) {
           href="/pages/indycar"
           image="/assets/home/indycar.webp"
           alt="GRR IndyCar League racing"
-          leaders={<ChampionshipLeaders sources={[{ loader: indyStandings }]} />}
+          leaders={<ChampionshipLeaders sources={indyLeaderSource} />}
           countdown={<LeagueCountdown loader={indySchedule} />}
         />}
       </section>

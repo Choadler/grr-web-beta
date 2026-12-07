@@ -106,8 +106,6 @@ function useGtSeasons(scheduleOnly = false) {
   return orderSeasons(seasons)
 }
 
-
-
 function PageShell({
   league,
   title,

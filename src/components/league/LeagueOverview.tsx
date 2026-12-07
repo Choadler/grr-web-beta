@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { DataLoader, RaceEvent, RaceEventsLoader, TableRow } from '../../types/league'
-
-type StandingsSource = { label?: string; loader: DataLoader }
+import type { RaceEvent, RaceEventsLoader } from '../../types/league'
+import { loadStandingsGroups, type StandingsGroup, type StandingsSource } from '../../services/standingsPresentation'
 
 type Props = {
   standings: StandingsSource[]
@@ -12,8 +11,6 @@ type Props = {
   multiClass?: boolean
 }
 
-type StandingsGroup = { label?: string; rows: TableRow[]; emptyMessage?: string }
-
 export function LeagueOverview({
   standings,
   results,
@@ -21,36 +18,22 @@ export function LeagueOverview({
   resultsHref,
   multiClass = false,
 }: Props) {
-  const [standingsGroups, setStandingsGroups] = useState<StandingsGroup[]>([])
-  const [latestRace, setLatestRace] = useState<RaceEvent | null>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [standingsGroups, setStandingsGroups] = useState<StandingsGroup[]>()
+  const [latestRace, setLatestRace] = useState<RaceEvent | null>()
+  const [raceError, setRaceError] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      Promise.all(
-        standings.map(async ({ label, loader }) => {
-          const { rows, emptyMessage } = await loader(controller.signal)
-          return { label, rows, emptyMessage }
-        }),
-      ),
-      results(controller.signal),
-    ])
-      .then(([groups, raceResult]) => {
-        setStandingsGroups(groups)
-        setLatestRace(raceResult.events.at(-1) ?? null)
-        setStatus('ready')
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setStatus('error')
-      })
+    void loadStandingsGroups(standings, controller.signal).then(groups => {
+      if (!controller.signal.aborted) setStandingsGroups(groups)
+    })
+    void results(controller.signal).then(result => {
+      if (!controller.signal.aborted) { setLatestRace(result.events.at(-1) ?? null); setRaceError(false) }
+    }).catch(() => {
+      if (!controller.signal.aborted) { setLatestRace(null); setRaceError(true) }
+    })
     return () => controller.abort()
   }, [results, standings])
-
-  if (status === 'loading')
-    return <div className="league-overview-state">Loading league report...</div>
-  if (status === 'error')
-    return <div className="league-overview-state">League report is temporarily unavailable.</div>
 
   const rowLimit = multiClass ? 3 : 5
   const sessions = multiClass
@@ -68,7 +51,9 @@ export function LeagueOverview({
           <Link to={standingsHref}>Full standings</Link>
         </div>
         <div className={multiClass ? 'league-brief__groups' : undefined}>
-          {standingsGroups.map((group, groupIndex) => (
+          {!standingsGroups && <p role="status">Loading standings…</p>}
+          {standingsGroups?.length === 0 && <p>No classes listed for this season.</p>}
+          {standingsGroups?.map((group, groupIndex) => (
             <div className="league-brief__group" key={group.label ?? groupIndex}>
               {group.label && <h3>{group.label}</h3>}
               {!group.rows.length && group.emptyMessage && <p>{group.emptyMessage}</p>}
@@ -94,6 +79,8 @@ export function LeagueOverview({
           </div>
           <Link to={resultsHref}>Full results</Link>
         </div>
+        {latestRace === undefined && <p role="status">Loading race results…</p>}
+        {latestRace === null && <p>{raceError ? 'Race results temporarily unavailable.' : 'No published race results yet.'}</p>}
         {latestRace && <p className="league-brief__event">{latestRace.label}</p>}
         <div className={multiClass ? 'league-brief__groups' : undefined}>
           {sessions.map((session) => (

@@ -7,6 +7,7 @@
   background: #1b2418;
   font-synthesis: none;
   --green: #47a447;
+  --on-accent: #10220e;
   --green-dark: #283423;
   --charcoal: #141714;
   --content: 1180px;
@@ -485,6 +486,9 @@ a {
 .nav-group:focus-within .dropdown {
   display: block;
 }
+.nav-group[data-dismissed] > .dropdown {
+  display: none;
+}
 .dropdown a {
   padding: 0.8rem 1rem;
 }
@@ -552,7 +556,7 @@ a {
   padding: 0.75rem 1.15rem;
   border: 2px solid var(--green);
   background: var(--green);
-  color: #fff;
+  color: var(--on-accent);
   text-decoration: none;
   text-transform: uppercase;
   font-size: 0.82rem;
@@ -569,10 +573,18 @@ a {
   border-color: #fff;
   color: #151915;
 }
-.button--outline {
+.button--outline,
+.button--outline-light {
   background: transparent;
   border-color: #fff;
+  color: #fff;
 }
+.button.button--danger {
+  border-color: #bf7370;
+  color: #ffe9e8;
+  background: #642c28;
+}
+.button.button--danger:is(:hover,:focus-visible) { background: #783732; }
 .button--light {
   background: #fff;
   border-color: #fff;
@@ -1097,6 +1109,12 @@ a {
   font-weight: 900;
   text-decoration: none;
   text-transform: uppercase;
+}
+.admin-tool-select { display: none; }
+@media (max-width: 640px) {
+  .admin-function-nav .admin-tool-select { display: grid; gap: .35rem; padding: .65rem 1rem; color: var(--text-muted); font-size: .8rem; }
+  .admin-function-nav .admin-tool-select select { width: 100%; min-height: 44px; }
+  .admin-function-nav .admin-tool-select + div { display: none; }
 }
 .admin-function-nav > div {
   display: flex;
@@ -2752,6 +2770,9 @@ button:focus-visible {
 }
 
 .filter-group {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
   display: flex;
   gap: 0.4rem;
   margin: 0;
@@ -2763,6 +2784,10 @@ button:focus-visible {
 }
 .standings-mode-switch .filter-button + .filter-button {
   margin-left: -1px;
+}
+.filter-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .standings-mode-switch .filter-button.is-active {
   position: relative;
@@ -2856,6 +2881,8 @@ button:focus-visible {
   color: #fff;
 }
 .result-tabs {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
@@ -2867,7 +2894,8 @@ button:focus-visible {
   border: 1px solid #5c6758;
   background: #151a14;
 }
-.table-scroll:focus-visible {
+.table-scroll:focus-visible,
+.admin-table-wrap:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
 }
@@ -3131,10 +3159,10 @@ body {
     url('/assets/home/cup-series.webp') center 54% / cover;
 }
 .schedule-hero p:last-child { max-width: 720px; margin-bottom: 0; color: var(--text-muted); }
-.schedule-page { display: grid; gap: clamp(0.85rem, 1.5vw, 1.25rem); }
+.schedule-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.85rem, 1.5vw, 1.25rem); }
 .schedule-view-toggle { display: inline-flex; width: fit-content; padding: 0.25rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-1); }
 .schedule-view-toggle button { min-width: 110px; min-height: 42px; border: 0; border-radius: 2px; background: transparent; color: var(--text-muted); font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; }
-.schedule-view-toggle button.is-active { background: var(--green); color: #fff; }
+.schedule-view-toggle button.is-active { background: var(--green); color: var(--on-accent); }
 .schedule-filters {
   display: flex;
   align-items: end;
@@ -3145,11 +3173,11 @@ body {
   background: var(--surface-1);
   box-shadow: var(--shadow-sm);
 }
-.schedule-filters label { display: grid; flex: 1 1 190px; gap: 0.35rem; }
+.schedule-filters label { min-width: 0; display: grid; flex: 1 1 190px; gap: 0.35rem; }
 .schedule-filters label > span,
 .schedule-filters legend { color: var(--text-muted); font-size: 0.68rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; }
-.schedule-filters select { min-height: 42px; padding: 0.55rem 0.7rem; border: 1px solid #687264; border-radius: var(--radius-sm); background: #0c110d; color: #fff; font-weight: 700; }
-.schedule-filters fieldset { display: flex; flex: 2 1 340px; gap: 0.35rem; margin: 0; padding: 0; border: 0; }
+.schedule-filters select { min-width: 0; width: 100%; min-height: 42px; padding: 0.55rem 0.7rem; border: 1px solid #687264; border-radius: var(--radius-sm); background: #0c110d; color: #fff; font-weight: 700; }
+.schedule-filters fieldset { min-width: 0; flex-wrap: wrap; display: flex; flex: 2 1 340px; gap: 0.35rem; margin: 0; padding: 0; border: 0; }
 .schedule-filters legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .schedule-filters__reset { min-height: 42px; padding: 0.55rem 0.8rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-weight: 800; text-transform: uppercase; }
 .schedule-filters__reset:hover,
@@ -3666,6 +3694,7 @@ body {
 
 .filter-button.is-active,
 .result-tabs button.is-active {
+  color: var(--on-accent);
   box-shadow: inset 0 -2px rgba(0, 0, 0, 0.2);
 }
 
@@ -4553,7 +4582,7 @@ tbody > tr:hover > .table-name-cell {
   .cup-playoffs__rounds article + article { border-left: 0; border-top: 1px solid rgba(127, 255, 116, 0.2); }
 }
 
-.certificate-class-prompt {
+.certificate-class-prompt[open] {
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -4920,6 +4949,7 @@ tbody > tr:hover > .table-name-cell {
 }
 .gallery-admin__filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   overflow-x: auto;
   margin-block: 1.5rem;
@@ -5074,10 +5104,20 @@ tbody > tr:hover > .table-name-cell {
   }
 }
 
-.has-lightbox {
+.has-overlay-dialog {
   overflow: hidden;
 }
-.photo-lightbox {
+.photo-lightbox[open],
+.certificate-class-prompt[open] {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+}
+.photo-lightbox[open] {
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -5377,7 +5417,7 @@ tbody > tr:hover > .table-name-cell {
   }
   .result-tabs {
     width: 100%;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     overflow-x: auto;
     padding-bottom: 0.25rem;
   }
