@@ -1,7 +1,14 @@
 import { oauth, oauthOrigin, session, signOut, synchronize } from '../../_shared/member-auth.js'
 import { driverMatchKey, linkMatchingDrivers, memberships, normalizeIndex, searchDrivers, settings, submitClaim } from '../../_shared/member-drivers.js'
-import { AccountError, audit, bind, json, limit, now, readInput } from '../../_shared/member-security.js'
+import { AccountError, audit, bind, hash, json, limit, now, readInput } from '../../_shared/member-security.js'
 import { racingProfile, searchHometowns, verifyRacingProfile } from '../../_shared/member-location.js'
+
+async function recordWrappedClaim(db, env, account, year) {
+  if (!Number.isInteger(year) || !/^20\d{2}$/.test(String(year))) return
+  await bind(db, `INSERT OR IGNORE INTO wrapped_events(year,action,visitor)
+    SELECT year,'claim',? FROM wrapped_editions WHERE year=? AND state='live'`,
+  await hash(env.GRR_OAUTH_ENCRYPTION_KEY + ':wrapped-member:' + account.id), year).run()
+}
 
 async function dashboard(db, env, account, matching) {
   const config = await settings(db, env)
@@ -41,8 +48,11 @@ export async function onRequest({ request, env, params }) {
     }
     if (input && path === 'link-matches') {
       await limit(db, 'link-matches:' + account.id, 5)
+      const wasLinked = input.wrappedYear && await bind(db, 'SELECT 1 FROM member_driver_links WHERE account_id=? LIMIT 1', account.id).first()
       const matching = await linkMatchingDrivers(db, account)
-      return json(await dashboard(db, env, account, matching))
+      const result = await dashboard(db, env, account, matching)
+      if (!wasLinked && result.links.length) await recordWrappedClaim(db, env, account, input.wrappedYear)
+      return json(result)
     }
     if (!input && path === '') return json(await dashboard(db, env, account))
     if (input && path === 'hometowns') {
@@ -74,6 +84,7 @@ export async function onRequest({ request, env, params }) {
       await limit(db, 'claim:' + account.id, 30)
       await normalizeIndex(db, 25)
       await submitClaim(db, env, account, input)
+      await recordWrappedClaim(db, env, account, input.wrappedYear)
       return json(await dashboard(db, env, account), 201)
     }
     if (input && path === 'withdraw') {

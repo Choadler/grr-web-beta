@@ -93,6 +93,7 @@ async function markFormer(db, id, checkedAt) {
 }
 
 export async function oauth(request, env, audience, action) {
+  let wrappedYear = null
   try {
     const cipher = await configuration(env, request, audience)
     const db = env.INDYCAR_DB
@@ -103,6 +104,9 @@ export async function oauth(request, env, audience, action) {
       const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
       await limit(db, 'oauth:' + await hash(ip + ':' + Math.floor(time / 10)), 10)
       const [state, browser, verifier] = [random(), random(), random()]
+      const campaign = url.searchParams.get('wrapped')
+      wrappedYear = audience === 'member' && /^20\d{2}$/.test(campaign ?? '') ? Number(campaign) : null
+      const stateHash = await hash(state)
       await db.batch([
         bind(db, 'DELETE FROM member_oauth_states WHERE expires_at<=?', time),
         bind(db, 'DELETE FROM member_limits WHERE expires_at<=?', time),
@@ -111,7 +115,8 @@ export async function oauth(request, env, audience, action) {
           SELECT a.id FROM member_accounts a WHERE a.oauth_cipher IS NOT NULL AND a.verified_at<? AND NOT EXISTS
           (SELECT 1 FROM member_sessions s WHERE s.account_id=a.id AND s.expires_at>?) LIMIT 50)`, time - durations.member, time),
         bind(db, 'INSERT INTO member_oauth_states VALUES (?,?,?,?,?)',
-          await hash(state), await hash(browser), verifier, url.origin, time + 300),
+          stateHash, await hash(browser), verifier, url.origin, time + 300),
+        ...(wrappedYear ? [bind(db, 'INSERT INTO wrapped_oauth_attribution VALUES (?,?)', stateHash, wrappedYear)] : []),
       ])
       const params = new URLSearchParams({
         client_id: clientId, redirect_uri: callback(env, audience), response_type: 'code',
@@ -128,10 +133,16 @@ export async function oauth(request, env, audience, action) {
     const code = url.searchParams.get('code')
     const browser = cookie(request, stateCookie)
     if (!state || !/^[\w-]{43}$/.test(state) || !browser) throw new AccountError('invalid_state')
-    const saved = await bind(db, `DELETE FROM member_oauth_states
-      WHERE state_hash=? AND browser_hash=? AND origin=? AND expires_at>? RETURNING verifier`,
-      await hash(state), await hash(browser), url.origin, time).first()
+    const stateHash = await hash(state)
+    const [attribution, consumed] = await db.batch([
+      bind(db, 'SELECT year FROM wrapped_oauth_attribution WHERE state_hash=?', stateHash),
+      bind(db, `DELETE FROM member_oauth_states
+        WHERE state_hash=? AND browser_hash=? AND origin=? AND expires_at>? RETURNING verifier`,
+      stateHash, await hash(browser), url.origin, time),
+    ])
+    const saved = consumed.results[0]
     if (!saved) throw new AccountError('invalid_state')
+    wrappedYear = audience === 'member' ? attribution.results[0]?.year ?? null : null
     if (!code || code.length > 512) throw new AccountError('login_cancelled')
     const token = await exchange(env, { grant_type: 'authorization_code', code, code_verifier: saved.verifier, redirect_uri: callback(env, audience) })
     const { user, member } = await profile(env, token)
@@ -142,6 +153,7 @@ export async function oauth(request, env, audience, action) {
     }
     const encrypted = await cipher.seal(user.id, token)
     const confirmedAt = now()
+    const newAccountId = crypto.randomUUID()
     const row = await bind(db, `INSERT INTO member_accounts
       (id,discord_id,username,display_name,nickname,avatar,roles,verified_at,next_sync,oauth_cipher,created_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)
@@ -149,7 +161,7 @@ export async function oauth(request, env, audience, action) {
       nickname=excluded.nickname,avatar=excluded.avatar,roles=excluded.roles,verified_at=excluded.verified_at,
       membership='member',next_sync=excluded.next_sync,oauth_cipher=excluded.oauth_cipher
       WHERE member_accounts.status='active' AND member_accounts.deletion_requested IS NULL
-      RETURNING *`, crypto.randomUUID(), user.id, ...fields(user, member), confirmedAt, confirmedAt + interval(env), encrypted, confirmedAt).first()
+      RETURNING *`, newAccountId, user.id, ...fields(user, member), confirmedAt, confirmedAt + interval(env), encrypted, confirmedAt).first()
     if (!row) {
       const status = await bind(db, 'SELECT status FROM member_accounts WHERE discord_id=?', user.id).first('status')
       throw new AccountError(status === 'suspended' ? 'suspended' : 'deletion_requested', 403)
@@ -173,10 +185,16 @@ export async function oauth(request, env, audience, action) {
       audit(db, row.id, row.id, 'sign_in', { audience }),
     ]
     if (previous) statements.unshift(bind(db, 'DELETE FROM member_sessions WHERE token_hash=?', await hash(previous)))
+    if (wrappedYear && row.id === newAccountId) {
+      statements.push(bind(db, `INSERT OR IGNORE INTO wrapped_events(year,action,visitor)
+        SELECT year,'registration',? FROM wrapped_editions WHERE year=? AND state='live'`,
+      await hash(env.GRR_OAUTH_ENCRYPTION_KEY + ':wrapped-member:' + row.id), wrappedYear))
+    }
     await db.batch(statements)
     const accountReturn = cookie(request, returnCookie)
     let destination = target(audience)
-    if (audience === 'member' && permission !== 'user') {
+    if (wrappedYear) destination = '/wrapped'
+    else if (audience === 'member' && permission !== 'user') {
       if (accountReturn === 'accounts') destination = '/admin/accounts'
       else if (/^[a-f0-9-]{36}$/i.test(accountReturn ?? '')) destination = '/admin/accounts?subject=' + accountReturn
     }
@@ -184,6 +202,7 @@ export async function oauth(request, env, audience, action) {
   } catch (error) {
     const code = error instanceof AccountError ? error.message : 'unavailable'
     const query = new URLSearchParams({ account: code })
+    if (wrappedYear) query.set('wrapped', String(wrappedYear))
     return redirect((audience === 'admin' ? '/admin/sign-in' : target(audience)) + '?' + query,
       [setCookie(stateCookie, '', 0), setCookie(returnCookie, '', 0)])
   }

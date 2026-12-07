@@ -25,6 +25,7 @@ function fixture() {
   db.exec(readFileSync(new URL('0029_member_accounts.sql', dir), 'utf8'))
   db.exec(readFileSync(new URL('0030_verified_driver_identities.sql', dir), 'utf8'))
   db.exec(readFileSync(new URL('0031_member_racing_profiles.sql', dir), 'utf8'))
+  db.exec(readFileSync(new URL('0035_wrapped.sql', dir), 'utf8'))
   function prepare(sql) {
     return {
       bind(...args) {
@@ -304,9 +305,9 @@ test('OAuth state, PKCE, membership lifecycle, sessions, CSRF and admin boundary
     return Response.json({ nick: 'Driver #46', roles: [role] })
   })
   const call = (path, init) => memberApi({ request: new Request(memberOrigin + '/api/account/' + path, init), env, params: { path: path.split('?')[0].split('/') } })
-  const start = async () => {
+  const start = async (query = '') => {
     db.exec('DELETE FROM member_limits')
-    const started = await call('auth/start')
+    const started = await call('auth/start' + query)
     const authorize = new URL(started.headers.get('Location'))
     assert.equal(authorize.searchParams.get('scope'), 'identify guilds.members.read')
     assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256')
@@ -323,8 +324,10 @@ test('OAuth state, PKCE, membership lifecycle, sessions, CSRF and admin boundary
   mode = 'outage'
   assert.match((await finish(await start())).headers.get('Location'), /discord_unavailable/)
   mode = 'member'
-  const success = await finish(await start())
-  assert.equal(success.headers.get('Location'), '/my-grr')
+  db.exec("INSERT INTO wrapped_editions(year,state,config) VALUES (2026,'live','{}')")
+  const success = await finish(await start('?wrapped=2026&next=https://example.org'))
+  assert.equal(success.headers.get('Location'), '/wrapped')
+  assert.equal(db.prepare("SELECT count(*) AS count FROM wrapped_events WHERE year=2026 AND action='registration'").get().count, 1)
   const sessionHeader = success.headers.getSetCookie()[1]
   assert.match(sessionHeader, /Secure; HttpOnly; SameSite=Lax/)
   const cookie = sessionHeader.split(';')[0]
@@ -456,4 +459,33 @@ test('production admin redirects the legacy host and requires a My GRR session o
   assert.match(canonical.headers.get('Cache-Control'), /no-store/)
   assert.equal((await go('https://release-check.example')).status, 404)
   assert.equal(calls, 0)
+})
+
+test('verified Cup and iRacing records resolve through either alias and share one claim owner', async () => {
+  const { db, binding } = fixture()
+  db.exec("INSERT INTO cup_drivers(srh_driver_id,display_name) VALUES (115827,'Giancarlo Schliemann')")
+  db.exec(`INSERT INTO member_driver_names(league,driver_key,name,name_key,normalized) VALUES
+    ('gt','631896','Giancarlo Moneti Schliemann','giancarlo moneti schliemann','giancarlo moneti schliemann'),
+    ('indycar','631896','Giancarlo Moneti Schliemann','giancarlo moneti schliemann','giancarlo moneti schliemann')`)
+  db.exec(readFileSync(new URL('0036_verified_cup_crosswalk.sql', dir), 'utf8'))
+  const profile = async (name) => (await publicDriverProfile({
+    request: new Request(memberOrigin + '/api/driver-profile?' + new URLSearchParams({ name })), env: { INDYCAR_DB: binding },
+  })).json()
+  for (const name of ['Giancarlo Schliemann','Giancarlo Moneti Schliemann']) {
+    const data = await profile(name)
+    assert.equal(data.claimed, false)
+    assert.equal(data.name, 'Giancarlo Moneti Schliemann')
+    assert.deepEqual(data.records.map((record) => record.league).sort(), ['cup','gt','indycar'])
+  }
+  db.exec(`INSERT INTO member_accounts(id,discord_id,username,verified_at,created_at) VALUES
+      ('owner','12345678901234567','owner',0,0),('other','12345678901234568','other',0,0);
+    INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at)
+      VALUES ('cup','115827','owner','Giancarlo Schliemann',0);`)
+  assert.throws(() => db.exec(`INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at)
+    VALUES ('gt','631896','other','Other',0)`), /driver ownership conflict/)
+  await linkMatchingDrivers(binding, db.prepare("SELECT * FROM member_accounts WHERE id='owner'").get())
+  assert.deepEqual(db.prepare("SELECT league FROM member_driver_links WHERE account_id='owner' ORDER BY league").all().map((row) => row.league),
+    ['cup','gt','indycar'])
+  assert.equal((await profile('Giancarlo Schliemann')).claimed, true)
+  db.close()
 })

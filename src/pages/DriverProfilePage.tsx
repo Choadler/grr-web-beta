@@ -5,6 +5,7 @@ import { DriverLocation } from '../components/DriverLocation'
 import { MemberDriverStats } from '../components/MemberDriverStats'
 import { fetchJson } from '../services/http'
 import { calculateDriverHistory, driverKey } from '../services/driverComparisonStats'
+import { DriverWrapped, MyWrapped } from './WrappedPage'
 import { leagueNames } from '../services/memberAccount'
 import { useMemberDriverHistory } from '../services/useMemberDriverHistory'
 import type { DriverRecord, PublicRacingProfile } from '../services/memberAccount'
@@ -93,6 +94,7 @@ export function DriverProfilePage({ driverName }: { driverName?: string }) {
         </label>}
         {!profile && (name && !current ? <p role="status">Loading driver profile…</p> : <p>Driver profile unavailable.</p>)}
       </div>
+      {driverName !== undefined ? <MyWrapped /> : profile && <DriverWrapped identities={profile.records.map(({ league, driver_key }) => (league === 'cup' ? 'cup:' : 'ir:') + driver_key)} />}
       {profile && profile.records.length > 0 && <MemberDriverStats links={profile.records} history={history} publicProfile />}
       <Link className="button button--secondary" to="/driver-history">Browse Driver Search</Link>
     </div>

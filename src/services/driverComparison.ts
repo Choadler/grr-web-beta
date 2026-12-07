@@ -48,7 +48,7 @@ function d1CupSeries(payload: unknown): ComparisonDataset {
     const fastest = raceRows.filter((row) => number(row.fastestLapTime) > 0).sort((a, b) => number(a.fastestLapTime) - number(b.fastestLapTime) || number(a.finish) - number(b.finish))[0]
     const results = raceRows.map((row): ComparisonResult => {
       const name = displayName(row.driver)
-      return { driverKey: driverKey(name), driverName: name, sourceDriverId: text(row.driverId), finish: number(row.finish), start: number(row.start), points: number(row.points), stagePoints: number(row.stagePoints), stageWins: number(row.stageWins), lapsLed: number(row.lapsLed), pole: number(row.start) === 1, fastestLap: fastest === row, status: text(row.status) }
+      return { driverKey: driverKey(name), originalDriverKey: row.originalDriver ? driverKey(displayName(row.originalDriver)) : undefined, driverName: name, sourceDriverId: text(row.driverId), finish: number(row.finish), start: number(row.start), points: number(row.points), stagePoints: number(row.stagePoints), stageWins: number(row.stageWins), lapsLed: number(row.lapsLed), pole: number(row.start) === 1, fastestLap: fastest === row, status: text(row.status) }
     })
     const date = text(race.date)
     if (season && !season.year) season.year = Number(date.slice(0, 4)) || undefined

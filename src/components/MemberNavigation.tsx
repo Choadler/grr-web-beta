@@ -1,3 +1,5 @@
+import { useLocation } from 'react-router-dom'
+import { wrappedSignIn } from '../services/wrapped'
 import { useEffect, useId, useRef, useState } from 'react'
 import { accountRequest, adminPanel } from '../services/memberAccount'
 import type { MemberProfile } from '../services/memberAccount'
@@ -13,6 +15,7 @@ export function MemberNavigation({ member, placement, onNavigate }: MemberNaviga
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panelId = useId()
+  const wrappedYear = /^\/wrapped\/(20\d{2})(?:\/|$)/.exec(useLocation().pathname)?.[1]
   const desktop = placement === 'desktop'
   const className = 'member-nav member-nav--' + placement
 
@@ -26,7 +29,7 @@ export function MemberNavigation({ member, placement, onNavigate }: MemberNaviga
   }, [expanded])
 
   if (member === undefined) return <span className={className} aria-hidden="true" />
-  if (!member) return <a className={className + ' member-nav-signin'} href="/api/account/auth/start">Sign In</a>
+  if (!member) return <a className={className + ' member-nav-signin'} href={wrappedYear ? wrappedSignIn(Number(wrappedYear)) : '/api/account/auth/start'}>Sign In</a>
 
   function closeAfterSelection() {
     setExpanded(false)

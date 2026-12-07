@@ -119,16 +119,21 @@ export async function linkMatchingDrivers(db, account) {
     WHERE l.account_id=? AND l.league IN ('gt','indycar') AND d.cup_driver_key IS NOT NULL
       AND EXISTS (SELECT 1 FROM member_driver_names WHERE league='cup' AND driver_key=d.cup_driver_key)
     LIMIT 1`, account.id).first()
+  const verifiedCustomers = (await bind(db, `SELECT DISTINCT n.league,n.driver_key,v.display_name AS name
+    FROM member_driver_links l JOIN verified_iracing_drivers v ON v.cup_driver_key=l.driver_key
+    JOIN member_driver_names n ON n.driver_key=CAST(v.customer_id AS TEXT) AND n.league IN ('gt','indycar')
+    WHERE l.league='cup' AND l.account_id=?`, account.id).all()).results
   const customerIds = new Set(matches.filter((record) => record.league !== 'cup').map((record) => record.driver_key))
   for (const league of leagues) {
     const candidates = matches.filter((record) => record.league === league)
     const shared = sharedCustomerRecords.find((record) => record.league === league)
     const mappedCup = league === 'cup' ? verifiedCup : null
+    const mappedCustomer = verifiedCustomers.find((record) => record.league === league)
     const cupAlias = league === 'cup' && cupAliasRecords.length === 1 &&
       candidates.every((candidate) => candidate.driver_key === cupAliasRecords[0].driver_key) ? cupAliasRecords[0] : undefined
-    if (!shared && !mappedCup && !cupAlias && (candidates.length !== 1 || matches.length >= 100 || (league !== 'cup' && customerIds.size > 1))) continue
-    const driver = shared ?? mappedCup ?? cupAlias ?? candidates[0]
-    const matchBasis = shared ? 1 : mappedCup ? 3 : cupAlias ? 2 : 0
+    if (!shared && !mappedCup && !mappedCustomer && !cupAlias && (candidates.length !== 1 || matches.length >= 100 || (league !== 'cup' && customerIds.size > 1))) continue
+    const driver = shared ?? mappedCup ?? mappedCustomer ?? cupAlias ?? candidates[0]
+    const matchBasis = shared ? 1 : mappedCup ? 3 : mappedCustomer ? 4 : cupAlias ? 2 : 0
     const time = now()
     await db.batch([
       bind(db, `INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at)
@@ -145,6 +150,10 @@ export async function linkMatchingDrivers(db, account) {
               ON l.driver_key=CAST(d.customer_id AS TEXT) AND l.league IN ('gt','indycar')
             JOIN member_driver_names n ON n.league='cup' AND n.driver_key=d.cup_driver_key
             WHERE l.account_id=a.id AND d.cup_driver_key=?))
+          OR (?=4 AND EXISTS (
+            SELECT 1 FROM verified_iracing_drivers d JOIN member_driver_links l ON l.league='cup' AND l.driver_key=d.cup_driver_key
+            JOIN member_driver_names n ON n.league=? AND n.driver_key=CAST(d.customer_id AS TEXT)
+            WHERE l.account_id=a.id AND n.driver_key=?))
           OR (?=0 AND coalesce(nullif(a.nickname,''),a.display_name)=?
           AND EXISTS (SELECT 1 FROM member_driver_names WHERE league=? AND driver_key=? AND normalized=?)
           AND NOT EXISTS (SELECT 1 FROM member_driver_names WHERE normalized IS NULL OR (league=? AND normalized=? AND driver_key<>?))))
@@ -153,14 +162,19 @@ export async function linkMatchingDrivers(db, account) {
         AND NOT EXISTS (SELECT 1 FROM member_driver_links l WHERE
           (l.league=? AND (l.driver_key=? OR l.account_id=a.id))
           OR (?<>'cup' AND l.league<>'cup' AND (l.driver_key=? AND l.account_id<>a.id OR l.account_id=a.id AND l.driver_key<>?)))
+        AND NOT EXISTS (SELECT 1 FROM verified_iracing_drivers v JOIN member_driver_links l ON l.account_id<>a.id
+          WHERE (?='cup' AND v.cup_driver_key=? AND l.league IN ('gt','indycar') AND l.driver_key=CAST(v.customer_id AS TEXT))
+            OR (?<>'cup' AND CAST(v.customer_id AS TEXT)=? AND l.league='cup' AND l.driver_key=v.cup_driver_key))
         ON CONFLICT DO NOTHING`,
         league, driver.driver_key, driver.name, time, account.id,
         matchBasis, league, driver.driver_key, league, driver.driver_key,
         matchBasis, driver.driver_key, account.id,
         matchBasis, driver.driver_key,
+        matchBasis, league, driver.driver_key,
         matchBasis, name, league, driver.driver_key, key,
         league, key, driver.driver_key, league, driver.driver_key, driver.driver_key,
-        league, driver.driver_key, league, driver.driver_key, driver.driver_key),
+        league, driver.driver_key, league, driver.driver_key, driver.driver_key,
+        league, driver.driver_key, league, driver.driver_key),
       bind(db, `INSERT INTO member_audit(actor_id,subject_id,action,detail,created_at)
         SELECT ?,?,'driver_auto_linked',json_object('league',?,'key',?,'discord_name',?),? WHERE changes()=1`,
         account.id, account.id, league, driver.driver_key, name, time),
@@ -169,7 +183,7 @@ export async function linkMatchingDrivers(db, account) {
         time, account.id, league, driver.driver_key),
     ])
   }
-  if (sharedCustomerRecords.length || verifiedCup || cupAliasRecords.length === 1 || matches.length) return 'matched'
+  if (sharedCustomerRecords.length || verifiedCup || verifiedCustomers.length || cupAliasRecords.length === 1 || matches.length) return 'matched'
   return !key ? 'name_required' : indexing ? 'indexing' : 'no_match'
 }
 

@@ -1,5 +1,6 @@
 import { adminSession, oauthOrigin } from './_shared/member-auth.js'
 import { AccountError, json, privateHeaders, redirect, sameOrigin } from './_shared/member-security.js'
+import { wrappedSocial } from './_shared/wrapped-social.js'
 
 const publicHostname = 'www.grassrootsracing.org'
 const adminHostname = 'grassrootsracing.org'
@@ -55,6 +56,9 @@ export async function onRequest(context) {
     }
   }
 
+  const wrappedShare = url.pathname.match(/^\/wrapped\/(20\d{2})\/driver\/([\da-f-]{36})(\/preview\.png)?$/)
+  if (wrappedShare && context.request.method === 'GET') return wrappedSocial(context, wrappedShare)
+
   const response = await context.next()
   if (isStaticAssetPath(url.pathname)) {
     const contentType = response.headers.get('Content-Type') ?? ''
@@ -81,7 +85,7 @@ export async function onRequest(context) {
   }
 
   const acceptsHtml = context.request.method === 'GET' && (context.request.headers.get('Accept') ?? '').includes('text/html')
-  if (acceptsHtml && !publicPagePaths.has(url.pathname) && response.status === 200) {
+  if (acceptsHtml && !publicPagePaths.has(url.pathname) && !/^\/wrapped(?:\/20\d{2}(?:\/community)?)?$/.test(pagePath) && response.status === 200) {
     return new Response(response.body, { status: 404, statusText: 'Not Found', headers: response.headers })
   }
   return response

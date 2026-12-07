@@ -43,8 +43,9 @@ export function Seo() {
     const admin = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
     const route = routes.find((item) => item.path === location.pathname)
     const accountPage = accountPages.get(location.pathname.replace(/\/+$/, ''))
-    const title = admin ? 'Grassroots Racing Administration' : accountPage?.title ?? route?.title ?? 'Page Not Found | Grassroots Racing'
-    const description = accountPage?.description ?? route?.description ?? 'The requested Grassroots Racing page is not available.'
+    const wrappedYear = /^\/wrapped\/(20\d{2})(?:\/community|\/driver\/[\da-f-]{36})?\/?$/.exec(location.pathname)?.[1]
+    const title = admin ? 'Grassroots Racing Administration' : accountPage?.title ?? route?.title ?? (wrappedYear ? wrappedYear + ' GRR Wrapped | Grassroots Racing' : 'Page Not Found | Grassroots Racing')
+    const description = accountPage?.description ?? route?.description ?? (wrappedYear ? 'An annual racing recap from Grassroots Racing.' : 'The requested Grassroots Racing page is not available.')
     const input = new URLSearchParams(location.search)
     const canonicalParams = new URLSearchParams()
     if (input.get('season')) canonicalParams.set('season', input.get('season')!)

@@ -7,6 +7,8 @@ import { DriverLocation } from '../components/DriverLocation'
 import { MemberDriverStats } from '../components/MemberDriverStats'
 import { RacingProfileSettings } from '../components/RacingProfileSettings'
 import { DriverProfilePage } from './DriverProfilePage'
+import { MyWrapped } from './WrappedPage'
+import { wrappedPath, wrappedSignIn } from '../services/wrapped'
 import '../styles/member.css'
 
 const api = '/api/account'
@@ -15,6 +17,8 @@ const initial = () => new URLSearchParams(window.location.search).get('account')
 
 export function MemberPage({ accountSettings = false }: { accountSettings?: boolean }) {
   const location = useLocation()
+  const wrapped = new URLSearchParams(location.search).get('wrapped')
+  const wrappedYear = /^20\d{2}$/.test(wrapped ?? '') ? Number(wrapped) : undefined
   const [dashboard, setDashboard] = useState<Dashboard>()
   const [error, setError] = useState(initial)
   const [notice, setNotice] = useState('')
@@ -33,21 +37,21 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
 
   useEffect(() => {
     if (accountSettings) refresh()
-    else void accountRequest<Dashboard>(api + '/link-matches', {}).then((result) => {
+    else void accountRequest<Dashboard>(api + '/link-matches', { wrappedYear }).then((result) => {
       setDashboard(result)
       setLoading(false)
       if (result.links.length) window.dispatchEvent(new Event('grr-session-change'))
     }).catch(refresh)
     const timer = window.setInterval(() => { if (!document.hidden) refresh() }, 60_000)
     return () => window.clearInterval(timer)
-  }, [accountSettings, refresh])
+  }, [accountSettings, refresh, wrappedYear])
 
   async function action(path: string, input: object, success: string) {
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      const result = await accountRequest<Dashboard>(api + path, input)
+      const result = await accountRequest<Dashboard>(api + path, wrappedYear ? { ...input, wrappedYear } : input)
       if (path === '/sign-out' || path === '/delete') {
         setDashboard(undefined)
         window.dispatchEvent(new Event('grr-session-change'))
@@ -71,7 +75,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
   const driver = dashboard?.links[0]
   if (!accountSettings && driver) return <DriverProfilePage driverName={driver.name} />
 
-  const verification = dashboard && <div className="member-panel my-grr-verification">
+  const verification = dashboard && <div className="member-panel my-grr-verification" id="driver-claims">
       <h2>Driver Verification</h2>
       {dashboard.links.length > 0 && <ul>{dashboard.links.map((link) => <li key={link.league}><a href={driverHistory(link.name)}>{link.name} · {leagueNames[link.league]}</a></li>)}</ul>}
       {dashboard.matching === 'name_required' && <p>
@@ -97,6 +101,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
     <div className="container">
       <p className="eyebrow">Grassroots Racing</p>
       <h1 id="my-grr-title">{accountSettings ? 'Account Settings' : 'My GRR'}</h1>
+      {wrappedYear && <a className="button button--secondary" href={wrappedPath(wrappedYear)}>Return to {wrappedYear} Wrapped</a>}
       <nav className="member-page-nav" aria-label="My GRR">
         <a href="/my-grr" aria-current={accountSettings ? undefined : 'page'}>Dashboard</a>
         <a href="/my-grr/settings" aria-current={accountSettings ? 'page' : undefined}>Account Settings</a>
@@ -111,7 +116,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
             : 'Use your Discord account to link your driver records and manage your GRR profile.'}</p>
           <div className="member-signin-actions">
             {error === 'membership_required' && <a className="button discord-button" href={externalLinks.discord}>Join GRR Discord</a>}
-            <a className={error === 'membership_required' ? 'button button--secondary' : 'button discord-button'} href={start}>
+            <a className={error === 'membership_required' ? 'button button--secondary' : 'button discord-button'} href={wrappedYear ? wrappedSignIn(wrappedYear) : start}>
               {error === 'membership_required' ? 'Verify Membership' : 'Sign In with Discord'}
             </a>
           </div>
@@ -157,6 +162,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
               <a className="button button--secondary" href="/my-grr/settings">Edit Racing Profile</a>
             </div>
           </div>
+          <MyWrapped />
           <MemberDriverStats links={dashboard.links} />
           {verification}
         </>}

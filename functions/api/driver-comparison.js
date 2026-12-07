@@ -30,12 +30,14 @@ async function loadComparison({ env, request }) {
       WHERE sc.session_type='SEGMENT'
       GROUP BY sc.event_id,seg.srh_driver_id
     )
-      SELECT race.event_id AS eventId,r.srh_driver_id AS driverId,d.display_name AS driver,r.finish_position AS finish,r.start_position AS start,
+      SELECT race.event_id AS eventId,r.srh_driver_id AS driverId,COALESCE(v.display_name,d.display_name) AS driver,
+      d.display_name AS originalDriver,r.finish_position AS finish,r.start_position AS start,
       r.laps_led AS lapsLed,r.status,r.fastest_lap_time AS fastestLapTime,
       COALESCE(r.total_points,0)+COALESCE(st.stage_points,0) AS points,
       COALESCE(st.stage_points,0) AS stagePoints,
       COALESCE(st.stage_wins,0) AS stageWins
       FROM cup_sessions race JOIN cup_results r ON r.srh_race_id=race.srh_race_id JOIN cup_drivers d ON d.srh_driver_id=r.srh_driver_id
+      LEFT JOIN verified_iracing_drivers v ON v.cup_driver_key=CAST(r.srh_driver_id AS TEXT)
       LEFT JOIN stage_totals st ON st.event_id=race.event_id AND st.srh_driver_id=r.srh_driver_id
       WHERE race.session_type='RACE' ORDER BY race.event_id,r.finish_position`), env, '/api/driver-comparison', 'cup-results'),
     loadGt({ env, request: new Request(new URL('/api/gt?list=seasons', request.url)) }).then((response) => response.json()),
@@ -57,7 +59,10 @@ async function loadComparison({ env, request }) {
       , env, '/api/driver-comparison', 'indy-races'),
     observedAll(db
       .prepare(
-        'SELECT event_id AS eventId,customer_id AS customerId,driver_name AS driver,finish_position AS finish,start_position AS start,laps_led AS lapsLed,status,fastest_lap AS fastestLap,total_points AS points FROM indy_results ORDER BY event_id,finish_position',
+        `SELECT r.event_id AS eventId,r.customer_id AS customerId,COALESCE(v.display_name,r.driver_name) AS driver,
+          r.driver_name AS originalDriver,r.finish_position AS finish,r.start_position AS start,r.laps_led AS lapsLed,
+          r.status,r.fastest_lap AS fastestLap,r.total_points AS points
+          FROM indy_results r LEFT JOIN verified_iracing_drivers v ON v.customer_id=r.customer_id ORDER BY r.event_id,r.finish_position`,
       )
       , env, '/api/driver-comparison', 'indy-results'),
     observedAll(db.prepare(`SELECT r.season_id,r.customer_id,r.driver_name,r.finish_position,r.start_position,r.total_points,r.laps_led

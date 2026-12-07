@@ -20,6 +20,8 @@ import { SchedulePage } from './pages/SchedulePage'
 import { MemberPage, AccountPrivacyPage } from './pages/MemberPage'
 import { MemberAdminPage, MemberAdminSignIn } from './pages/MemberAdminPage'
 import { MemberNavigation } from './components/MemberNavigation'
+import { HomeWrapped, WrappedIndex, WrappedPersonal, WrappedPublic } from './pages/WrappedPage'
+import { WrappedAdminPage } from './pages/WrappedAdminPage'
 import { useMemberProfile } from './services/useMemberProfile'
 import type { MemberProfile } from './services/memberAccount'
 import { Seo } from './components/Seo'
@@ -150,9 +152,12 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
         Skip to content
       </a>
       <div className="header-inner">
-        <NavLink className="brand" to="/" aria-label="Grassroots Racing home">
-          <img src="/assets/branding/grr-logo.webp" alt="Grassroots Racing" />
-        </NavLink>
+        <div className="header-brand-group">
+          <NavLink className="brand" to="/" aria-label="Grassroots Racing home">
+            <img src="/assets/branding/grr-logo.webp" alt="Grassroots Racing" />
+          </NavLink>
+          <NavLink className="wrapped-header-link" to="/wrapped">Wrapped</NavLink>
+        </div>
         <nav
           id="main-navigation"
           className={open ? 'main-nav is-open' : 'main-nav'}
@@ -325,7 +330,7 @@ function League({
     </article>
   )
 }
-function Home() {
+function Home({ member }: { member: boolean }) {
   const { isActive } = useLeagueStatus()
   return (
     <>
@@ -404,6 +409,7 @@ function Home() {
           </External>
         </div>
       </section>
+      <HomeWrapped member={member} />
       <HomeGallery />
       <section className="donation-section section">
         <div className="container donation-callout">
@@ -623,7 +629,11 @@ function SiteApp() {
       <SimpaticoSplash />
       <main id="main-content" tabIndex={-1}>
         <Routes>
-          <Route index element={<Home />} />
+          <Route index element={<Home member={Boolean(member)} />} />
+          <Route path="wrapped" element={<WrappedIndex />} />
+          <Route path="wrapped/:year" element={<WrappedPersonal />} />
+          <Route path="wrapped/:year/community" element={<WrappedPublic community />} />
+          <Route path="wrapped/:year/driver/:slug" element={<WrappedPublic />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="donate" element={<DonatePage />} />
           <Route path="pages/grr-cup-series" element={<CupLandingPage />} />
@@ -659,6 +669,7 @@ function SiteApp() {
           <Route path="privacy" element={<AccountPrivacyPage />} />
           <Route path="admin" element={<AdminPage />} />
           <Route path="admin/accounts" element={<MemberAdminPage />} />
+          <Route path="admin/wrapped" element={<WrappedAdminPage />} />
           <Route path="admin/sign-in" element={<MemberAdminSignIn />} />
           <Route path="admin/indycar/:tool?" element={<IndycarAdminPage />} />
           <Route path="admin/cup/:tool?" element={<CupAdminPage />} />

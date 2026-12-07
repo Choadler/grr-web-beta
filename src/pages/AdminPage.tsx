@@ -871,6 +871,12 @@ export function AdminPage() {
         <h1 id="admin-title">Admin Dashboard</h1>
         <SponsorPopupSwitch />
         <div className="admin-dashboard-grid">
+          <Link className="admin-module" to="/admin/wrapped">
+            <span>Community</span>
+            <strong>GRR Wrapped</strong>
+            <p>Generate, preview, and launch annual driver and community recaps.</p>
+            <span className="admin-module__action">Open GRR Wrapped →</span>
+          </Link>
           <Link className="admin-module" to="/admin/accounts">
             <span>Community</span>
             <strong>Member Accounts</strong>
