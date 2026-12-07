@@ -1,3 +1,4 @@
+import { useGtSeasonClasses } from '../../services/useGtSeasonClasses'
 import { DriverProfileLink } from '../../components/DriverProfileLink'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -105,24 +106,7 @@ function useGtSeasons(scheduleOnly = false) {
   return orderSeasons(seasons)
 }
 
-function useGtSeasonClasses() {
-  const fallback = [
-    { key: 'gt3-am' as const, label: 'GT3 AM' },
-    { key: 'gt3-pro' as const, label: 'GT3 Pro' },
-    { key: 'gtp' as const, label: 'GTP' },
-  ]
-  const [classes, setClasses] = useState(fallback)
-  useEffect(() => {
-    const controller = new AbortController()
-    const season = new URLSearchParams(window.location.search).get('season')
-    fetch(`/api/gt?list=classes${season ? `&season=${encodeURIComponent(season)}` : ''}`, { signal: controller.signal, headers: { Accept: 'application/json' } })
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Class list unavailable')))
-      .then((payload: { classes?: typeof fallback }) => { if (payload.classes?.length) setClasses(payload.classes) })
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [])
-  return classes
-}
+
 
 function PageShell({
   league,
@@ -246,17 +230,17 @@ export function CupLandingPage() {
 }
 export function GtLandingPage() {
   const classes = useGtSeasonClasses()
-  const standings = classes.map((item) => ({ label: item.label, loader: gtStandings(item.key) }))
+  const standings = useMemo(() => classes?.map((item) => ({ label: item.label, loader: gtStandings(item.key) })), [classes])
   return (
     <PageShell league="gt" title="GRR GT League">
       <LinkGrid links={gtNav.slice(1)} />
-      <LeagueOverview
+      {standings ? <LeagueOverview
         standings={standings}
         results={gtRaceEvents}
         standingsHref="/pages/gt-standings"
         resultsHref="/pages/gt-race-results"
         multiClass
-      />
+      /> : <p role="status">Loading league report…</p>}
       <DiscordCallout />
     </PageShell>
   )
@@ -652,7 +636,7 @@ export const GtStandingsPage = () => {
   const classes = useGtSeasonClasses()
   const [mode, setMode] = useState<'driver' | 'team'>('driver')
   const [activeClass, setActiveClass] = useState(0)
-  const selectedClass = classes[activeClass] ?? classes[0]
+  const selectedClass = classes?.[activeClass] ?? classes?.[0]
   const selectedClassKey = selectedClass?.key
   const isTeam = mode === 'team'
   const title = `GT League ${selectedClass?.label ?? ''} ${isTeam ? 'Team' : 'Driver'} Standings`
@@ -683,7 +667,7 @@ export const GtStandingsPage = () => {
       </fieldset>
       <fieldset className="filter-group">
         <legend>GT class</legend>
-        {classes.map((item, index) => <button
+        {classes?.map((item, index) => <button
           className={index === activeClass ? 'filter-button is-active' : 'filter-button'}
           type="button"
           key={item.key}
@@ -695,6 +679,8 @@ export const GtStandingsPage = () => {
       </fieldset>
     </div>
     {!isTeam && <p className="standings-legend">Drop(s) shows the round and points removed from each driver’s total. An absence counts as 0 points.</p>}
+    {!classes && <p role="status">Loading GT classes…</p>}
+    {classes?.length === 0 && <EmptyState title="No classes listed for this season" />}
     {selectedClass && standingsLoader && <LiveDataTable
       key={`${mode}-${selectedClass.key}`}
       title={title}

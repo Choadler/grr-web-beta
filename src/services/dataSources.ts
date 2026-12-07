@@ -77,7 +77,7 @@ async function cupInHouse(signal: AbortSignal): Promise<CupPublicPayload | null>
   }
 }
 
-const gtClassKey = { am: 'gt3-am', pro: 'gt3-pro', gtp: 'gtp', 'gt3-am': 'gt3-am', 'gt3-pro': 'gt3-pro' } as const
+const legacyGtKey = (key: string) => key === 'am' ? 'gt3-am' : key === 'pro' ? 'gt3-pro' : key
 
 function addBehindLeader(result: DataResult): DataResult {
   const leaderPoints = result.rows.reduce(
@@ -280,10 +280,10 @@ export const gtRaceEvents: RaceEventsLoader = async (signal) => {
 }
 
 export const gtStandings =
-  (classKey: keyof typeof gtClassKey): DataLoader =>
+  (classKey: string): DataLoader =>
   async (signal) => {
     const local = await gtInHouse(signal)
-    const rows = local?.standings?.[gtClassKey[classKey]]
+    const rows = local.standings?.[classKey] ?? local.standings?.[legacyGtKey(classKey)]
     const completed = local.season?.isComplete === true || Number(local.season?.isComplete) === 1
     const allChampions = (local.classes ?? []).flatMap((item) => {
       const winner = local.standings?.[String(item.key)]?.find((row) => Number((row as TableRow).rank) === 1) as TableRow | undefined
@@ -296,10 +296,10 @@ export const gtStandings =
     return { ...result, championship: championship(local.season, allChampions) }
   }
 export const gtTeamStandings =
-  (classKey: keyof typeof gtClassKey): DataLoader =>
+  (classKey: string): DataLoader =>
   async (signal) => {
     const local = await gtInHouse(signal)
-    const rows = local?.teamStandings?.[gtClassKey[classKey]]
+    const rows = local.teamStandings?.[classKey] ?? local.teamStandings?.[legacyGtKey(classKey)]
     const allChampions = (local.classes ?? []).flatMap((item) => {
       const winner = local.standings?.[String(item.key)]?.find((row) => Number((row as TableRow).rank) === 1) as TableRow | undefined
       return winner?.driver ? [{ driver: String(winner.driver), label: `${item.label ?? item.key} Champion`, classKey: String(item.key) }] : []

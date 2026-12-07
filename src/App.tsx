@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import './styles/donate.css'
 import { LeagueStatusProvider } from './components/LeagueStatusProvider'
 import { useLeagueStatus } from './services/leagueStatus'
 import { currentSiteAssets, externalLinks, navigation } from './config/site'
 
+import { useGtSeasonClasses } from './services/useGtSeasonClasses'
 import { LeagueCountdown } from './components/league/LeagueCountdown'
 import { ChampionshipLeaders } from './components/league/ChampionshipLeaders'
 import { cupSchedule, cupStandings, gtSchedule, gtStandings, indySchedule, indyStandings } from './services/dataSources'
@@ -330,6 +331,13 @@ function League({
     </article>
   )
 }
+function GtChampionshipLeaders() {
+  const classes = useGtSeasonClasses()
+  const sources = useMemo(() => classes?.map(item => ({ label: item.label, loader: gtStandings(item.key) })), [classes])
+  return sources?.length ? <ChampionshipLeaders sources={sources} /> :
+    <p className="championship-leaders" role="status">{classes ? 'No classes listed for this season.' : 'Loading standings…'}</p>
+}
+
 function Home({ member }: { member: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -392,15 +400,7 @@ function Home({ member }: { member: boolean }) {
           href="/pages/gt-league"
           image="/assets/home/gt-league.webp"
           alt="GRR GT League racing"
-          leaders={
-            <ChampionshipLeaders
-              sources={[
-                { label: 'GT3 AM', loader: gtStandings('am') },
-                { label: 'GT3 Pro', loader: gtStandings('pro') },
-                { label: 'GTP', loader: gtStandings('gtp') },
-              ]}
-            />
-          }
+          leaders={<GtChampionshipLeaders />}
           countdown={<LeagueCountdown loader={gtSchedule} />}
         />}
         {isActive('indycar') && <League
