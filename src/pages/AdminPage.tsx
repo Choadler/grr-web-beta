@@ -1,3 +1,4 @@
+import { useAdminSave } from '../components/admin/useAdminSave'
 import { SponsorPopupSwitch } from '../components/admin/SponsorPopupSwitch'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
@@ -215,29 +216,28 @@ function SeasonEditor({
   const [copyFrom, setCopyFrom] = useState('')
   const [copy, setCopy] = useState({ settings: true, schedule: false })
   const isNew = !state.seasons.some((item) => item.id === season.id)
-  const [busy, setBusy] = useState(false)
-  const save = async () => {
-    setBusy(true)
+  const { busy, saveError, runSave } = useAdminSave()
+  const save = () => runSave(async () => {
     await mutateIndyAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
     await refresh('Season saved.')
-    setBusy(false)
-  }
-  const activate = async (item: IndySeason) => {
+  })
+  const activate = (item: IndySeason) => {
     if (!confirm(`Set ${item.name} as the active public IndyCar season?`)) return
-    setBusy(true)
-    await mutateIndyAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
-    setSeason({ ...item, status: 'active' })
-    await refresh(`${item.name} is now the active IndyCar season.`)
-    setBusy(false)
+    void runSave(async () => {
+      await mutateIndyAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
+      setSeason({ ...item, status: 'active' })
+      await refresh(`${item.name} is now the active IndyCar season.`)
+    })
   }
   return (
     <AdminSection eyebrow="Season control" title="IndyCar season" {...section}>
+      {saveError && <p className="admin-notice admin-notice--error" role="alert">{saveError}</p>}
       <div className="admin-season-picker">
         <div><strong>Season Manager</strong><p>Select a season to edit or choose which season is public.</p></div>
         <button
           className="button button--secondary"
           type="button"
-          disabled={isNew}
+          disabled={busy || isNew}
           onClick={() => {
             setSeason(newSeason())
             setCopyFrom('')
@@ -246,7 +246,7 @@ function SeasonEditor({
           {isNew ? 'Creating New Season' : '+ Create New Season'}
         </button>
       </div>
-      {state.seasons.length ? <div className="admin-table-wrap"><table className="admin-table admin-season-list">
+      {state.seasons.length ? <div className="admin-table-wrap" role="region" aria-label="IndyCar seasons" tabIndex={0}><table className="admin-table admin-season-list">
         <thead><tr><th className="table-name-cell">Season</th><th>Status</th><th>Race Time</th><th>Actions</th></tr></thead>
         <tbody>{state.seasons.map((item) => <tr className={!isNew && item.id === season.id ? 'is-selected' : undefined} key={item.id}>
           <td className="table-name-cell"><strong>{item.name}</strong></td><td><span className={`admin-season-status admin-season-status--${item.status}`}>{item.status}</span></td><td>{item.raceTime} · {item.timezone}</td>

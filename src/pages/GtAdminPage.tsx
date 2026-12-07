@@ -1,3 +1,4 @@
+import { useAdminSave } from '../components/admin/useAdminSave'
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { SportingCodeAdmin } from '../components/admin/SportingCodeAdmin'
@@ -94,23 +95,28 @@ function SeasonEditor({
   const [copyFrom, setCopyFrom] = useState('')
   const [copy, setCopy] = useState({ drivers: true, teams: true, schedule: false, settings: true })
   const isNew = !state.seasons.some((item) => item.id === season.id)
-  const [busy, setBusy] = useState(false)
-  const activate = async (item: GtSeason) => {
+  const { busy, saveError, runSave } = useAdminSave()
+  const save = () => runSave(async () => {
+    await mutateGtAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
+    await refresh('GT season saved.')
+  })
+  const activate = (item: GtSeason) => {
     if (!confirm(`Set ${item.name} as the active public GT season?`)) return
-    setBusy(true)
-    await mutateGtAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
-    setSeason({ ...item, status: 'active' })
-    await refresh(`${item.name} is now the active GT season.`)
-    setBusy(false)
+    void runSave(async () => {
+      await mutateGtAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
+      setSeason({ ...item, status: 'active' })
+      await refresh(`${item.name} is now the active GT season.`)
+    })
   }
   return (
     <Section title="GT League season" eyebrow="Season control" {...control}>
+      {saveError && <p className="admin-notice admin-notice--error" role="alert">{saveError}</p>}
       <div className="admin-season-picker">
         <div><strong>Season Manager</strong><p>Select a season to edit or choose which season is public.</p></div>
         <button
           className="button button--secondary"
           type="button"
-          disabled={isNew}
+          disabled={busy || isNew}
           onClick={() => {
             setSeason(newSeason())
             setCopyFrom('')
@@ -119,7 +125,7 @@ function SeasonEditor({
           {isNew ? 'Creating New Season' : '+ Create New Season'}
         </button>
       </div>
-      {state.seasons.length ? <div className="admin-table-wrap"><table className="admin-table admin-season-list">
+      {state.seasons.length ? <div className="admin-table-wrap" role="region" aria-label="GT seasons" tabIndex={0}><table className="admin-table admin-season-list">
         <thead><tr><th className="table-name-cell">Season</th><th>Status</th><th>Race Time</th><th>Actions</th></tr></thead>
         <tbody>{state.seasons.map((item) => <tr className={!isNew && item.id === season.id ? 'is-selected' : undefined} key={item.id}>
           <td className="table-name-cell"><strong>{item.name}</strong></td><td><span className={`admin-season-status admin-season-status--${item.status}`}>{item.status}</span></td><td>{item.raceTime} · {item.timezone}</td>
@@ -200,12 +206,7 @@ function SeasonEditor({
         className="button"
         type="button"
         disabled={busy || !season.name}
-        onClick={async () => {
-          setBusy(true)
-          await mutateGtAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
-          await refresh('GT season saved.')
-          setBusy(false)
-        }}
+        onClick={() => void save()}
       >
         {busy ? 'Saving…' : 'Save season'}
       </button>
@@ -526,7 +527,7 @@ function AssignmentsEditor({
       <p>
         {visibleRows.length} of {rows.length} drivers shown
       </p>
-      <div className="admin-table-wrap">
+      <div className="admin-table-wrap" role="region" aria-label="Driver assignments" tabIndex={0}>
         <table className="admin-table">
           <thead>
             <tr>

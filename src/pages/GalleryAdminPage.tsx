@@ -135,6 +135,7 @@ export function GalleryAdminPage() {
               className={filter === value ? 'filter-button is-active' : 'filter-button'}
               type="button"
               key={value}
+              aria-pressed={filter === value}
               onClick={() => setFilter(value)}
             >
               {value}
