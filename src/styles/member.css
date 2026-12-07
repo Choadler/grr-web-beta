@@ -779,12 +779,20 @@
   align-items: center;
 }
 
-.public-driver-profile h1 {
+.member-page .public-driver-profile h1 {
   margin: .2rem 0 .35rem;
   font-size: clamp(1.65rem, 5vw, 3.45rem);
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 480px) {
+  .public-driver-profile .member-identity {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .public-driver-profile .member-identity > img,
+  .public-driver-profile .public-driver-initials { width: 52px; height: 52px; }
+}
 .public-driver-profile .member-identity > div {
   min-width: 0;
 }

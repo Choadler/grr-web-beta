@@ -88,15 +88,16 @@
 .wrapped-story-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .4rem 1rem; }
 .wrapped-story-top p { margin: 0; }
 .wrapped-story-top span { color: #d0d5c8; font-size: .86rem; }
+.wrapped-story:focus-visible { outline: 2px solid var(--wrapped-accent); outline-offset: 2px; }
 .wrapped-story progress, .wrapped-admin-card progress { width: 100%; height: 6px; display: block; margin-block: .8rem; accent-color: var(--wrapped-accent, #baf73a); }
-.wrapped-stage { --wrapped-photo: url('/assets/home/cup-series.webp'); height: clamp(190px, calc(100svh - 180px), 620px); position: relative; display: flex; align-items: end; isolation: isolate; overflow: hidden; touch-action: pan-y; border-bottom: 1px solid #707a63; }
+.wrapped-stage { --wrapped-photo: url('/assets/home/cup-series.webp'); min-height: clamp(190px, calc(100svh - 180px), 620px); position: relative; display: flex; align-items: end; isolation: isolate; overflow: hidden; touch-action: pan-y; border-bottom: 1px solid #707a63; }
 .wrapped-stage--gt { --wrapped-photo: url('/assets/home/gt-league.webp'); }
 .wrapped-stage--indycar { --wrapped-photo: url('/assets/home/indycar.webp'); }
 .wrapped-stage-photos { display: flex; position: absolute; inset: 0; z-index: -2; opacity: .6; }
 .wrapped-stage-photos > div { flex: 1 1 0; min-width: 0; background: var(--wrapped-photo) center center / cover; }
 .wrapped-stage-photos img { width: 100%; height: 100%; object-fit: cover; }
 .wrapped-stage::after { content: ''; z-index: -1; position: absolute; inset: 0; background: linear-gradient(180deg, #141a1000 0%, #141a10ed 72%); }
-.wrapped-reveal { box-sizing: border-box; padding: clamp(.8rem, 3vw, 2.75rem); width: 100%; transform: scale(var(--wrapped-fit, 1)); transform-origin: center bottom; animation: wrapped-reveal .3s ease-out both; }
+.wrapped-reveal { box-sizing: border-box; padding: clamp(.8rem, 3vw, 2.75rem); width: 100%; min-width: 0; overflow-wrap: anywhere; animation: wrapped-reveal .3s ease-out both; }
 @keyframes wrapped-reveal { from { opacity: 0; } to { opacity: 1; } }
 .wrapped-driver { display: flex; align-items: center; gap: .7rem; color: #f7f7e9; font-weight: 800; font-size: clamp(.9rem, 2vw, 1.25rem); margin-bottom: .6rem; overflow-wrap: anywhere; }
 .wrapped-portrait {
@@ -140,7 +141,7 @@
 .wrapped-bars > div { display: grid; grid-template-columns: minmax(4rem, auto) 1fr max-content; gap: .6rem; align-items: center; }
 .wrapped-bars meter { width: 100%; accent-color: var(--wrapped-accent); }
 .wrapped-stage .wrapped-bars { display: grid; gap: .45rem; }
-.wrapped-stage .wrapped-bars > div { grid-template-columns: clamp(5.3rem, 19vw, 8rem) minmax(0, 1fr) minmax(4rem, max-content); }
+.wrapped-stage .wrapped-bars > div { grid-template-columns: clamp(5.3rem, 19vw, 8rem) minmax(0, 1fr) minmax(4rem, auto); }
 .wrapped-stage .wrapped-bars strong { text-align: right; font-variant-numeric: tabular-nums; }
 .wrapped-stage .wrapped-bars meter::-webkit-meter-optimum-value { background: var(--wrapped-accent); }
 .wrapped-summary { list-style: none; padding-left: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
@@ -172,7 +173,7 @@
     min-height: 0;
     background-image: linear-gradient(90deg, #151b12f7 0%, #151b12c4 100%), url('/assets/home/cup-series.webp');
   }
-  .wrapped-stage { height: clamp(190px, calc(100svh - 205px), 620px); }
+  .wrapped-stage { min-height: clamp(190px, calc(100svh - 205px), 620px); }
   .wrapped-stage .wrapped-breakdown li { padding-block: .45rem; gap: .15rem .55rem; grid-template-columns: minmax(4.25rem, 1fr) minmax(0, 2fr); }
   .wrapped-summary--frame { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wrapped-banner .wrapped-controls .button { width: 100%; text-align: center; }

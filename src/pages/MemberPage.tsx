@@ -139,7 +139,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
           <section className="member-panel" aria-labelledby="privacy-settings-title">
             <h2 id="privacy-settings-title">Privacy &amp; Account Data</h2>
             <p><a href="/privacy">Account Data and Privacy</a></p>
-            {confirmDeletion ? <><p>Submitting this request signs you out and disables account access. Your racing records remain available.</p><div className="member-actions"><button className="button" disabled={busy} onClick={() => void action('/delete', { confirm: true }, 'Account deletion requested.')}>Confirm Deletion Request</button><button className="button button--secondary" onClick={() => setConfirmDeletion(false)}>Cancel</button></div></> :
+            {confirmDeletion ? <><p>Submitting this request signs you out and disables account access. Your racing records remain available.</p><div className="member-actions"><button className="button button--danger" disabled={busy} onClick={() => void action('/delete', { confirm: true }, 'Account deletion requested.')}>{busy ? 'Submitting request…' : 'Confirm Deletion Request'}</button><button className="button button--secondary" onClick={() => setConfirmDeletion(false)}>Cancel</button></div></> :
               <button className="button button--secondary" onClick={() => setConfirmDeletion(true)}>Request Account Deletion</button>}
           </section>
         </> : <>

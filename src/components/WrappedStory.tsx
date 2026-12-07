@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { reportWrapped, wrappedSignIn, wrappedSlideValue } from '../services/wrapped'
@@ -50,10 +50,8 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
   const [exporting, setExporting] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [photos, setPhotos] = useState<Partial<Record<GalleryLeague, GalleryPhoto[]>>>({})
-  const pointer = useRef<number | null>(null)
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const completed = useRef(false)
-  const stage = useRef<HTMLDivElement>(null)
-  const reveal = useRef<HTMLDivElement>(null)
   const deck = useMemo<WrappedFrame[]>(() => {
     const slides = recap.slides.flatMap<WrappedFrame>((slide) => {
       const rows = slide.rows
@@ -80,18 +78,6 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
   const intro = personalIntro || (index === 0 && current?.title === 'GRR Community Wrapped')
   const lastSlide = index === last
   const backgrounds = slideLeagues(current, recap)
-
-  useLayoutEffect(() => {
-    const content = reveal.current
-    const viewport = stage.current
-    if (!content || !viewport) return
-    const fit = () => content.style.setProperty('--wrapped-fit', String(Math.min(1, viewport.clientHeight / Math.max(content.scrollHeight, 1))))
-    fit()
-    const observer = new ResizeObserver(fit)
-    observer.observe(content)
-    observer.observe(viewport)
-    return () => observer.disconnect()
-  }, [index, frame])
 
   useEffect(() => {
     let active = true
@@ -165,10 +151,12 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
   const finishSwipe = (event: PointerEvent) => {
     const start = pointer.current
     pointer.current = null
-    if (start !== null && Math.abs(event.clientX - start) > 55) go(event.clientX < start ? 1 : -1)
+    if (!start || start.id !== event.pointerId) return
+    const dx = event.clientX - start.x
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(event.clientY - start.y)) go(dx < 0 ? 1 : -1)
   }
 
-  return <section className={'wrapped-story wrapped-theme-' + recap.config.theme} aria-label={recap.year + ' GRR Wrapped'}
+  return <section tabIndex={0} className={'wrapped-story wrapped-theme-' + recap.config.theme} aria-label={recap.year + ' GRR Wrapped'}
     onKeyDown={(event) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -181,8 +169,8 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
       <span>{recap.config.start} to {recap.config.cutoff} ET</span>
     </div>
     <progress value={index + 1} max={last + 1} aria-label="Recap progress" />
-    <div ref={stage} className={'wrapped-stage wrapped-stage--' + (current?.league ?? 'community') + (intro ? ' wrapped-stage--intro' : '')} onPointerDown={(event) => {
-      if (event.pointerType === 'touch') pointer.current = event.clientX
+    <div className={'wrapped-stage wrapped-stage--' + (current?.league ?? 'community') + (intro ? ' wrapped-stage--intro' : '')} onPointerDown={(event) => {
+      if (event.isPrimary && event.pointerType === 'touch') pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
     }} onPointerCancel={() => { pointer.current = null }} onPointerUp={finishSwipe}>
       <div className="wrapped-stage-photos" aria-hidden="true">
         {backgrounds.map((league) => {
@@ -194,7 +182,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
           </div>
         })}
       </div>
-      <div ref={reveal} key={index} className="wrapped-reveal" aria-live="polite" aria-atomic="true">
+      <div key={index} className="wrapped-reveal">
         <div className="wrapped-driver">
           {(recap.avatar || personalIntro) && <WrappedPortrait key={recap.avatar} avatar={recap.avatar} name={recap.name} />}
           <span>{recap.name}</span>
@@ -221,7 +209,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
     </div>
     <div className="wrapped-controls">
       <button className="button button--secondary" disabled={index === 0} onClick={() => go(-1)}>Previous</button>
-      <span>{index + 1} / {last + 1}</span>
+      <span role="status" aria-atomic="true">{index + 1} / {last + 1}<span className="sr-only">, {current?.title ?? 'Recap summary'}</span></span>
       {lastSlide ? <button className="button" onClick={() => { setPlay(false); setIndex(0) }}>Replay</button> :
         <button className="button" onClick={() => go(1)}>{intro ? 'Start recap' : 'Next'}</button>}
       {motion && <button className="button button--secondary" disabled={lastSlide} onClick={() => setPlay(!play)}>{play ? 'Pause' : 'Autoplay'}</button>}

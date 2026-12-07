@@ -92,7 +92,7 @@ export function DriverProfilePage({ driverName }: { driverName?: string }) {
           Copy this public profile link
           <input type="url" readOnly value={publicUrl.href} onFocus={(event) => event.currentTarget.select()} />
         </label>}
-        {!profile && (name && !current ? <p role="status">Loading driver profile…</p> : <p>Driver profile unavailable.</p>)}
+        {!profile && (name && !current ? <p role="status">Loading driver profile…</p> : <p>{name ? 'Driver profile unavailable.' : 'Search by driver name to view racing history.'}</p>)}
       </div>
       {driverName !== undefined ? <MyWrapped /> : profile && <DriverWrapped identities={profile.records.map(({ league, driver_key }) => (league === 'cup' ? 'cup:' : 'ir:') + driver_key)} />}
       {profile && profile.records.length > 0 && <MemberDriverStats links={profile.records} history={history} publicProfile />}

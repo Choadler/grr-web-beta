@@ -47,10 +47,18 @@ export async function wrappedPng(recap: WrappedRecap, slide: WrappedSlide | unde
   ctx.fillRect(0, 0, width, height)
   ctx.fillStyle = accent
   ctx.fillRect(0, 0, width, 16)
-  if (logo) ctx.drawImage(logo, pad, pad, 140, 140 * logo.naturalHeight / logo.naturalWidth)
+  if (logo) {
+    const ratio = logo.naturalWidth / logo.naturalHeight
+    const logoWidth = Math.min(140, height * .105 * ratio)
+    ctx.drawImage(logo, pad, Math.min(pad, height * .045), logoWidth, logoWidth / ratio)
+  }
   text(recap.year + ' GRR WRAPPED', pad, height * .21, width * .037, width - 2 * pad, accent, 1)
-  text(recap.name.toUpperCase(), pad, height * .32, width * .068, width - 2 * pad - (avatar ? 200 : 0), '#f7f7e9')
-  if (avatar) ctx.drawImage(avatar, width - pad - 158, height * .205, 158, 158)
+  text(recap.name.toUpperCase(), pad, height * .32, Math.min(width * .068, height * .09), width - 2 * pad - (avatar ? 200 : 0), '#f7f7e9')
+  if (avatar) {
+    const side = Math.min(avatar.naturalWidth, avatar.naturalHeight)
+    ctx.drawImage(avatar, (avatar.naturalWidth - side) / 2, (avatar.naturalHeight - side) / 2, side, side,
+      width - pad - 158, height * .205, 158, 158)
+  }
   ctx.fillStyle = '#515d3d'
   ctx.fillRect(pad, height * .46, width - 2 * pad, 3)
   if (slide) {
