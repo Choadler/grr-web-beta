@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import './styles/donate.css'
 import { LeagueStatusProvider } from './components/LeagueStatusProvider'
@@ -331,13 +331,24 @@ function League({
   )
 }
 function Home({ member }: { member: boolean }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [playing, setPlaying] = useState(false)
+  const [playable, setPlayable] = useState(false)
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReducedMotion(media.matches)
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const { isActive } = useLeagueStatus()
   return (
     <>
       <section className="hero" aria-labelledby="home-title">
-        <video autoPlay muted loop playsInline preload="metadata">
+        {!reducedMotion && <video ref={video} autoPlay muted loop playsInline preload="metadata" aria-hidden="true"
+          onCanPlay={() => setPlayable(true)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}>
           <source src={currentSiteAssets.heroVideo} type="video/mp4" />
-        </video>
+        </video>}
         <div className="hero-overlay">
           <div className="container">
             <div className="hero__content">
@@ -357,6 +368,10 @@ function Home({ member }: { member: boolean }) {
               <External className="button button--outline" href={externalLinks.youtube}>
                 Watch GT on YouTube
               </External>
+              {!reducedMotion && playable && <button className="button button--outline" type="button" onClick={() => {
+                if (video.current?.paused) void video.current.play().catch(() => setPlaying(false))
+                else video.current?.pause()
+              }}>{playing ? 'Pause video' : 'Play video'}</button>}
             </div>
           </div>
         </div>

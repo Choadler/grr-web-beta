@@ -34,7 +34,7 @@ export function SponsorMarquee() {
               <span className="sponsor-marquee__group" key={group}>
                 {Array.from({ length: loop.copies }, (_, copy) => (
                   <span className="sponsor-marquee__message" key={copy} ref={group === 0 && copy === 0 ? messageRef : undefined}>
-                    <img className="sponsor-marquee__logo" src="/assets/simpatico/simpatico-marquee.png" alt="" width="4139" height="3326" />
+                    <img className="sponsor-marquee__logo" src="/assets/simpatico/simpatico-marquee-204.webp" alt="" width="204" height="164" />
                     <strong>Simpatico Sim Shop</strong><span>– Proud Sponsor of GRR –</span>
                     <span>Use Code <strong>"GRASSROOTS"</strong> for 5% off at Checkout</span>
                     <span className="sponsor-marquee__separator">◆</span>

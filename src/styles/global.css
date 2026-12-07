@@ -2356,7 +2356,7 @@ button:focus-visible {
     display: none;
   }
   .hero {
-    background: #111;
+    background: #111 url('/assets/home/cup-series.webp') center / cover;
   }
 }
 
