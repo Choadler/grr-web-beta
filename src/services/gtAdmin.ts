@@ -21,10 +21,10 @@ import { adminFetch } from './adminSession'
 
 const endpoint = '/admin/api/gt'
 const storageKey = 'grr-gt-admin-preview-v1'
-export const gtClasses: { key: GtClassKey; label: string }[] = [
-  { key: 'gt3-am', label: 'GT3 AM' },
-  { key: 'gt3-pro', label: 'GT3 Pro' },
-  { key: 'gtp', label: 'GTP' },
+export const gtClasses: Omit<GtSeasonClass, 'sortOrder'>[] = [
+  { key: 'gt3-am', label: 'GT3 AM', vehicleCategory: 'GT3' },
+  { key: 'gt3-pro', label: 'GT3 Pro', vehicleCategory: 'GT3' },
+  { key: 'gtp', label: 'GTP', vehicleCategory: 'GTP' },
 ]
 export const defaultGtPoints: GtPointsConfig = {
   positions: Array.from({ length: 40 }, (_, index) => ({ position: index + 1, points: 0 })),
@@ -233,7 +233,24 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     const data = record(body)
     const action = data.action
     if (method === 'GET') return state as T
-    if (action === 'saveSeason') {
+    if (action === 'saveClassPresentation') {
+      const seasonId = String(data.seasonId)
+      const season = state.seasons.find((entry) => entry.id === seasonId)
+      if (!season || season.status === 'archived' || season.isComplete)
+        throw new Error('Class settings are locked for this season.')
+      const existing = gtClassesForSeason(state, seasonId)
+      const entries = (data.classes as GtSeasonClass[]).map((entry) => ({ ...entry, label: entry.label.trim() }))
+      if (entries.some(({ label, color }) => !label || label.length > 100 || (color !== null && !/^#[0-9a-f]{6}$/i.test(color ?? ''))) ||
+        new Set(entries.map(({ label }) => label.toLowerCase())).size !== entries.length)
+        throw new Error('Enter unique class names and valid colors.')
+      const byKey = new Map(existing.map((entry) => [entry.key, entry]))
+      if (entries.length !== byKey.size || new Set(entries.map(({ key }) => key)).size !== byKey.size ||
+        entries.some(({ key }) => !byKey.has(key)))
+        throw new Error('The season class list changed. Reload the page and try again.')
+      state.classes[seasonId] = entries.map(({ key, label, color }, index) => ({
+        ...byKey.get(key)!, label, color, sortOrder: index + 1,
+      }))
+    } else if (action === 'saveSeason') {
       const item = data.season as GtSeason
       const isNew = !state.seasons.some((season) => season.id === item.id)
       const current = state.seasons.find((season) => season.id === item.id)

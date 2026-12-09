@@ -6,7 +6,7 @@ import { GtScheduleLogoEditor } from '../components/admin/GtScheduleLogoEditor'
 import { LeagueAdminNav, type LeagueAdminTool } from '../components/admin/LeagueAdminNav'
 import { ImportSourceViewer, type ImportSource } from '../components/admin/ImportSourceViewer'
 import { GtDiscordAnnouncements } from '../components/admin/GtDiscordAnnouncements'
-import { defaultGtPoints, gtClassesForSeason, loadGtAdmin, loadGtImportSource, mutateGtAdmin, prepareGtAdminState } from '../services/gtAdmin'
+import { defaultGtPoints, gtClasses, gtClassesForSeason, loadGtAdmin, loadGtImportSource, mutateGtAdmin, prepareGtAdminState } from '../services/gtAdmin'
 import { parseGtResultJson } from '../services/gtImport'
 import { normalizeGtDriverName } from '../config/gtRoster'
 import { canonicalGtCarName, gtCarNames } from '../config/gtCars'
@@ -326,6 +326,84 @@ function PointsEditor({
       </button>
     </Section>
   )
+}
+
+function ClassSettings({ state, season, refresh }: {
+  state: GtAdminState
+  season: GtSeason
+  refresh: (message: string, savedState?: GtAdminState) => Promise<void>
+}) {
+  const saved = state.classes[season.id] ?? []
+  const [draft, setDraft] = useState(saved)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  const locked = season.isComplete || season.status === 'archived'
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  const move = (index: number, direction: number) => {
+    const next = [...draft]
+    const target = index + direction
+    if (target < 0 || target >= next.length) return
+    const entry = next[index]
+    next[index] = next[target]
+    next[target] = entry
+    setDraft(next)
+  }
+  return <Section title="Class Settings" eyebrow="Competition" standalone>
+    {locked && <p className="admin-notice">Class settings are locked for completed and archived seasons.</p>}
+    {!draft.length && <p className="admin-notice">This season has no saved class definitions.</p>}
+    {error && <p className="admin-notice admin-notice--error" role="alert">{error}</p>}
+    {draft.length > 0 && <form className="admin-class-settings" onSubmit={async (event) => {
+      event.preventDefault()
+      setSaving(true)
+      setError('')
+      try {
+        const next = await mutateGtAdmin({
+          action: 'saveClassPresentation',
+          seasonId: season.id,
+          classes: draft.map(({ key, label, color }) => ({ key, label, color: color ?? null })),
+        })
+        setDraft(next.classes[season.id] ?? [])
+        await refresh('Class settings saved.', next)
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Could not save class settings.')
+      } finally {
+        setSaving(false)
+      }
+    }}>
+      {draft.map((entry, index) => {
+        const count = state.assignments.filter((driver) =>
+          driver.seasonId === season.id && driver.classKey === entry.key && driver.active !== false,
+        ).length
+        return <fieldset className="admin-form-grid" key={entry.key} disabled={locked || saving}>
+          <legend>{index + 1}. {entry.label}</legend>
+          <label>Class Name<input required maxLength={100} value={entry.label}
+            onChange={(event) => setDraft(draft.map((item) => item.key === entry.key
+              ? { ...item, label: event.target.value } : item))} /></label>
+          <label>Class Color<input type="color" value={entry.color ?? '#a3e635'}
+            onChange={(event) => setDraft(draft.map((item) => item.key === entry.key
+              ? { ...item, color: event.target.value } : item))} /></label>
+          <p>{entry.vehicleCategory ?? gtClasses.find((item) => item.key === entry.key)?.vehicleCategory} · {count} assigned {count === 1 ? 'driver' : 'drivers'}</p>
+          <div className="admin-form-actions">
+            <button className="button button--secondary button--compact" type="button" disabled={index === 0} onClick={() => move(index, -1)}
+              aria-label={`Move ${entry.label} up`}>Move up</button>
+            <button className="button button--secondary button--compact" type="button" disabled={index === draft.length - 1} onClick={() => move(index, 1)}
+              aria-label={`Move ${entry.label} down`}>Move down</button>
+          </div>
+        </fieldset>
+      })}
+      <div className="admin-form-actions">
+        <button className="button" disabled={locked || saving || !dirty}>{saving ? 'Saving…' : 'Save class settings'}</button>
+        <button className="button button--secondary" type="button" disabled={saving || !dirty} onClick={() => setDraft(saved)}>Reset changes</button>
+        {dirty && <span role="status">Unsaved changes</span>}
+      </div>
+    </form>}
+  </Section>
 }
 
 function AssignmentsEditor({
@@ -1616,6 +1694,7 @@ function Importer({
 const gtAdminTools: LeagueAdminTool[] = [
   { path: 'sporting-code', eyebrow: 'Published rules', title: 'Sporting Code', description: 'Edit, preview, publish, and restore the GT sporting code.' },
   { path: 'seasons', eyebrow: 'Season control', title: 'Seasons', description: 'Create seasons, choose the active season, and manage race timing.' },
+  { path: 'classes', eyebrow: 'Competition', title: 'Class Settings', description: 'Manage class names, identification colors, and display order.' },
   { path: 'assignments', eyebrow: 'Driver roster', title: 'Driver Assignments', description: 'Assign drivers to classes, teams, and cars.' },
   { path: 'teams', eyebrow: 'Team roster', title: 'Teams', description: 'Create teams and manage their class, car, and membership.' },
   { path: 'points', eyebrow: 'Scoring', title: 'Points', description: 'Configure standard and endurance race points and bonuses.' },
@@ -1695,6 +1774,7 @@ export function GtAdminPage() {
         </div></section> : null}
         {tool === 'sporting-code' ? <SportingCodeAdmin league="gt" /> : null}
         {tool === 'seasons' ? <SeasonEditor key={selectedSeason?.id} state={state} seasonId={selectedSeason?.id} refresh={refresh} standalone /> : null}
+        {selectedSeason && tool === 'classes' ? <ClassSettings key={selectedSeason.id} state={state} season={selectedSeason} refresh={refresh} /> : null}
         {selectedSeason && tool === 'assignments' ? <AssignmentsEditor key={`assignments-${selectedSeason.id}`} state={state} seasonId={selectedSeason.id} refresh={refresh} standalone /> : null}
         {selectedSeason && tool === 'teams' ? <TeamsEditor key={`teams-${selectedSeason.id}`} state={state} seasonId={selectedSeason.id} refresh={refresh} standalone /> : null}
         {selectedSeason && tool === 'points' ? <PointsEditor key={`points-${selectedSeason.id}`} state={state} seasonId={selectedSeason.id} refresh={refresh} standalone /> : null}

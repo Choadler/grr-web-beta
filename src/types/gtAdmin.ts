@@ -1,7 +1,13 @@
 export type GtClassKey = 'gt3-am' | 'gt3-pro' | 'gtp'
 export type GtRaceFormat = 'standard' | 'endurance'
 export type GtSeasonStatus = 'draft' | 'active' | 'archived'
-export type GtSeasonClass = { key: GtClassKey; label: string; sortOrder: number }
+export type GtSeasonClass = {
+  key: GtClassKey
+  label: string
+  sortOrder: number
+  vehicleCategory?: 'GT3' | 'GTP' | null
+  color?: string | null
+}
 
 export type GtSeason = {
   id: string

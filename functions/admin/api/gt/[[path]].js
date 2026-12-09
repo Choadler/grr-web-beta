@@ -14,7 +14,7 @@ async function state(db) {
         'SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone,drop_weeks AS dropWeeks,drop_start_round AS dropStartRound,legacy_roster_fallback AS legacyRosterFallback FROM gt_seasons ORDER BY created_at DESC',
       )
       .all(),
-    db.prepare('SELECT season_id,class_key,label,sort_order FROM gt_season_classes ORDER BY season_id,sort_order').all(),
+    db.prepare('SELECT season_id,class_key,label,sort_order,vehicle_category,color FROM gt_season_classes ORDER BY season_id,sort_order').all(),
     db.prepare('SELECT season_id,format_key,config_json FROM gt_format_points_configs').all(),
     db
       .prepare(
@@ -50,7 +50,7 @@ async function state(db) {
     (configs[row.season_id] ??= {})[row.format_key] = JSON.parse(row.config_json)
   const classesBySeason = {}
   for (const row of seasonClasses.results)
-    (classesBySeason[row.season_id] ??= []).push({ key: row.class_key, label: row.label, sortOrder: row.sort_order })
+    (classesBySeason[row.season_id] ??= []).push({ key: row.class_key, label: row.label, sortOrder: row.sort_order, vehicleCategory: row.vehicle_category, color: row.color })
   const byEvent = {}
   for (const row of results.results) (byEvent[row.eventId] ??= []).push({ ...row, car: canonicalGtCarName(row.car) })
   return {
@@ -199,7 +199,37 @@ export async function onRequestPost(context) {
   const db = env.INDYCAR_DB
   const body = await request.json()
   try {
-    if (body.action === 'saveSeason') {
+    if (body.action === 'saveClassPresentation') {
+      if (typeof body.seasonId !== 'string' || !body.seasonId)
+        return json({ error: 'Choose a GT season.' }, 400)
+      const entries = Array.isArray(body.classes) ? body.classes.map((row) => ({
+        key: typeof row?.key === 'string' ? row.key : '',
+        label: typeof row?.label === 'string' ? row.label.trim() : '',
+        color: row?.color,
+      })) : []
+      if (!entries.length || entries.some(({ key, label, color }) =>
+        !key || !label || label.length > 100 || (color !== null && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))),
+      )) return json({ error: 'Enter a class name of 1 to 100 characters and a valid class color.' }, 400)
+      if (new Set(entries.map(({ label }) => label.toLowerCase())).size !== entries.length ||
+        new Set(entries.map(({ key }) => key)).size !== entries.length)
+        return json({ error: 'Class names and IDs must be unique within the season.' }, 400)
+      const season = await db.prepare('SELECT id,status,is_complete FROM gt_seasons WHERE id=?').bind(body.seasonId).first()
+      if (!season) return json({ error: 'That GT season does not exist.' }, 404)
+      if (season.status === 'archived' || season.is_complete)
+        return json({ error: 'Class settings are locked for completed and archived seasons.' }, 409)
+      const existing = await db.prepare('SELECT class_key FROM gt_season_classes WHERE season_id=?').bind(season.id).all()
+      const keys = new Set(entries.map(({ key }) => key))
+      if (existing.results.length !== keys.size || existing.results.some((entry) => !keys.has(entry.class_key)))
+        return json({ error: 'The season class list changed. Reload the page and try again.' }, 409)
+      const updates = await db.batch(entries.map(({ key, label, color }, index) => db.prepare(
+        `UPDATE gt_season_classes SET label=?,color=?,sort_order=?
+         WHERE season_id=? AND class_key=? AND EXISTS (
+           SELECT 1 FROM gt_seasons WHERE id=? AND status<>'archived' AND is_complete=0
+         )`,
+      ).bind(label, color, index + 1, season.id, key, season.id)))
+      if (updates.some(({ meta }) => meta.changes === 0))
+        return json({ error: 'Class settings are locked for this season.' }, 409)
+    } else if (body.action === 'saveSeason') {
       const item = body.season
       const dropWeeks = Math.max(0, Math.trunc(Number(item.dropWeeks) || 0))
       const dropStartRound = Math.max(1, Math.trunc(Number(item.dropStartRound) || 1))
@@ -220,9 +250,9 @@ export async function onRequestPost(context) {
         .run()
       if (!existing) {
         const sourceClasses = body.copyFrom
-          ? await db.prepare('SELECT class_key,label,sort_order FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(body.copyFrom).all()
-          : { results: classes.map((classKey, index) => ({ class_key: classKey, label: classKey === 'gtp' ? 'GTP' : classKey === 'gt3-am' ? 'GT3 AM' : 'GT3 Pro', sort_order: index + 1 })) }
-        await db.batch(sourceClasses.results.map((entry) => db.prepare('INSERT INTO gt_season_classes(season_id,class_key,label,sort_order) VALUES(?,?,?,?)').bind(item.id, entry.class_key, entry.label, entry.sort_order)))
+          ? await db.prepare('SELECT class_key,label,sort_order,vehicle_category,color FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(body.copyFrom).all()
+          : { results: classes.map((classKey, index) => ({ class_key: classKey, label: classKey === 'gtp' ? 'GTP' : classKey === 'gt3-am' ? 'GT3 AM' : 'GT3 Pro', sort_order: index + 1, vehicle_category: classKey === 'gtp' ? 'GTP' : 'GT3', color: null })) }
+        await db.batch(sourceClasses.results.map((entry) => db.prepare('INSERT INTO gt_season_classes(season_id,class_key,label,sort_order,vehicle_category,color) VALUES(?,?,?,?,?,?)').bind(item.id, entry.class_key, entry.label, entry.sort_order, entry.vehicle_category, entry.color)))
       }
       if (!existing && body.copyFrom) {
         const statements = []

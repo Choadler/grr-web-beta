@@ -669,6 +669,7 @@ export const GtStandingsPage = () => {
           className={index === activeClass ? 'filter-button is-active' : 'filter-button'}
           type="button"
           key={item.key}
+          style={item.color ? { borderInlineStart: `4px solid ${item.color}` } : undefined}
           onClick={() => setActiveClass(index)}
           aria-pressed={index === activeClass}
         >

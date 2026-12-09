@@ -1388,6 +1388,29 @@ a {
 .admin-form-grid--bonuses {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.admin-class-settings fieldset {
+  min-width: 0;
+  border: 1px solid #354734;
+  padding: 0.75rem;
+  align-items: end;
+}
+.admin-class-settings legend {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.admin-class-settings input[type='color'] {
+  min-height: 44px;
+  padding: 0.25rem;
+}
+.admin-class-settings .admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.admin-class-settings button {
+  min-height: 44px;
+}
 .admin-team-workspace {
   display: grid;
   grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);

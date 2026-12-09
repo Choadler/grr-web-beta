@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-type SeasonClass = { key: string; label: string }
+type SeasonClass = { key: string; label: string; color?: string | null }
 const legacyClasses: SeasonClass[] = [
   { key: 'gt3-am', label: 'GT3 AM' }, { key: 'gt3-pro', label: 'GT3 Pro' }, { key: 'gtp', label: 'GTP' },
 ]

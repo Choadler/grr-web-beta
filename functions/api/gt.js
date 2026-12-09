@@ -110,7 +110,7 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
       ? await db.prepare("SELECT id FROM gt_seasons WHERE id=? AND status<>'draft'").bind(requested).first()
       : await db.prepare("SELECT id FROM gt_seasons WHERE status='active'").first()
     if (!selected) return json({ error: 'That GT season is not publicly available.' }, 404)
-    const seasonClasses = await db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(selected.id).all()
+    const seasonClasses = await db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(selected.id).all()
     return json({ classes: seasonClasses.results })
   }
   if (url.searchParams.get('view') === 'history') {
@@ -337,7 +337,7 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
     : await db.prepare("SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone,drop_weeks AS dropWeeks,drop_start_round AS dropStartRound FROM gt_seasons WHERE status='active' LIMIT 1").first()
   if (!season) return json({ error: requestedSeason ? 'That GT season is not publicly available.' : 'No active in-house GT season.' }, 404)
   const seasonQueries = [
-    db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(season.id),
+    db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(season.id),
     db.prepare('SELECT id,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,subsession_id AS subsessionId FROM gt_events WHERE season_id=? ORDER BY round_number').bind(season.id),
     db.prepare('SELECT * FROM gt_display_results WHERE season_id=? ORDER BY event_id,class_key,class_position').bind(season.id),
   ]
