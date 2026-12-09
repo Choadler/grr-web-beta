@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { onRequestPost } from '../../functions/admin/api/cup/[[path]].js'
 
-test('Cup sync reorders and inserts rounds without replacing linked events, and rolls back failed renumbering', async (t) => {
+function fixture(t: Pick<import('node:test').TestContext, 'after'>) {
   const sql = new DatabaseSync(':memory:')
   t.after(() => sql.close())
   sql.exec('PRAGMA foreign_keys=OFF')
@@ -35,15 +35,20 @@ test('Cup sync reorders and inserts rounds without replacing linked events, and 
       }
     },
   }
+  const sync = () => onRequestPost({ env: { INDYCAR_DB: db }, request: new Request('https://example.test/admin/api/cup', {
+    method: 'POST', body: JSON.stringify({ action: 'sync', srhSeasonId: 1 }),
+  }) })
+  return { sql, sync, initialForeignKeyIssues }
+}
+
+test('Cup sync reorders and inserts rounds without replacing linked events, and rolls back failed renumbering', async (t) => {
+  const { sql, sync, initialForeignKeyIssues } = fixture(t)
   let scheduleIds = [11, 12]
   t.mock.method(globalThis, 'fetch', async () => Response.json({
     lss: { series_id: '12921', season_id: '1', season_name: 'Test' },
     tracks: { '9': { track_name: 'Track', config_name: 'Oval' } },
     schedules: scheduleIds.map((id) => ({ schedule_id: String(id), config_id: '9', race_date: 1 })),
   }))
-  const sync = () => onRequestPost({ env: { INDYCAR_DB: db }, request: new Request('https://example.test/admin/api/cup', {
-    method: 'POST', body: JSON.stringify({ action: 'sync', srhSeasonId: 1 }),
-  }) })
   const rounds = () => sql.prepare('SELECT srh_schedule_id,round_number FROM cup_events ORDER BY round_number').all()
     .map((row) => [row.srh_schedule_id, row.round_number])
 
@@ -91,4 +96,47 @@ test('Cup sync reorders and inserts rounds without replacing linked events, and 
   assert.equal((await sync()).status, 400)
   assert.deepEqual(rounds(), [[14, 1], [11, 2], [12, 3]])
   assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(), initialForeignKeyIssues)
+})
+
+test('Cup resync replaces a corrected upload, adds a race, and preserves returning driver aliases', async (t) => {
+  const { sql, sync } = fixture(t)
+  const event = (schedule: number, race: number, participant: number, points: number) => ({
+    schedule_id: schedule, config_id: 9, race_id: { '0.0': race },
+    drivers: { [race]: [{ race_participant_id: participant, driver_id: 7, finish_pos: 1, total_points: points }] },
+  })
+  let name = 'Driver, Test'
+  let points = 20
+  let races = [event(11, 21, 101, points)]
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    lss: { series_id: '12921', season_id: '1', season_name: 'Test' },
+    rps: [{ drid: 7, name, tpts: points }], schedules: races,
+  }))
+  const rows = () => sql.prepare('SELECT srh_race_id,srh_race_participant_id,total_points FROM cup_results ORDER BY event_id').all()
+    .map((row) => [row.srh_race_id, row.srh_race_participant_id, row.total_points])
+  const aliases = () => sql.prepare("SELECT name FROM member_driver_names WHERE league='cup' AND driver_key='7' ORDER BY name").all()
+    .map((row) => row.name)
+  assert.equal((await sync()).status, 200)
+  name = 'Driver, Renamed'
+  assert.equal((await sync()).status, 200)
+  name = 'Driver, Test'
+  points = 65
+  races = [event(11, 22, 102, 30), event(12, 23, 103, 35)]
+  // A late failure on the new race must leave the prior results and standings intact.
+  sql.exec("CREATE TRIGGER fail_second_race BEFORE INSERT ON cup_results WHEN NEW.srh_race_id=23 BEGIN SELECT RAISE(ABORT,'test failure'); END")
+  t.mock.method(console, 'error', () => {})
+  assert.equal((await sync()).status, 400)
+  assert.deepEqual(rows(), [[21, 101, 20]])
+  assert.equal(sql.prepare('SELECT points FROM cup_standings').get()?.points, 20)
+  sql.exec('DROP TRIGGER fail_second_race')
+  assert.equal((await sync()).status, 200)
+  assert.equal((await sync()).status, 200)
+  assert.deepEqual(rows(), [[22, 102, 30], [23, 103, 35]])
+  assert.deepEqual(sql.prepare('SELECT srh_race_id FROM cup_sessions ORDER BY srh_race_id').all().map((row) => row.srh_race_id), [22, 23])
+  assert.deepEqual(aliases(), ['Renamed Driver', 'Test Driver'])
+  assert.equal(sql.prepare('SELECT display_name FROM cup_drivers WHERE srh_driver_id=7').get()?.display_name, 'Test Driver')
+  assert.equal(sql.prepare('SELECT points FROM cup_standings').get()?.points, 65)
+  // SRH can also regenerate a participant ID without changing the session ID.
+  races[0] = event(11, 22, 104, 30)
+  assert.equal((await sync()).status, 200)
+  assert.deepEqual(rows(), [[22, 104, 30], [23, 103, 35]])
 })
