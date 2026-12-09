@@ -13,7 +13,7 @@ test('GT schedule honors respect season classes, official results, and public av
   t.after(() => sql.close())
   sql.exec('PRAGMA foreign_keys=OFF')
   for (const migration of readdirSync('migrations').filter((name) => name.endsWith('.sql')).sort()) {
-    sql.exec(readFileSync('migrations/' + migration, 'utf8'))
+    if (!migration.startsWith('0037_')) sql.exec(readFileSync('migrations/' + migration, 'utf8'))
   }
   sql.exec(`INSERT INTO gt_seasons(id,name,status) VALUES ('current','Current','active'),('past','Past','archived');
     INSERT INTO gt_season_classes(season_id,class_key,label,sort_order) VALUES
@@ -39,6 +39,8 @@ test('GT schedule honors respect season classes, official results, and public av
     INSERT INTO member_driver_links(league,driver_key,account_id,name,linked_at) VALUES
       ('gt','102','pole','Different display name',1),('gt','492142','winner','Winner',1);
     UPDATE member_accounts SET deletion_requested=1 WHERE id='winner';`)
+  // The fixture includes an orphan result produced under the legacy schema.
+  sql.exec(readFileSync('migrations/0037_gt_custom_classes.sql', 'utf8'))
   type Query = { all: () => Promise<{ results: unknown[] }> }
   const db = {
     prepare(query: string) {

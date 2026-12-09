@@ -2,6 +2,7 @@ import { useAdminSave } from '../components/admin/useAdminSave'
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { SportingCodeAdmin } from '../components/admin/SportingCodeAdmin'
+import { GtClassRemoval } from '../components/admin/GtClassRemoval'
 import { GtScheduleLogoEditor } from '../components/admin/GtScheduleLogoEditor'
 import { LeagueAdminNav, type LeagueAdminTool } from '../components/admin/LeagueAdminNav'
 import { ImportSourceViewer, type ImportSource } from '../components/admin/ImportSourceViewer'
@@ -250,7 +251,7 @@ function PointsEditor({
         </select>
       </label>
       <p className="admin-notice">
-        All three classes use this table and are scored independently within their own class.
+        All season classes use this table and are scored independently within their own class.
       </p>
       <div className="admin-form-grid admin-form-grid--bonuses">
         <label>
@@ -333,7 +334,11 @@ function ClassSettings({ state, season, refresh }: {
   season: GtSeason
   refresh: (message: string, savedState?: GtAdminState) => Promise<void>
 }) {
-  const saved = state.classes[season.id] ?? []
+  const saved = gtClassesForSeason(state, season.id)
+  const [removing, setRemoving] = useState('')
+  const [newName, setNewName] = useState('')
+  const [category, setCategory] = useState('')
+  const target = saved.find(item => item.key === removing)
   const [draft, setDraft] = useState(saved)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -354,33 +359,33 @@ function ClassSettings({ state, season, refresh }: {
     next[target] = entry
     setDraft(next)
   }
+  const change = async (body: Record<string, unknown>, message: string) => {
+    setSaving(true)
+    setError('')
+    try {
+      const next = await mutateGtAdmin({ ...body, seasonId: season.id })
+      setDraft(gtClassesForSeason(next, season.id))
+      setRemoving('')
+      if (body.action === 'createClass') { setNewName(''); setCategory('') }
+      await refresh(message, next)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save class settings.')
+    } finally { setSaving(false) }
+  }
   return <Section title="Class Settings" eyebrow="Competition" standalone>
     {locked && <p className="admin-notice">Class settings are locked for completed and archived seasons.</p>}
     {!draft.length && <p className="admin-notice">This season has no saved class definitions.</p>}
     {error && <p className="admin-notice admin-notice--error" role="alert">{error}</p>}
     {draft.length > 0 && <form className="admin-class-settings" onSubmit={async (event) => {
       event.preventDefault()
-      setSaving(true)
-      setError('')
-      try {
-        const next = await mutateGtAdmin({
-          action: 'saveClassPresentation',
-          seasonId: season.id,
-          classes: draft.map(({ key, label, color }) => ({ key, label, color: color ?? null })),
-        })
-        setDraft(next.classes[season.id] ?? [])
-        await refresh('Class settings saved.', next)
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'Could not save class settings.')
-      } finally {
-        setSaving(false)
-      }
+      await change({ action: 'saveClassPresentation', classes: draft.map(({key, label, color}) => ({key, label, color: color ?? null})) }, 'Class settings saved.')
     }}>
       {draft.map((entry, index) => {
-        const count = state.assignments.filter((driver) =>
+        const count = (state.storedRoster ?? state).assignments.filter((driver) =>
           driver.seasonId === season.id && driver.classKey === entry.key && driver.active !== false,
         ).length
-        return <fieldset className="admin-form-grid" key={entry.key} disabled={locked || saving}>
+        const vehicleCategory = entry.vehicleCategory ?? gtClasses.find(item => item.key === entry.key)?.vehicleCategory
+        return <fieldset className="admin-form-grid" key={entry.key} disabled={locked || saving || Boolean(target)}>
           <legend>{index + 1}. {entry.label}</legend>
           <label>Class Name<input required maxLength={100} value={entry.label}
             onChange={(event) => setDraft(draft.map((item) => item.key === entry.key
@@ -388,12 +393,14 @@ function ClassSettings({ state, season, refresh }: {
           <label>Class Color<input type="color" value={entry.color ?? '#a3e635'}
             onChange={(event) => setDraft(draft.map((item) => item.key === entry.key
               ? { ...item, color: event.target.value } : item))} /></label>
-          <p>{entry.vehicleCategory ?? gtClasses.find((item) => item.key === entry.key)?.vehicleCategory} · {count} assigned {count === 1 ? 'driver' : 'drivers'}</p>
+          <p>{vehicleCategory && `${vehicleCategory} · `}{count} assigned {count === 1 ? 'driver' : 'drivers'}</p>
           <div className="admin-form-actions">
             <button className="button button--secondary button--compact" type="button" disabled={index === 0} onClick={() => move(index, -1)}
               aria-label={`Move ${entry.label} up`}>Move up</button>
             <button className="button button--secondary button--compact" type="button" disabled={index === draft.length - 1} onClick={() => move(index, 1)}
               aria-label={`Move ${entry.label} down`}>Move down</button>
+            {!locked && <button className="admin-action--danger" type="button" disabled={dirty || saving}
+              aria-label={`Remove ${entry.label}`} onClick={() => { setError(''); setRemoving(entry.key) }}>Remove class</button>}
           </div>
         </fieldset>
       })}
@@ -403,6 +410,23 @@ function ClassSettings({ state, season, refresh }: {
         {dirty && <span role="status">Unsaved changes</span>}
       </div>
     </form>}
+    {target && !locked && <GtClassRemoval key={target.key} season={season} definition={target} classes={saved} state={state}
+      busy={saving} close={() => { setRemoving(''); setError('') }}
+      submit={(drivers, teams) => change({ action: 'removeClass', classKey: target.key, drivers, teams }, 'Class removed from the current roster.')} />}
+    {!locked && !target && <form className="admin-class-settings" onSubmit={event => {
+      event.preventDefault()
+      void change({ action: 'createClass', label: newName, vehicleCategory: category || null }, 'Class created.')
+    }}>
+      <fieldset className="admin-form-grid" disabled={saving || dirty}>
+        <legend>Add class</legend>
+        <label>New class name<input required maxLength={100} value={newName} onChange={e => setNewName(e.target.value)} /></label>
+        <label>Vehicle category (optional)<select value={category} onChange={e => setCategory(e.target.value)}>
+          <option value="">Unspecified</option><option>GT3</option><option>GTP</option>
+        </select></label>
+        <button className="button" disabled={saving || !newName.trim()}>Create class</button>
+      </fieldset>
+    </form>}
+    {dirty && <p>Save or reset your edits before adding or removing a class.</p>}
   </Section>
 }
 
@@ -416,16 +440,16 @@ function AssignmentsEditor({
   seasonId: string
   refresh: (message?: string, savedState?: GtAdminState) => Promise<void>
 } & Control) {
+  const seasonClasses = gtClassesForSeason(state, seasonId)
   const blank = (): GtDriverAssignment => ({
     seasonId,
     customerId: 0,
     driver: '',
-    classKey: 'gt3-am',
+    classKey: seasonClasses[0]?.key ?? '',
     team: '',
     car: '',
   })
   const rows = state.assignments.filter((entry) => entry.seasonId === seasonId)
-  const seasonClasses = gtClassesForSeason(state, seasonId)
   const [newItem, setNewItem] = useState(blank())
   const existingClass = rows.find(
     (row) => row.customerId === newItem.customerId && row.active !== false,
@@ -558,7 +582,7 @@ function AssignmentsEditor({
         <button
           className="button"
           type="button"
-          disabled={!newItem.customerId || !newItem.driver || requiresClassChange}
+          disabled={!newItem.customerId || !newItem.driver || !newItem.classKey || requiresClassChange}
           onClick={async () => {
             await mutateGtAdmin({ action: 'saveAssignment', assignment: newItem })
             setNewItem(blank())
@@ -640,7 +664,7 @@ function AssignmentsEditor({
                   <td className="table-name-cell">{row.driver}</td>
                   <td>{row.customerId > 0 ? row.customerId : 'Pending'}</td>
                   <td>
-                    {seasonClasses.find((item) => item.key === row.classKey)?.label}
+                    {(state.classes[seasonId] ?? seasonClasses).find((item) => item.key === row.classKey)?.label}
                     {row.active === false ? ' (Historical)' : ''}
                   </td>
                   <td>{row.team || '—'}</td>
@@ -772,7 +796,7 @@ function TeamsEditor({
     id: id(),
     seasonId,
     name: '',
-    classKey: 'gt3-am',
+    classKey: seasonClasses[0]?.key ?? '',
     car: '',
     memberIds: [],
     memberNames: [],
@@ -979,7 +1003,7 @@ function TeamsEditor({
         <button
           className="button"
           type="button"
-          disabled={!team.name || !team.memberNames.length}
+          disabled={!team.classKey || !team.name || !team.memberNames.length}
           onClick={async () => {
             const savedTeam = {
               ...team,
@@ -1258,7 +1282,7 @@ function ScheduleEditor({
           rows={state.results[viewId]}
           refresh={refresh}
           close={() => setViewId('')}
-          classes={seasonClasses}
+          classes={state.classes[seasonId] ?? seasonClasses}
         />
       ) : null}
     </Section>
@@ -1276,7 +1300,7 @@ function RaceEditor({
   rows: GtManagedResult[]
   refresh: (message?: string) => Promise<void>
   close: () => void
-  classes: { key: GtClassKey; label: string }[]
+  classes: { key: GtClassKey; label: string; retired?: boolean }[]
 }) {
   const [results, setResults] = useState(() =>
     [...rows].sort((left, right) => left.overallPosition - right.overallPosition),
@@ -1382,7 +1406,7 @@ function RaceEditor({
                       )
                     }
                   >
-                    {classes.map((item) => (
+                    {classes.filter(item => !item.retired || rows.some(old => old.id === row.id && old.driver === row.driver && old.classKey === item.key)).map((item) => (
                       <option key={item.key} value={item.key}>
                         {item.label}
                       </option>
@@ -1683,7 +1707,7 @@ function Importer({
           rows={state.results[viewId]}
           refresh={refresh}
           close={() => setViewId('')}
-          classes={seasonClasses}
+          classes={state.classes[seasonId] ?? seasonClasses}
         />
       ) : null}
       {source ? <ImportSourceViewer source={source} close={() => setSource(null)} /> : null}

@@ -1,11 +1,12 @@
 import { canonicalGtTrackName } from '../../../_shared/gtTrackNames.js'
 import { canonicalGtCarName } from '../../../_shared/gtCarNames.js'
 import { automaticGroup, enqueueAutomatic, requestAnnouncementDelivery } from '../../../_shared/gtDiscord.js'
+import { changeSeasonClasses } from '../../../_shared/gtClassAdmin.js'
 import { deleteGtLogo } from '../../../_shared/gt-schedule-logo.js'
 
 const json = (value, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
-const classes = ['gt3-am', 'gt3-pro', 'gtp']
+const defaultClasses = ['gt3-am', 'gt3-pro', 'gtp']
 
 async function state(db) {
   const [seasons, seasonClasses, points, schedule, assignments, teams, imports, results] = await Promise.all([
@@ -14,7 +15,7 @@ async function state(db) {
         'SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone,drop_weeks AS dropWeeks,drop_start_round AS dropStartRound,legacy_roster_fallback AS legacyRosterFallback FROM gt_seasons ORDER BY created_at DESC',
       )
       .all(),
-    db.prepare('SELECT season_id,class_key,label,sort_order,vehicle_category,color FROM gt_season_classes ORDER BY season_id,sort_order').all(),
+    db.prepare('SELECT season_id,class_key,label,sort_order,vehicle_category,color,is_retired FROM gt_season_classes ORDER BY season_id,sort_order').all(),
     db.prepare('SELECT season_id,format_key,config_json FROM gt_format_points_configs').all(),
     db
       .prepare(
@@ -48,9 +49,9 @@ async function state(db) {
   const configs = {}
   for (const row of points.results)
     (configs[row.season_id] ??= {})[row.format_key] = JSON.parse(row.config_json)
-  const classesBySeason = {}
+  const classesBySeason = Object.fromEntries(seasons.results.map(season => [season.id, []]))
   for (const row of seasonClasses.results)
-    (classesBySeason[row.season_id] ??= []).push({ key: row.class_key, label: row.label, sortOrder: row.sort_order, vehicleCategory: row.vehicle_category, color: row.color })
+    (classesBySeason[row.season_id] ??= []).push({ key: row.class_key, label: row.label, sortOrder: row.sort_order, vehicleCategory: row.vehicle_category, color: row.color, ...(row.is_retired ? { retired: true } : {}) })
   const byEvent = {}
   for (const row of results.results) (byEvent[row.eventId] ??= []).push({ ...row, car: canonicalGtCarName(row.car) })
   return {
@@ -79,6 +80,7 @@ async function state(db) {
 
 const scoreRows = (drivers, config) => {
   if (!config) throw new Error('Save the selected race format points table before publishing.')
+  const classes = new Set(drivers.map(row => row.classKey))
   const output = []
   for (const classKey of classes) {
     const rows = drivers
@@ -199,7 +201,10 @@ export async function onRequestPost(context) {
   const db = env.INDYCAR_DB
   const body = await request.json()
   try {
-    if (body.action === 'saveClassPresentation') {
+    if (body.action === 'createClass' || body.action === 'removeClass') {
+      const error = await changeSeasonClasses(db, body)
+      if (error) return error
+    } else if (body.action === 'saveClassPresentation') {
       if (typeof body.seasonId !== 'string' || !body.seasonId)
         return json({ error: 'Choose a GT season.' }, 400)
       const entries = Array.isArray(body.classes) ? body.classes.map((row) => ({
@@ -217,18 +222,20 @@ export async function onRequestPost(context) {
       if (!season) return json({ error: 'That GT season does not exist.' }, 404)
       if (season.status === 'archived' || season.is_complete)
         return json({ error: 'Class settings are locked for completed and archived seasons.' }, 409)
-      const existing = await db.prepare('SELECT class_key FROM gt_season_classes WHERE season_id=?').bind(season.id).all()
-      const keys = new Set(entries.map(({ key }) => key))
-      if (existing.results.length !== keys.size || existing.results.some((entry) => !keys.has(entry.class_key)))
-        return json({ error: 'The season class list changed. Reload the page and try again.' }, 409)
-      const updates = await db.batch(entries.map(({ key, label, color }, index) => db.prepare(
-        `UPDATE gt_season_classes SET label=?,color=?,sort_order=?
-         WHERE season_id=? AND class_key=? AND EXISTS (
-           SELECT 1 FROM gt_seasons WHERE id=? AND status<>'archived' AND is_complete=0
-         )`,
-      ).bind(label, color, index + 1, season.id, key, season.id)))
-      if (updates.some(({ meta }) => meta.changes === 0))
-        return json({ error: 'Class settings are locked for this season.' }, 409)
+      // Updating all rows in one statement also checks the class list at write time.
+      const changed = await db.prepare(`WITH edits AS (
+          SELECT json_extract(value,'$.key') AS class_key,json_extract(value,'$.label') AS label,
+            json_extract(value,'$.color') AS color,CAST(key AS INTEGER)+1 AS sort_order FROM json_each(?)
+        )
+        UPDATE gt_season_classes AS c SET (label,color,sort_order)=(
+          SELECT label,color,sort_order FROM edits WHERE edits.class_key=c.class_key
+        )
+        WHERE c.season_id=? AND c.is_retired=0 AND EXISTS (
+          SELECT 1 FROM gt_seasons s WHERE s.id=c.season_id AND s.status<>'archived' AND s.is_complete=0
+        ) AND (SELECT count(*) FROM gt_season_classes WHERE season_id=c.season_id AND is_retired=0)=?
+        AND NOT EXISTS (SELECT class_key FROM edits EXCEPT SELECT class_key FROM gt_season_classes
+          WHERE season_id=c.season_id AND is_retired=0)`).bind(JSON.stringify(entries),season.id,entries.length).run()
+      if (!changed.meta.changes) return json({ error: 'The season or its classes changed. Reload and try again.' }, 409)
     } else if (body.action === 'saveSeason') {
       const item = body.season
       const dropWeeks = Math.max(0, Math.trunc(Number(item.dropWeeks) || 0))
@@ -250,9 +257,9 @@ export async function onRequestPost(context) {
         .run()
       if (!existing) {
         const sourceClasses = body.copyFrom
-          ? await db.prepare('SELECT class_key,label,sort_order,vehicle_category,color FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(body.copyFrom).all()
-          : { results: classes.map((classKey, index) => ({ class_key: classKey, label: classKey === 'gtp' ? 'GTP' : classKey === 'gt3-am' ? 'GT3 AM' : 'GT3 Pro', sort_order: index + 1, vehicle_category: classKey === 'gtp' ? 'GTP' : 'GT3', color: null })) }
-        await db.batch(sourceClasses.results.map((entry) => db.prepare('INSERT INTO gt_season_classes(season_id,class_key,label,sort_order,vehicle_category,color) VALUES(?,?,?,?,?,?)').bind(item.id, entry.class_key, entry.label, entry.sort_order, entry.vehicle_category, entry.color)))
+          ? await db.prepare('SELECT class_key,label,sort_order,vehicle_category,color FROM gt_season_classes WHERE season_id=? AND is_retired=0 ORDER BY sort_order').bind(body.copyFrom).all()
+          : { results: defaultClasses.map((classKey, index) => ({ class_key: classKey, label: classKey === 'gtp' ? 'GTP' : classKey === 'gt3-am' ? 'GT3 AM' : 'GT3 Pro', sort_order: index + 1, vehicle_category: classKey === 'gtp' ? 'GTP' : 'GT3', color: null })) }
+        if (sourceClasses.results.length) await db.batch(sourceClasses.results.map((entry) => db.prepare('INSERT INTO gt_season_classes(season_id,class_key,label,sort_order,vehicle_category,color) VALUES(?,?,?,?,?,?)').bind(item.id, entry.class_key, entry.label, entry.sort_order, entry.vehicle_category, entry.color)))
       }
       if (!existing && body.copyFrom) {
         const statements = []
@@ -287,7 +294,7 @@ export async function onRequestPost(context) {
       await rescoreSeasonFormat(db, body.seasonId, body.format, config)
     } else if (body.action === 'saveTeam') {
       const team = body.team
-      if (!team?.name || !classes.includes(team.classKey))
+      if (!team?.name || !team.classKey)
         return json({ error: 'Team name and class are required.' }, 400)
       const members = (team.memberNames ?? []).map((driver, index) => ({
         driver,
@@ -391,9 +398,9 @@ export async function onRequestPost(context) {
         .run()
     } else if (body.action === 'moveAssignmentClass') {
       const item = body.assignment
-      if (!item?.seasonId || !item.customerId || !item.driver || !classes.includes(item.classKey))
+      if (!item?.seasonId || !item.customerId || !item.driver || !item.classKey)
         return json({ error: 'A valid driver and destination class are required.' }, 400)
-      if (!classes.includes(body.fromClassKey) || body.fromClassKey === item.classKey)
+      if (!body.fromClassKey || body.fromClassKey === item.classKey)
         return json({ error: 'Choose a different destination class.' }, 400)
       await db.batch([
         db
@@ -409,7 +416,7 @@ export async function onRequestPost(context) {
       ])
     } else if (body.action === 'saveAssignments') {
       const items = Array.isArray(body.assignments)
-        ? body.assignments.filter((item) => item.customerId && classes.includes(item.classKey))
+        ? body.assignments.filter((item) => item.customerId && item.classKey)
         : []
       if (!items.length) return json({ error: 'No valid driver assignments were supplied.' }, 400)
       await db.batch(
@@ -460,7 +467,7 @@ export async function onRequestPost(context) {
       if (
         !Array.isArray(drivers) ||
         !drivers.length ||
-        drivers.some((driver) => !classes.includes(driver.classKey))
+        drivers.some((driver) => !driver.classKey)
       )
         return json({ error: 'Every driver must have a GRR class before publishing.' }, 400)
       const scored = scoreRows(drivers, pointRow ? JSON.parse(pointRow.config_json) : null)
@@ -550,6 +557,7 @@ export async function onRequestPost(context) {
     } else return json({ error: 'Unknown admin action.' }, 400)
     return json(await state(db))
   } catch (error) {
+    if (String(error).includes('Choose a current class')) return json({ error: 'This class is no longer available. Reload and choose a current class.' }, 409)
     console.error(JSON.stringify({ message: 'GT admin update failed.', error: error instanceof Error ? error.message : String(error) }))
     return json({ error: 'The GT update failed.' }, 400)
   }

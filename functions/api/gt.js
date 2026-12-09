@@ -10,8 +10,6 @@ const json = (value, status = 200) =>
     status,
     headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=300' },
   })
-const defaultClasses = ['gt3-am', 'gt3-pro', 'gtp']
-const defaultLabels = { 'gt3-am': 'GT3 AM', 'gt3-pro': 'GT3 Pro', gtp: 'GTP' }
 const driverIdentity = (row) => row.customer_id
   ? `id:${row.customer_id}`
   : `name:${row.driver_name.toLowerCase()}`
@@ -77,7 +75,7 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
       observedAll(db.prepare(`SELECT e.id,e.season_id,e.round_number AS round FROM gt_events e
         JOIN gt_seasons s ON s.id=e.season_id WHERE s.status<>'draft' AND s.is_complete=1 AND e.status='completed'
         ORDER BY e.season_id,e.round_number`), env, '/api/gt?list=seasons', 'completed-events'),
-      observedAll(db.prepare(`SELECT c.season_id,c.class_key AS classKey,c.label AS classLabel FROM gt_season_classes c
+      observedAll(db.prepare(`SELECT c.season_id,c.class_key AS classKey,c.label AS classLabel FROM gt_public_classes c
         JOIN gt_seasons s ON s.id=c.season_id WHERE s.status<>'draft' AND s.is_complete=1`), env, '/api/gt?list=seasons', 'classes'),
     ])
     const championRows = []
@@ -110,7 +108,7 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
       ? await db.prepare("SELECT id FROM gt_seasons WHERE id=? AND status<>'draft'").bind(requested).first()
       : await db.prepare("SELECT id FROM gt_seasons WHERE status='active'").first()
     if (!selected) return json({ error: 'That GT season is not publicly available.' }, 404)
-    const seasonClasses = await db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(selected.id).all()
+    const seasonClasses = await db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_public_classes WHERE season_id=? ORDER BY sort_order').bind(selected.id).all()
     return json({ classes: seasonClasses.results })
   }
   if (url.searchParams.get('view') === 'history') {
@@ -288,7 +286,7 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
         db.prepare(`SELECT id AS eventId,round_number AS round,race_date AS date,track,
           track_config AS trackConfig,laps,race_format AS format,status,logo_id AS logoId
           FROM gt_events WHERE season_id=? ORDER BY round_number`).bind(scheduleSeason.id),
-        db.prepare(`SELECT class_key AS key,label FROM gt_season_classes
+        db.prepare(`SELECT class_key AS key,label FROM gt_public_classes
           WHERE season_id=? ORDER BY sort_order,class_key`).bind(scheduleSeason.id),
         db.prepare(`SELECT r.event_id AS eventId,r.class_key AS classKey,r.driver_name AS name,
           r.class_position AS position,r.pole,a.discord_id AS discordId,a.avatar
@@ -321,14 +319,25 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
         })),
       })
     }
-    const scheduleData = await db.prepare(`SELECT e.id AS eventId,e.round_number AS round,e.race_date AS date,e.track,e.status,
+    const [scheduleData, winnerData] = await db.batch([db.prepare(`SELECT e.id AS eventId,e.round_number AS round,e.race_date AS date,e.track,e.status,
       (SELECT r.driver_name FROM gt_display_results r WHERE r.event_id=e.id AND r.class_key='gt3-am' ORDER BY r.class_position LIMIT 1) AS am,
       (SELECT r.driver_name FROM gt_display_results r WHERE r.event_id=e.id AND r.class_key='gt3-pro' ORDER BY r.class_position LIMIT 1) AS pro,
       (SELECT r.driver_name FROM gt_display_results r WHERE r.event_id=e.id AND r.class_key='gtp' ORDER BY r.class_position LIMIT 1) AS gtp
-      FROM gt_events e WHERE e.season_id=? ORDER BY e.round_number`).bind(scheduleSeason.id).all()
+      FROM gt_events e WHERE e.season_id=? ORDER BY e.round_number`).bind(scheduleSeason.id),
+      db.prepare(`SELECT r.event_id AS eventId,r.class_key AS classKey,c.label,r.driver_name AS driver
+        FROM gt_events e JOIN gt_display_results r ON r.event_id=e.id AND r.class_position=1
+        JOIN gt_season_classes c ON c.season_id=e.season_id AND c.class_key=r.class_key
+        WHERE e.season_id=? ORDER BY e.round_number,c.sort_order,c.class_key,r.id`).bind(scheduleSeason.id),
+    ])
+    const winnersByEvent = new Map()
+    for (const winner of winnerData.results) {
+      if (!winnersByEvent.has(winner.eventId)) winnersByEvent.set(winner.eventId, [])
+      const winners = winnersByEvent.get(winner.eventId)
+      if (winners.at(-1)?.classKey !== winner.classKey) winners.push(winner)
+    }
     return json({
       season: scheduleSeason,
-      schedule: scheduleData.results,
+      schedule: scheduleData.results.map((event) => ({ ...event, winners: winnersByEvent.get(event.eventId) ?? [] })),
       events: scheduleData.results.filter((event) => event.status === 'completed').map((event) => ({ sourceEventId: event.eventId })),
     })
   }
@@ -337,16 +346,14 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
     : await db.prepare("SELECT id,name,status,is_complete AS isComplete,race_time AS raceTime,timezone,drop_weeks AS dropWeeks,drop_start_round AS dropStartRound FROM gt_seasons WHERE status='active' LIMIT 1").first()
   if (!season) return json({ error: requestedSeason ? 'That GT season is not publicly available.' : 'No active in-house GT season.' }, 404)
   const seasonQueries = [
-    db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_season_classes WHERE season_id=? ORDER BY sort_order').bind(season.id),
+    db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_public_classes WHERE season_id=? ORDER BY sort_order').bind(season.id),
     db.prepare('SELECT id,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,subsession_id AS subsessionId FROM gt_events WHERE season_id=? ORDER BY round_number').bind(season.id),
     db.prepare('SELECT * FROM gt_display_results WHERE season_id=? ORDER BY event_id,class_key,class_position').bind(season.id),
   ]
   const [classData, eventData, resultData] = consistentSeasonRead
     ? await db.batch(seasonQueries)
     : await Promise.all(seasonQueries.map((query, index) => observedAll(query, env, '/api/gt', ['classes', 'events', 'results'][index])))
-  const seasonClasses = classData.results.length
-    ? classData.results
-    : defaultClasses.map((key, index) => ({ key, label: defaultLabels[key], sortOrder: index + 1 }))
+  const seasonClasses = classData.results
   const classes = seasonClasses.map((item) => item.key)
   const labels = Object.fromEntries(seasonClasses.map((item) => [item.key, item.label]))
   const rows = resultData.results.map((row) => ({ ...row, car_name: canonicalGtCarName(row.car_name) }))
@@ -421,6 +428,10 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
       track: canonicalGtTrackName(event.track),
       format: event.format,
       status: event.status,
+      winners: seasonClasses.flatMap(({ key, label }) => {
+        const driver = winner(key)
+        return driver === '—' ? [] : [{ classKey: key, label, driver }]
+      }),
       am: winner('gt3-am'),
       pro: winner('gt3-pro'),
       gtp: winner('gtp'),

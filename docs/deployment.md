@@ -87,3 +87,7 @@ Production already records `0032_gt_class_metadata.sql`. Its release copy is inc
 ## GT schedule logos
 
 Apply `0034_gt_schedule_logos.sql` before deploying GT logo support. Existing events have no logo until one is added in **GT Admin → Schedule Management**. The shared `GALLERY_BUCKET` stores optimized logos under `gt-schedule/`. Draft-season logos require administrator access. For the release smoke check, save and replace a logo, verify the public GT card, then remove the logo and verify it is no longer served.
+
+## GT season class management
+
+Apply `0037_gt_custom_classes.sql` to the shared scoring database before deploying the matching Pages Functions. It preserves class keys, scores, and roster IDs while allowing each season to define its own classes. In **Manage GT League → Class Settings**, removing a class requires a replacement for each active driver and team. Published results and standings continue to use the class recorded for the race.

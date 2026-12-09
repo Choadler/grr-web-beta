@@ -95,7 +95,7 @@ function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset
           pole: bool(row.pole) || number(row.start) === 1,
           fastestLap: bool(row.fastestLap),
           status: text(row.status),
-          className: series === 'gt' ? classLabel(row.classKey) : undefined,
+          className: series === 'gt' ? text(row.classLabel) || classLabel(row.classKey) : undefined,
         }
       })
     const date = text(race.date)

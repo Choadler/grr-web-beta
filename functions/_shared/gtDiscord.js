@@ -1,6 +1,5 @@
 import { loadGt } from '../api/gt.js'
 
-const classes = [['gtp', 'GTP'], ['gt3-pro', 'GT3 PRO'], ['gt3-am', 'GT3 AM']]
 const medals = ['🥇', '🥈', '🥉']
 const divider = '━━━━━━━━━━━━━━━━━━'
 const snowflake = /^\d{17,20}$/
@@ -36,17 +35,17 @@ export function buildEmbeds(data, race, currentStandings) {
     : `Standings Following ${raceContext}${date}`
   const resultsSections = []
   const standingsSections = []
-  for (const [key, label] of classes) {
+  for (const { key, label } of data.classes) {
     const rows = sessions.get(key) ?? []
     const podium = rows.filter(({ position }) => position >= 1 && position <= 3)
       .map(({ position, driver }) => `${medals[position - 1]} ${escapeText(driver)}`)
     const fastest = rows.filter((row) => row.fastestLap).map((row) => escapeText(row.driver, 100))
     if (fastest.length) podium.push(`🟣 Fastest Lap: ${fastest.join(', ').slice(0, 240)}`)
-    resultsSections.push(`🏆 **${label} CLASS**\n${podium.join('\n') || 'No classified results'}`)
+    if (podium.length) resultsSections.push(`🏆 **${escapeText(label ?? key)} CLASS**\n${podium.join('\n')}`)
 
     const leaders = (data.standings[key] ?? []).slice(0, 3)
       .map(({ rank, driver, points }) => `${medals[rank - 1] ?? rank} ${escapeText(driver)} — ${points} PTS`)
-    standingsSections.push(`🏆 **${label} CHAMPIONSHIP**\n${leaders.join('\n') || 'No ranked drivers'}`)
+    if (leaders.length) standingsSections.push(`🏆 **${escapeText(label ?? key)} CHAMPIONSHIP**\n${leaders.join('\n')}`)
   }
   const makeEmbed = (path, title, context, sections, linkLabel) => {
     const url = new URL(`/pages/${path}`, 'https://www.grassrootsracing.org')

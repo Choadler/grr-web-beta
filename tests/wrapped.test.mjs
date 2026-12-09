@@ -199,6 +199,7 @@ test('source reconciliation selects the official Cup race and distinguishes veri
     INSERT INTO cup_results(srh_race_participant_id,season_id,event_id,srh_race_id,srh_driver_id,finish_position,laps_completed)
       VALUES (4,'s','e',4,41,1,254);
     INSERT INTO gt_seasons(id,name,status) VALUES ('gt-s','GT','archived');
+    INSERT INTO gt_season_classes(season_id,class_key,label) VALUES ('gt-s','gtp','GTP');
     INSERT INTO gt_events(id,season_id,round_number,race_date,track,laps,status)
       VALUES ('gt-e','gt-s',1,'2026-04-01','Test Circuit',20,'completed');
   `)

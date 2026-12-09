@@ -1,10 +1,11 @@
-export type GtClassKey = 'gt3-am' | 'gt3-pro' | 'gtp'
+export type GtClassKey = string
 export type GtRaceFormat = 'standard' | 'endurance'
 export type GtSeasonStatus = 'draft' | 'active' | 'archived'
 export type GtSeasonClass = {
   key: GtClassKey
   label: string
   sortOrder: number
+  retired?: boolean
   vehicleCategory?: 'GT3' | 'GTP' | null
   color?: string | null
 }
@@ -108,6 +109,7 @@ export type GtImportSource = GtImportRecord & {
   rawJson: unknown
 }
 export type GtAdminState = {
+  storedRoster?: { assignments: GtDriverAssignment[]; teams: GtTeam[] }
   seasons: GtSeason[]
   classes: Record<string, GtSeasonClass[]>
   points: Record<string, Record<GtRaceFormat, GtPointsConfig>>
@@ -120,7 +122,7 @@ export type GtAdminState = {
 export type GtPublicData = {
   season: GtSeason
   classes: GtSeasonClass[]
-  schedule: Record<string, string | number>[]
+  schedule: Record<string, string | number | { classKey: string; label: string; driver: string }[]>[]
   standings: Record<GtClassKey, Record<string, string | number>[]>
   teamStandings: Record<GtClassKey, Record<string, string | number>[]>
   events: {

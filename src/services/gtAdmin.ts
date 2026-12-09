@@ -13,6 +13,7 @@ import type {
   GtSeasonClass,
   GtTeam,
 } from '../types/gtAdmin'
+import { changeLocalGtClasses, visibleGtClasses } from './gtClassChanges'
 import type { GtSchedulePayload } from '../types/gtSchedule'
 import { canonicalGtTrackName } from './gtTrackNames'
 import { gtRoster, gtTeamRoster, normalizeGtDriverName } from '../config/gtRoster'
@@ -104,6 +105,7 @@ function withRoster(state: GtAdminState): GtAdminState {
     .filter((season) => season.status !== 'archived' && season.legacyRosterFallback !== 0)
     .forEach((season) =>
       gtRoster.forEach((entry, index) => {
+        if (!gtClassesForSeason(state, season.id).some(item => item.key === entry.classKey)) return
         if (
           !assignments.some(
             (item) =>
@@ -133,6 +135,7 @@ function withRoster(state: GtAdminState): GtAdminState {
     .filter((season) => season.status !== 'archived' && season.legacyRosterFallback !== 0)
     .forEach((season) =>
       gtTeamRoster.forEach((entry) => {
+        if (!gtClassesForSeason(state, season.id).some(item => item.key === entry.classKey)) return
         if (
           teams.some(
             (team) =>
@@ -176,11 +179,11 @@ function withRoster(state: GtAdminState): GtAdminState {
       }
     }),
   )
-  return { ...state, assignments: merged, teams }
+  return { ...state, storedRoster: { assignments: state.assignments, teams: state.teams }, assignments: merged, teams }
 }
 
 function score(drivers: GtManagedResult[], config: GtPointsConfig) {
-  return gtClasses.flatMap(({ key }) => {
+  return [...new Set(drivers.map(row => row.classKey))].flatMap(key => {
     const rows = drivers
       .filter((driver) => driver.classKey === key)
       .sort((a, b) => a.overallPosition - b.overallPosition)
@@ -233,7 +236,14 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     const data = record(body)
     const action = data.action
     if (method === 'GET') return state as T
-    if (action === 'saveClassPresentation') {
+    const requireClass = (seasonId: string, key: string) => {
+      if (!gtClassesForSeason(state, seasonId).some(entry => entry.key === key)) throw new Error('Choose a current class in this season.')
+    }
+    if (action === 'createClass' || action === 'removeClass') {
+      const seasonId = String(data.seasonId)
+      state.classes[seasonId] ??= gtClassesForSeason(state, seasonId)
+      changeLocalGtClasses(state, data)
+    } else if (action === 'saveClassPresentation') {
       const seasonId = String(data.seasonId)
       const season = state.seasons.find((entry) => entry.id === seasonId)
       if (!season || season.status === 'archived' || season.isComplete)
@@ -247,9 +257,10 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
       if (entries.length !== byKey.size || new Set(entries.map(({ key }) => key)).size !== byKey.size ||
         entries.some(({ key }) => !byKey.has(key)))
         throw new Error('The season class list changed. Reload the page and try again.')
-      state.classes[seasonId] = entries.map(({ key, label, color }, index) => ({
+      const retired = (state.classes[seasonId] ?? []).filter(entry => entry.retired)
+      state.classes[seasonId] = entries.map<GtSeasonClass>(({ key, label, color }, index) => ({
         ...byKey.get(key)!, label, color, sortOrder: index + 1,
-      }))
+      })).concat(retired)
     } else if (action === 'saveSeason') {
       const item = data.season as GtSeason
       const isNew = !state.seasons.some((season) => season.id === item.id)
@@ -268,8 +279,8 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
       }
       const sourceId = String(data.copyFrom ?? '')
       if (isNew)
-        state.classes[item.id] = sourceId && state.classes[sourceId]?.length
-          ? structuredClone(state.classes[sourceId])
+        state.classes[item.id] = sourceId
+          ? structuredClone(gtClassesForSeason(state, sourceId))
           : gtClasses.map((entry, classIndex) => ({ ...entry, sortOrder: classIndex + 1 }))
       const copy = record(data.copy)
       if (isNew && sourceId) {
@@ -303,6 +314,7 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     }
     if (action === 'saveTeam') {
       const team = data.team as GtTeam
+      requireClass(team.seasonId, team.classKey)
       team.car = canonicalGtCarName(team.car)
       const index = state.teams.findIndex((item) => item.id === team.id)
       if (index >= 0) state.teams[index] = team
@@ -350,6 +362,7 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
       state.schedule = state.schedule.filter((event) => event.id !== data.eventId)
     if (action === 'saveAssignment') {
       const item = data.assignment as GtDriverAssignment
+      requireClass(item.seasonId, item.classKey)
       item.car = canonicalGtCarName(item.car)
       const index = state.assignments.findIndex(
         (assignment) =>
@@ -367,6 +380,7 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     if (action === 'moveAssignmentClass') {
       const item = { ...(data.assignment as GtDriverAssignment), active: true }
       item.car = canonicalGtCarName(item.car)
+      requireClass(item.seasonId, item.classKey)
       state.assignments.forEach((assignment) => {
         if (assignment.seasonId === item.seasonId && assignment.customerId === item.customerId)
           assignment.active = false
@@ -382,6 +396,7 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     }
     if (action === 'saveAssignments')
       (data.assignments as GtDriverAssignment[]).forEach((item) => {
+        requireClass(item.seasonId, item.classKey)
         const exists = state.assignments.some(
           (assignment) => assignment.seasonId === item.seasonId && assignment.customerId === item.customerId,
         )
@@ -406,8 +421,11 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
       const seasonId = String(data.seasonId)
       const preview = data.preview as GtImportPreview
       const event = state.schedule.find((item) => item.id === eventId)
+      if (event?.seasonId !== seasonId) throw new Error('Choose an event in this season.')
+      const imported = data.drivers as GtManagedResult[]
+      imported.forEach(row => requireClass(seasonId, row.classKey))
       const results = score(
-        data.drivers as GtManagedResult[],
+        imported,
         state.points[seasonId]?.[event?.format ?? 'standard'] ?? defaultGtPoints,
       )
       state.results[eventId] = results
@@ -430,8 +448,13 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
     if (action === 'saveResults')
       state.results[String(data.eventId)] = (() => {
         const event = state.schedule.find((item) => item.id === data.eventId)
+        const edited = data.results as GtManagedResult[]
+        const existing = state.results[String(data.eventId)] ?? []
+        edited.forEach(row => {
+          if (!existing.some(old => old.customerId === row.customerId && old.driver === row.driver && old.classKey === row.classKey)) requireClass(event?.seasonId ?? '', row.classKey)
+        })
         return score(
-          data.results as GtManagedResult[],
+          edited,
           state.points[event?.seasonId ?? '']?.[event?.format ?? 'standard'] ?? defaultGtPoints,
         )
       })()
@@ -467,8 +490,8 @@ export const loadGtImportSource = async (item: GtAdminState['imports'][number], 
   return (await response.json()) as GtImportSource
 }
 export const gtClassesForSeason = (state: Pick<GtAdminState, 'classes'>, seasonId: string) =>
-  state.classes[seasonId]?.length
-    ? state.classes[seasonId]
+  state.classes[seasonId]
+    ? state.classes[seasonId].filter(entry => !entry.retired)
     : gtClasses.map((item, index) => ({ ...item, sortOrder: index + 1 }) as GtSeasonClass)
 
 export const gtAdminLogoUrl = (event: GtScheduledEvent) => event.logoDataUrl ??
@@ -508,7 +531,9 @@ export function loadLocalGtSchedule(requestedSeason: string | null): GtScheduleP
     ? state.seasons.find((item) => item.id === requestedSeason && item.status !== 'draft')
     : state.seasons.find((item) => item.status === 'active')
   if (!season) return null
-  const classes = gtClassesForSeason(state, season.id)
+  const events = state.schedule.filter(event => event.seasonId === season.id)
+  const resultKeys = new Set(events.flatMap(event => (state.results[event.id] ?? []).map(row => row.classKey)))
+  const classes = visibleGtClasses(state.classes[season.id] ?? gtClassesForSeason(state, season.id), resultKeys)
   const schedule = state.schedule.filter((event) => event.seasonId === season.id).map((event) => {
     const rows = event.status === 'completed' ? state.results[event.id] ?? [] : []
     const honors = Object.fromEntries(classes.map(({ key }) => {
@@ -540,7 +565,8 @@ export function loadLocalGtPublic(): GtPublicData | null {
   const completedEvents = seasonEvents.filter((event) => event.status === 'completed')
   const standings = {} as GtPublicData['standings']
   const teamStandings = {} as GtPublicData['teamStandings']
-  gtClasses.forEach(({ key }) => {
+  const classes = visibleGtClasses(state.classes[season.id] ?? gtClassesForSeason(state, season.id), new Set(rows.map(row => row.classKey)))
+  classes.forEach(({ key }) => {
     const drivers = new Map<string, Record<string, string | number>>()
     const teams = new Map<string, Record<string, string | number>>()
     rows
@@ -615,6 +641,10 @@ export function loadLocalGtPublic(): GtPublicData | null {
       date: event.date,
       track: event.track,
       format: event.format,
+      winners: classes.flatMap(({ key, label }) => {
+        const driver = winner(key)
+        return driver === '—' ? [] : [{ classKey: key, label, driver }]
+      }),
       am: winner('gt3-am'),
       pro: winner('gt3-pro'),
       gtp: winner('gtp'),
@@ -640,7 +670,7 @@ export function loadLocalGtPublic(): GtPublicData | null {
               position: row.overallPosition,
               podiumPosition: row.classPosition,
               driver: row.driver,
-              class: gtClasses.find(({ key }) => key === row.classKey)?.label ?? row.classKey,
+              class: classes.find(({ key }) => key === row.classKey)?.label ?? row.classKey,
               car: row.car,
               start: row.start,
               interval: row.interval || '-',
@@ -656,7 +686,7 @@ export function loadLocalGtPublic(): GtPublicData | null {
               fastestLap: row.fastestLap ? 1 : 0,
             })),
         },
-        ...gtClasses.map(({ key, label }, index) => {
+        ...classes.map(({ key, label }, index) => {
         const classRows = rows.filter((row) => row.event.id === event.id && row.classKey === key)
         const leader = classRows.find((row) => row.classPosition === 1)
         const fastest = Math.min(
@@ -686,5 +716,5 @@ export function loadLocalGtPublic(): GtPublicData | null {
         }),
       ],
     }))
-  return { season, classes: gtClassesForSeason(state, season.id), schedule, standings, teamStandings, events, source: 'in-house' }
+  return { season, classes, schedule, standings, teamStandings, events, source: 'in-house' }
 }

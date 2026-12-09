@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { loadLocalGtPublic } from './gtAdmin'
 import { useSearchParams } from 'react-router-dom'
 
 type SeasonClass = { key: string; label: string; color?: string | null }
@@ -14,6 +15,11 @@ export function useGtSeasonClasses() {
     const controller = new AbortController()
     const query = new URLSearchParams({ list: 'classes' })
     if (season) query.set('season', season)
+    const preview = import.meta.env.DEV && loadLocalGtPublic()
+    if (preview) {
+      void Promise.resolve().then(() => { if (!controller.signal.aborted) setResult({ season, classes: preview.classes }) })
+      return () => controller.abort()
+    }
     fetch('/api/gt?' + query, { signal: controller.signal, headers: { Accept: 'application/json' } })
       .then(async response => {
         if (!response.ok) throw new Error('Class list unavailable')
