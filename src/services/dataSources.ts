@@ -37,7 +37,7 @@ type GtPublicPayload = {
   teamStandings?: Record<string, unknown[]>
   events?: unknown[]
   classes?: { key?: string; label?: string }[]
-  season?: { id?: string; name?: string; isComplete?: boolean | number }
+  season?: { id?: string; name?: string; isComplete?: boolean | number; provisional?: boolean }
 }
 
 type CupPublicPayload = {
@@ -293,7 +293,7 @@ export const gtStandings =
       rows: championRow(requireGtArray(rows, 'standings') as TableRow[], completed),
       label: local?.season?.name,
     })
-    return { ...result, championship: championship(local.season, allChampions) }
+    return { ...result, provisional: local.season?.provisional, championship: championship(local.season, allChampions) }
   }
 export const gtTeamStandings =
   (classKey: string): DataLoader =>
@@ -308,7 +308,7 @@ export const gtTeamStandings =
       rows: requireGtArray(rows, 'team standings') as never[],
       label: local?.season?.name,
     })
-    return { ...result, championship: championship(local.season, allChampions) }
+    return { ...result, provisional: local.season?.provisional, championship: championship(local.season, allChampions) }
   }
 export const gtSchedule: DataLoader = async (signal) => {
   const local = await gtInHouse(signal)

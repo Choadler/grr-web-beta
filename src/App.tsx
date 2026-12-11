@@ -10,6 +10,7 @@ import { LeagueCountdown } from './components/league/LeagueCountdown'
 import { ChampionshipLeaders } from './components/league/ChampionshipLeaders'
 import { cupSchedule, cupStandings, gtSchedule, gtStandings, indySchedule, indyStandings } from './services/dataSources'
 import { AdminPage, IndycarAdminPage } from './pages/AdminPage'
+import { StewardingPage } from './components/league/GtDecisions'
 import { GtAdminPage } from './pages/GtAdminPage'
 import { CupAdminPage } from './pages/CupAdminPage'
 import { GalleryPage } from './pages/GalleryPage'
@@ -720,6 +721,7 @@ function SiteApp() {
           <Route path="pages/gt-standings" element={<GtStandingsPage />} />
           <Route path="pages/gt-league-team-standings" element={<Navigate to="/pages/gt-standings" replace />} />
           <Route path="pages/gt-team-standings" element={<Navigate to="/pages/gt-standings" replace />} />
+          <Route path="pages/gt-stewarding/:id?" element={<StewardingPage />} />
           <Route path="pages/gt-race-results" element={<GtResultsPage />} />
           <Route path="pages/gt-stats" element={<GtStatsPage />} />
           <Route path="pages/gt-records" element={<Navigate to="/pages/gt-stats?view=records" replace />} />

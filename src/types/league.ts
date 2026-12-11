@@ -18,6 +18,7 @@ export type DataResult = {
   rows: TableRow[]
   updated?: string
   label?: string
+  provisional?: boolean
   emptyMessage?: string
   cupChaseEnabled?: boolean
   championship?: SeasonChampionship
@@ -28,6 +29,7 @@ export type DataLoader = (signal: AbortSignal) => Promise<DataResult>
 export type RaceSession = { id: number; label: string; rows: TableRow[] }
 export type RaceEvent = {
   id: number
+  official?: boolean
   sourceEventId?: string
   label: string
   track?: string

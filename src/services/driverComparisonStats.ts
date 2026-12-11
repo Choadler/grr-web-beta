@@ -114,7 +114,7 @@ function stats(results: ComparisonResult[], finishOverride?: number[]): DriverSt
     podiums: finishes.filter((value) => value <= 3).length,
     top5: finishes.filter((value) => value <= 5).length,
     top10: finishes.filter((value) => value <= 10).length,
-    poles: results.filter((result) => result.pole || result.start === 1).length,
+    poles: results.filter((result) => result.pole || (result.status !== 'DSQ' && result.start === 1)).length,
     fastestLaps: results.filter((result) => result.fastestLap).length,
     stageWins: results.reduce((total, result) => total + (result.stageWins ?? 0), 0),
     averageFinish: average(finishes),

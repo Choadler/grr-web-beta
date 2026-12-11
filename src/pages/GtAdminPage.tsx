@@ -6,6 +6,7 @@ import { GtClassRemoval } from '../components/admin/GtClassRemoval'
 import { GtScheduleLogoEditor } from '../components/admin/GtScheduleLogoEditor'
 import { LeagueAdminNav, type LeagueAdminTool } from '../components/admin/LeagueAdminNav'
 import { ImportSourceViewer, type ImportSource } from '../components/admin/ImportSourceViewer'
+import { GtStewarding } from '../components/admin/GtStewarding'
 import { GtDiscordAnnouncements } from '../components/admin/GtDiscordAnnouncements'
 import { defaultGtPoints, gtClasses, gtClassesForSeason, loadGtAdmin, loadGtImportSource, mutateGtAdmin, prepareGtAdminState } from '../services/gtAdmin'
 import { parseGtResultJson } from '../services/gtImport'
@@ -233,7 +234,7 @@ function PointsEditor({
     <Section
       title="Race format points tables"
       eyebrow="Scoring"
-      summary="One Standard table and one Endurance table"
+      summary="Standard and endurance tables apply to future and unofficial races. Official races retain their race-day points table."
       {...control}
     >
       <label>
@@ -1684,6 +1685,7 @@ function Importer({
             <strong>
               Round {item.round}: {item.track}
             </strong>{' '}
+            {item.official != null && <span>{item.official ? 'Official' : 'Unofficial'} · </span>}
             <button type="button" onClick={() => setViewId(item.id)}>
               Edit Race
             </button>{' '}
@@ -1724,6 +1726,7 @@ const gtAdminTools: LeagueAdminTool[] = [
   { path: 'points', eyebrow: 'Scoring', title: 'Points', description: 'Configure standard and endurance race points and bonuses.' },
   { path: 'schedule', eyebrow: 'Calendar', title: 'Schedule', description: 'Create, reorder, update, and remove scheduled events.' },
   { path: 'results', eyebrow: 'Race control', title: 'Race Results', description: 'Import iRacing results, review classes, penalties, and scoring.' },
+  { path: 'stewarding', eyebrow: 'Race control', title: 'Penalties & Stewarding', description: 'Review decisions, penalties and official race classifications.' },
   { path: 'discord-announcements', eyebrow: 'Discord', title: 'Discord Announcements', description: 'Post official results and standings, and review delivery history.' },
 ]
 
@@ -1804,6 +1807,7 @@ export function GtAdminPage() {
         {selectedSeason && tool === 'points' ? <PointsEditor key={`points-${selectedSeason.id}`} state={state} seasonId={selectedSeason.id} refresh={refresh} standalone /> : null}
         {selectedSeason && tool === 'schedule' ? <ScheduleEditor key={`schedule-${selectedSeason.id}`} state={state} seasonId={selectedSeason.id} refresh={refresh} standalone /> : null}
         {selectedSeason && tool === 'results' ? <Importer key={`results-${selectedSeason.id}`} state={state} seasonId={selectedSeason.id} refresh={refresh} standalone /> : null}
+        {selectedSeason && tool === 'stewarding' ? <GtStewarding key={selectedSeason.id} seasonId={selectedSeason.id} /> : null}
         {tool === 'discord-announcements' ? <GtDiscordAnnouncements state={state} /> : null}
         {tool && tool !== 'seasons' && tool !== 'sporting-code' && tool !== 'discord-announcements' && !selectedSeason ? <p className="admin-notice">Create a season in <Link to="/admin/gt/seasons">Seasons</Link> before using this tool.</p> : null}
       </div>

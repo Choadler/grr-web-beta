@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { RaceEvent, RaceEventsLoader } from '../../types/league'
+import { GtDecisions } from './GtDecisions'
 import { OverlayDialog } from '../OverlayDialog'
 import { EmptyState, ErrorState, LoadingState } from './States'
 import { LiveDataTable, type LiveColumn } from './LiveDataTable'
@@ -62,6 +63,7 @@ export function RaceResultsExplorer({
 }) {
   const [events, setEvents] = useState<RaceEvent[]>()
   const [eventIndex, setEventIndex] = useState(0)
+  const [originalRace,setOriginalRace]=useState('')
   const [sessionIndex, setSessionIndex] = useState(0)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -200,7 +202,8 @@ export function RaceResultsExplorer({
         </OverlayDialog>
       )}
       {certificateStatus && <p className="data-note" role="status">{certificateStatus}</p>}
-      {!session ? <EmptyState title="No published sessions for this race" /> : <>
+      {league === 'gt' && event.official != null && <section className="steward-status"><strong>{event.official?'Official Results':'Unofficial Results'}</strong><p>{event.official?'Stewarding review is complete and the race classification has been finalized.':'Race results are subject to change pending stewarding review and official classification.'}</p>{event.sourceEventId && event.sessions.some(s=>s.rows.some(r=>r.timeSeconds||r.championshipDeduction||r.status==='DSQ')) && <button className="filter-button" onClick={()=>setOriginalRace(originalRace===event.sourceEventId?'':event.sourceEventId!)}>{originalRace===event.sourceEventId?'View current results':'View original results'}</button>}</section>}
+      {originalRace && originalRace===event.sourceEventId ? <GtDecisions key={originalRace} eventId={originalRace} original/> : !session ? <EmptyState title="No published sessions for this race" /> : <>
       <p className="results-legend">
         <span className="fastest-lap-dot" aria-hidden="true" /> Fastest lap
       </p>
@@ -208,7 +211,7 @@ export function RaceResultsExplorer({
         key={`${event.id}-${session.label}-${session.id}`}
         title={`${title} — ${event.label} — ${session.label}`}
         columns={
-          overallSession && overallColumns
+          league==='gt' && session.rows.some(r=>r.timeSeconds||r.championshipDeduction||r.status==='DSQ') ? [...(overallSession?overallColumns??columns??raceColumns:secondaryColumns??columns??stageColumns),{key:'stewardPenalty',label:'Stewarding',linkKey:'stewardLink'}] : overallSession && overallColumns
             ? overallColumns
             : overallSession
               ? (columns ?? raceColumns)
@@ -241,6 +244,7 @@ export function RaceResultsExplorer({
         pngOptions={overallSession ? overallPngOptions : undefined}
       />
       </>}
+      {league==='gt'&&event.sourceEventId&&<GtDecisions key={event.sourceEventId} eventId={event.sourceEventId}/>}
     </>
   )
 }

@@ -12,6 +12,7 @@ export type LiveColumn = {
   driverProfile?: boolean
   key: string
   label: string
+  linkKey?: string
   link?: boolean
   expandDetailsKey?: string
   cellClassName?: (value: string | number, row: TableRow) => string
@@ -168,6 +169,7 @@ export function LiveDataTable({
           </button>
         </div>
       </div>
+      {result?.provisional && <p className="data-note"><strong>Provisional championship standings.</strong> These standings include unofficial race results and are subject to change pending stewarding review.</p>}
       {message && <p className="data-note">{message}</p>}
       <DataTable
         caption={title}
@@ -229,7 +231,7 @@ export function LiveDataTable({
                   <Link className="data-table__race-link" to={rowLink(row)!}>
                     {row[column.key]}
                   </Link>
-                ) : column.link && row[column.key] ? (
+                ) : column.linkKey && row[column.key] ? <a href={String(row[column.linkKey])}>{row[column.key]}</a> : column.link && row[column.key] ? (
                   <a href={String(row[column.key])} target="_blank" rel="noreferrer">
                     View<span className="sr-only"> (opens in a new tab)</span>
                   </a>

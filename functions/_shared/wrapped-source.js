@@ -96,7 +96,7 @@ export async function wrappedSource(db, config, publishedIdentityMap) {
     for (const classRows of Map.groupBy(results, (row) => row.classKey).values()) {
       if (classRows.some((row) => !row.driver)) continue
       const scores = [...Map.groupBy(classRows, (row) => row.driver).values()].map((entries) => {
-        const pointsByEvent = new Map(entries.map((row) => [row.event, row.points]))
+        const pointsByEvent = new Map(entries.map((row) => [row.event, row.points + (row.deduction || 0)]))
         const { dropWeeks, dropStartRound } = events[0]
         const dropped = selectGtDropWeeks(events, pointsByEvent, dropWeeks, dropStartRound)
         return {
@@ -131,11 +131,11 @@ function localRows(db, league, cutoff) {
     HAVING COUNT(*)=1 AND MAX(CASE WHEN lap_type IN ('integer','real') AND laps=0 THEN 1 ELSE 0 END)=1
   )
   SELECT '${gt ? 'gt' : 'indycar'}' AS league,e.id AS event,e.season_id AS season,s.name AS seasonName,
-    date(e.race_date) AS date,e.track,r.customer_id AS key,r.driver_name AS name,r.status,r.total_points AS points,
+    date(e.race_date) AS date,e.track,r.customer_id AS key,r.driver_name AS name,r.status,r.total_points AS points,${gt ? 'r.championship_deduction' : '0'} AS deduction,
     CASE WHEN r.laps_completed=0 AND z.import_id IS NULL THEN NULL ELSE r.laps_completed END AS laps,
     r.start_position AS start,${gt ? 'r.overall_position AS overallFinish,r.pole,r.fastest_lap AS fastest,r.class_key AS classKey,c.label AS className,r.class_position' : 'r.finish_position'} AS finish
     FROM ${league}_events e JOIN ${league}_seasons s ON s.id=e.season_id AND s.status<>'draft'
-    JOIN ${league}_results r ON r.event_id=e.id
+    JOIN ${gt ? 'gt_classified_results' : 'indy_results'} r ON r.event_id=e.id
     LEFT JOIN confirmed_zero z ON r.laps_completed=0 AND z.import_id=r.import_id AND z.customer_id=r.customer_id
     ${gt ? 'LEFT JOIN gt_season_classes c ON c.season_id=e.season_id AND c.class_key=r.class_key' : ''}
     WHERE e.status='completed' AND (date(e.race_date)<=? OR date(e.race_date) IS NULL)

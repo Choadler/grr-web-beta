@@ -92,7 +92,7 @@ function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset
           start: number(row.start),
           points: number(row.points),
           lapsLed: number(row.lapsLed),
-          pole: bool(row.pole) || number(row.start) === 1,
+          pole: bool(row.pole) || (series !== 'gt' && number(row.start) === 1),
           fastestLap: bool(row.fastestLap),
           status: text(row.status),
           className: series === 'gt' ? text(row.classLabel) || classLabel(row.classKey) : undefined,

@@ -81,7 +81,7 @@ export function LeagueOverview({
         </div>
         {latestRace === undefined && <p role="status">Loading race results…</p>}
         {latestRace === null && <p>{raceError ? 'Race results temporarily unavailable.' : 'No published race results yet.'}</p>}
-        {latestRace && <p className="league-brief__event">{latestRace.label}</p>}
+        {latestRace && <p className="league-brief__event">{latestRace.label}{latestRace.official != null && (latestRace.official?' · Official Results':' · Unofficial Results')}</p>}
         <div className={multiClass ? 'league-brief__groups' : undefined}>
           {sessions.map((session) => (
             <div className="league-brief__group" key={session.id}>

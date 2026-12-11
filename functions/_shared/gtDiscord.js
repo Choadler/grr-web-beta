@@ -57,13 +57,13 @@ export function buildEmbeds(data, race, currentStandings) {
     }
   }
   return {
-    results: makeEmbed('gt-race-results', '🏁 GRR GT LEAGUE — OFFICIAL RACE RESULTS', raceContext + date, resultsSections, '🏁 VIEW FULL RACE RESULTS'),
-    standings: makeEmbed('gt-standings', `🏆 GRR GT LEAGUE — ${currentStandings ? 'CURRENT ' : ''}CHAMPIONSHIP STANDINGS`,
+    results: makeEmbed('gt-race-results', event?.official === false ? '🏁 GRR GT LEAGUE — UNOFFICIAL RACE RESULTS' : '🏁 GRR GT LEAGUE — OFFICIAL RACE RESULTS', raceContext + date, resultsSections, '🏁 VIEW FULL RACE RESULTS'),
+    standings: makeEmbed('gt-standings', `🏆 GRR GT LEAGUE — ${data.season.provisional ? 'PROVISIONAL ' : currentStandings ? 'CURRENT ' : ''}CHAMPIONSHIP STANDINGS`,
       standingsContext, standingsSections, '📊 VIEW FULL CHAMPIONSHIP STANDINGS'),
   }
 }
 
-function configuration(env) {
+export function configuration(env) {
   if (!env.GT_RESULTS_DISCORD_WEBHOOK_URL) return { error: 'Set the GT_RESULTS_DISCORD_WEBHOOK_URL secret.' }
   const roles = [env.DISCORD_GT3_ROLE_ID, env.DISCORD_GTP_ROLE_ID]
   if (roles.some((id) => !snowflake.test(id ?? '')) || roles[0] === roles[1])

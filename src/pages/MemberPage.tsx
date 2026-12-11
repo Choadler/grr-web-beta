@@ -1,3 +1,4 @@
+import { MemberStewarding } from '../components/league/GtDecisions'
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { externalLinks } from '../config/site'
@@ -164,6 +165,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
           </div>
           <MyWrapped />
           <MemberDriverStats links={dashboard.links} />
+          <MemberStewarding />
           {verification}
         </>}
     </div>

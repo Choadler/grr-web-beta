@@ -39,6 +39,7 @@ export type GtScheduledEvent = {
   laps: number
   format: GtRaceFormat
   status: 'scheduled' | 'completed'
+  official?: number
   subsessionId?: number
   logoId?: string | null
   logoDataUrl?: string

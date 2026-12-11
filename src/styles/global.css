@@ -6193,3 +6193,42 @@ tbody > tr:hover > .table-name-cell {
   padding: .25rem .65rem;
   border: 1px solid var(--border-strong);
 }
+
+/* GT race control and printable stewarding decisions */
+.steward-page,.steward-admin { padding-block: clamp(1.25rem,4vw,3rem); min-width: 0; }
+.steward-page h1,.steward-section h2 { margin-block: 1rem; }
+.steward-section,.steward-admin > * { margin-block: 1.25rem; }
+.steward-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:1rem; margin-block:1rem; }
+.steward-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-block:.8rem; }
+.steward-admin label,.steward-form label { display:grid; gap:.3rem; min-width:0; }
+.steward-admin fieldset label:has(input[type="checkbox"]) { display:inline-flex; align-items:center; gap:.4rem; margin:.35rem; }
+.steward-admin :is(input:not([type="checkbox"]),select,textarea),.steward-form :is(input,select) { width:100%; min-width:0; padding:.55rem; color:inherit; background:#181c15; border:1px solid #727869; }
+.steward-admin fieldset,.steward-admin details { min-width:0; padding:.8rem; margin-block:.8rem; border:1px solid #4c5145; }
+.steward-admin button,.steward-section button { min-height:2.5rem; cursor:pointer; }
+.steward-admin pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.steward-list { padding:0; list-style:none; }
+.steward-list li { display:grid; gap:.25rem; padding:.65rem 0; border-bottom:1px solid #494e43; overflow-wrap:anywhere; }
+.steward-list small,.steward-document__date { font-variant-numeric:tabular-nums; }
+.steward-status { border-inline-start:3px solid var(--accent,#a6db39); padding:.65rem 1rem; margin-block:1rem; }
+.steward-status p { margin:.3rem 0; }
+.steward-document { box-sizing:border-box; color-scheme:light; background:#fff; color:#111; width:min(100%,52rem); margin:1rem auto; padding:clamp(1rem,5vw,3.5rem); line-height:1.5; font:normal 1rem/1.55 Georgia,serif; overflow-wrap:anywhere; }
+.steward-document header { display:grid; grid-template-columns:minmax(2.5rem,6rem) 1fr minmax(2.5rem,6rem); gap:1rem; align-items:center; text-align:center; }
+.steward-document header img { width:100%; height:4.5rem; object-fit:contain; }
+.steward-document :is(h2,h3,strong,dt,dd,p) { color:#111; letter-spacing:normal; }
+.steward-document h2,.steward-document h3 { font-family:Arial,sans-serif; text-align:center; font-size:1.25rem; margin:.4rem 0; }
+.steward-document__date { text-align:center; }
+.steward-document dl > div { display:grid; grid-template-columns:minmax(6.5rem,23%) 1fr; gap:1rem; padding:.3rem 0; }
+.steward-document dt { font-weight:bold; }
+.steward-document dd { white-space:pre-wrap; margin:0; }
+.steward-document hr { border:0; border-top:1px solid #333; }
+.steward-document footer { background:white; color:#111; padding:1rem 0 0; }
+.steward-document footer > div { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+.steward-document footer p { margin:.15rem 0; }
+@media (max-width:540px) { .steward-document header { grid-template-columns:3rem 1fr 3rem; gap:.5rem; } .steward-document dl > div { grid-template-columns:6rem 1fr; gap:.5rem; } }
+@media print {
+  body:has(.steward-document),body:has(.steward-document) #root { background:white!important; color:#111; }
+  body:has(.steward-document) :is(header,footer,nav,main,section,div):has(.steward-document) { display:block!important; width:auto!important; max-width:none!important; margin:0!important; padding:0!important; background:white!important; }
+  body:has(.steward-document) *:not(:has(.steward-document),.steward-document,.steward-document *) { display:none!important; }
+  .steward-document { margin:0; padding:0; width:100%; box-shadow:none; }
+  .steward-document header,.steward-document footer { break-inside:avoid; }
+}

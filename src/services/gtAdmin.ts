@@ -1,3 +1,4 @@
+import { scoreRows as score } from '../../functions/_shared/gtRaceScoring.js'
 import type {
   GtAdminState,
   GtClassKey,
@@ -180,40 +181,6 @@ function withRoster(state: GtAdminState): GtAdminState {
     }),
   )
   return { ...state, storedRoster: { assignments: state.assignments, teams: state.teams }, assignments: merged, teams }
-}
-
-function score(drivers: GtManagedResult[], config: GtPointsConfig) {
-  return [...new Set(drivers.map(row => row.classKey))].flatMap(key => {
-    const rows = drivers
-      .filter((driver) => driver.classKey === key)
-      .sort((a, b) => a.overallPosition - b.overallPosition)
-    const poleStart = Math.min(...rows.map((row) => row.start || 9999))
-    const fastest = Math.min(...rows.map((row) => row.bestLapTime || Infinity))
-    const mostLed = Math.max(0, ...rows.map((row) => row.lapsLed))
-    return rows.map((driver, index) => {
-      const classPosition = index + 1
-      const pole = driver.start === poleStart
-      const fastestLap = driver.bestLapTime > 0 && driver.bestLapTime === fastest
-      const racePoints =
-        config.positions.find((rule) => rule.position === classPosition)?.points ?? 0
-      const bonus =
-        (pole ? config.poleBonus : 0) +
-        (fastestLap ? config.fastestLapBonus : 0) +
-        (driver.lapsLed > 0 ? config.lapLedBonus : 0) +
-        (mostLed > 0 && driver.lapsLed === mostLed ? config.mostLapsLedBonus : 0)
-      const penalty = Math.max(0, driver.penalty || 0)
-      return {
-        ...driver,
-        classPosition,
-        pole,
-        fastestLap,
-        racePoints,
-        bonus,
-        penalty,
-        total: racePoints + bonus - penalty,
-      }
-    })
-  })
 }
 
 const intervalNumber = (value: string) => {

@@ -49,7 +49,7 @@ function GtRaceCard({ event, season, classes, next }: Pick<GtSchedulePayload, 's
       </div>
     </div>
     {completed
-      ? <Link className="button button--secondary" to={resultsUrl}>Race results <span aria-hidden="true">→</span></Link>
+      ? <Link className="button button--secondary" to={resultsUrl}>{event.official == null ? 'Race results' : event.official ? 'Official results' : 'Unofficial results'} <span aria-hidden="true">→</span></Link>
       : <div className="cup-race__info"><strong>{next ? 'Next race' : event.date ? 'Upcoming' : 'Date TBD'}</strong></div>}
     {completed && classes.length > 0 && <div className="gt-race__classes" role="region" aria-label={`Round ${event.round} class honors`} tabIndex={0}>
       {classes.map(({ key, label }) => <section key={key} className="gt-race__class" aria-label={label}>

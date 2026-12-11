@@ -1,3 +1,6 @@
+import { classify, enrichParticipants, participantKey, projectionStatements, raceRowsSql } from '../../../_shared/gtClassification.js'
+import { activeEffects, guard, hasEffects, parseDecision, raceState } from '../../../_shared/gtStewarding.js'
+import { scoreRows } from '../../../_shared/gtRaceScoring.js'
 import { canonicalGtTrackName } from '../../../_shared/gtTrackNames.js'
 import { canonicalGtCarName } from '../../../_shared/gtCarNames.js'
 import { automaticGroup, enqueueAutomatic, requestAnnouncementDelivery } from '../../../_shared/gtDiscord.js'
@@ -19,7 +22,7 @@ async function state(db) {
     db.prepare('SELECT season_id,format_key,config_json FROM gt_format_points_configs').all(),
     db
       .prepare(
-        'SELECT id,season_id AS seasonId,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,subsession_id AS subsessionId,logo_id AS logoId FROM gt_events ORDER BY race_date,round_number',
+        'SELECT id,season_id AS seasonId,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,classification_official AS official,subsession_id AS subsessionId,logo_id AS logoId FROM gt_events ORDER BY race_date,round_number',
       )
       .all(),
     db
@@ -78,66 +81,7 @@ async function state(db) {
   }
 }
 
-const scoreRows = (drivers, config) => {
-  if (!config) throw new Error('Save the selected race format points table before publishing.')
-  const classes = new Set(drivers.map(row => row.classKey))
-  const output = []
-  for (const classKey of classes) {
-    const rows = drivers
-      .filter((driver) => driver.classKey === classKey)
-      .sort((a, b) => Number(a.overallPosition) - Number(b.overallPosition))
-    const poleStart = Math.min(...rows.map((row) => Number(row.start) || 9999))
-    const fastestDriver = rows
-      .filter((row) => Number(row.bestLapTime) > 0)
-      .sort(
-        (a, b) =>
-          Number(a.bestLapTime) - Number(b.bestLapTime) ||
-          Number(a.overallPosition) - Number(b.overallPosition),
-      )[0]
-    const mostLed = Math.max(0, ...rows.map((row) => Number(row.lapsLed) || 0))
-    rows.forEach((driver, index) => {
-      const classPosition = index + 1
-      const pole = Number(driver.start) === poleStart
-      const fastestLap = driver === fastestDriver
-      const base =
-        Number(config.positions.find((rule) => Number(rule.position) === classPosition)?.points) ||
-        0
-      const bonus =
-        (pole ? Number(config.poleBonus) || 0 : 0) +
-        (fastestLap ? Number(config.fastestLapBonus) || 0 : 0) +
-        (Number(driver.lapsLed) > 0 ? Number(config.lapLedBonus) || 0 : 0) +
-        (mostLed > 0 && Number(driver.lapsLed) === mostLed
-          ? Number(config.mostLapsLedBonus) || 0
-          : 0)
-      const penalty = Math.max(0, Number(driver.penalty) || 0)
-      output.push({
-        ...driver,
-        classPosition,
-        pole,
-        fastestLap,
-        racePoints: base,
-        bonus,
-        penalty,
-        total: base + bonus - penalty,
-      })
-    })
-  }
-  for (const classKey of classes) {
-    const classRows = output.filter((driver) => driver.classKey === classKey)
-    const hasValidLap = classRows.some((driver) => Number(driver.bestLapTime) > 0)
-    const fastestCount = classRows.filter((driver) => driver.fastestLap).length
-    if (hasValidLap && fastestCount !== 1)
-      throw new Error(`Could not assign exactly one fastest lap for ${classKey}.`)
-    if (!hasValidLap && fastestCount !== 0)
-      throw new Error(`A fastest lap was assigned without valid lap data for ${classKey}.`)
-  }
-  return output
-}
-
-const updateScoredRows = async (db, eventId, rows) => {
-  if (!rows.length) return
-  await db.batch(
-    rows.map((driver) =>
+const scoredStatements = (db,eventId,rows) => rows.map((driver) =>
       db
         .prepare(
           `UPDATE gt_results SET class_key=?,class_position=?,overall_position=?,pole=?,fastest_lap=?,team_name=?,car_name=?,base_points=?,bonus_points=?,penalty_points=?,total_points=? WHERE id=? AND event_id=?`,
@@ -157,29 +101,21 @@ const updateScoredRows = async (db, eventId, rows) => {
           driver.id,
           eventId,
         ),
-    ),
-  )
-}
-
-const rescoreSeasonFormat = async (db, seasonId, format, config) => {
-  const data = await db
-    .prepare(
-      `SELECT r.id,r.event_id AS eventId,r.customer_id AS customerId,r.driver_name AS driver,r.class_key AS classKey,
-      r.class_position AS classPosition,r.overall_position AS overallPosition,r.start_position AS start,r.finish_interval AS interval,
-      r.laps_completed AS laps,r.laps_led AS lapsLed,r.incidents,r.status,r.best_lap_time AS bestLapTime,r.pole,r.fastest_lap AS fastestLap,
-      r.team_name AS team,r.car_name AS car,r.base_points AS racePoints,r.bonus_points AS bonus,r.penalty_points AS penalty,r.total_points AS total
-      FROM gt_display_results r JOIN gt_events e ON e.id=r.event_id
-      WHERE e.season_id=? AND e.race_format=? ORDER BY r.event_id,r.overall_position`,
     )
-    .bind(seasonId, format)
-    .all()
-  const events = new Map()
-  for (const row of data.results) {
-    const rows = events.get(row.eventId) ?? []
-    rows.push(row)
-    events.set(row.eventId, rows)
+
+const rescoreSeasonFormat = async (db,seasonId,format,config) => {
+  const events = await db.prepare("SELECT id FROM gt_events WHERE season_id=? AND race_format=? AND status='completed' AND classification_official=0").bind(seasonId,format).all()
+  const statements=[]
+  for(const event of events.results) {
+    const state=await raceState(db,event.id)
+    const scored=scoreRows(state.original,config)
+    const active=activeEffects(state.decisions)
+    const adjusted=classify(scored,active,config)
+    statements.push(guard(db,state.event),db.prepare('DELETE FROM gt_steward_adjustments WHERE event_id=?').bind(event.id),
+      ...scoredStatements(db,event.id,scored),...projectionStatements(db,event.id,adjusted,hasEffects(active)),
+      db.prepare('INSERT OR REPLACE INTO gt_steward_race_points VALUES(?,?)').bind(event.id,JSON.stringify(config)))
   }
-  for (const [eventId, rows] of events) await updateScoredRows(db, eventId, scoreRows(rows, config))
+  return statements
 }
 
 export async function onRequestGet({ env, request }) {
@@ -200,6 +136,7 @@ export async function onRequestPost(context) {
   if (!env.INDYCAR_DB) return json({ error: 'INDYCAR_DB is not configured.' }, 503)
   const db = env.INDYCAR_DB
   const body = await request.json()
+  const recordChange=(eventId,action,details)=>db.prepare('INSERT INTO gt_steward_audit(event_id,action,actor,details) VALUES(?,?,?,?)').bind(eventId,action,'discord:'+(context.data?.memberAdmin?.discord_id??'admin'),JSON.stringify(details))
   try {
     if (body.action === 'createClass' || body.action === 'removeClass') {
       const error = await changeSeasonClasses(db, body)
@@ -285,13 +222,9 @@ export async function onRequestPost(context) {
       }
     } else if (body.action === 'savePoints') {
       const config = body.points
-      await db
-        .prepare(
-          `INSERT INTO gt_format_points_configs(season_id,format_key,config_json) VALUES(?,?,?) ON CONFLICT(season_id,format_key) DO UPDATE SET config_json=excluded.config_json,updated_at=CURRENT_TIMESTAMP`,
-        )
-        .bind(body.seasonId, body.format, JSON.stringify(config))
-        .run()
-      await rescoreSeasonFormat(db, body.seasonId, body.format, config)
+      const changes = await rescoreSeasonFormat(db, body.seasonId, body.format, config)
+      await db.batch([db.prepare('INSERT INTO gt_format_points_configs(season_id,format_key,config_json) VALUES(?,?,?) ON CONFLICT(season_id,format_key) DO UPDATE SET config_json=excluded.config_json,updated_at=CURRENT_TIMESTAMP')
+        .bind(body.seasonId,body.format,JSON.stringify(config)), ...changes,recordChange(null,'rescore',{seasonId:body.seasonId,format:body.format})])
     } else if (body.action === 'saveTeam') {
       const team = body.team
       if (!team?.name || !team.classKey)
@@ -442,6 +375,7 @@ export async function onRequestPost(context) {
         .run()
     else if (body.action === 'deleteResults')
       await db.batch([
+        recordChange(body.eventId,'delete_results',{}),
         db.prepare('DELETE FROM gt_results WHERE event_id=?').bind(body.eventId),
         db.prepare('DELETE FROM gt_imports WHERE event_id=?').bind(body.eventId),
         db
@@ -452,17 +386,16 @@ export async function onRequestPost(context) {
       ])
     else if (body.action === 'publishResults') {
       const event = await db
-        .prepare('SELECT race_format AS format FROM gt_events WHERE id=? AND season_id=?')
+        .prepare('SELECT id,season_id AS seasonId,race_format AS format,classification_official AS official,classification_version AS version,subsession_id AS subsessionId FROM gt_events WHERE id=? AND season_id=?')
         .bind(body.eventId, body.seasonId)
         .first()
       if (!event) return json({ error: 'That event no longer exists.' }, 404)
       const pointRow = await db
-        .prepare(
-          'SELECT config_json FROM gt_format_points_configs WHERE season_id=? AND format_key=?',
-        )
-        .bind(body.seasonId, event.format || 'standard')
+        .prepare(`SELECT coalesce((SELECT config FROM gt_steward_race_points WHERE event_id=? AND ?=1),
+          (SELECT config_json FROM gt_format_points_configs WHERE season_id=? AND format_key=?)) AS config_json`)
+        .bind(event.id,event.official,body.seasonId, event.format || 'standard')
         .first()
-      if (!pointRow) return json({ error: `Save the ${event.format || 'standard'} race format points table for this season before publishing.` }, 400)
+      if (!pointRow?.config_json) return json({ error: `Save the ${event.format || 'standard'} race format points table for this season before publishing.` }, 400)
       const drivers = body.drivers
       if (
         !Array.isArray(drivers) ||
@@ -471,6 +404,29 @@ export async function onRequestPost(context) {
       )
         return json({ error: 'Every driver must have a GRR class before publishing.' }, 400)
       const scored = scoreRows(drivers, pointRow ? JSON.parse(pointRow.config_json) : null)
+      const [existing, decisions, source] = await db.batch([
+        db.prepare(raceRowsSql).bind(event.id),
+        db.prepare('SELECT * FROM gt_steward_decisions WHERE event_id=?').bind(event.id),
+        db.prepare('SELECT raw_json FROM gt_imports WHERE event_id=? ORDER BY imported_at DESC LIMIT 1').bind(event.id)
+      ])
+      const raw = body.rawJson ?? body.preview
+      if (event.official) {
+        const fields = ['driver','customerId','classKey','classPosition','overallPosition','start','interval','laps','lapsLed','incidents','status','bestLapTime','team','car','racePoints','bonus','penalty','total']
+        const comparable = rows => JSON.stringify([...rows].sort((a,b)=>a.overallPosition-b.overallPosition).map(row=>fields.map(key=>String(row[key]??''))))
+        if (comparable(scored)===comparable(existing.results) && JSON.stringify(raw)===source.results[0]?.raw_json && event.subsessionId===(body.preview?.subsessionId??null)) return json(await state(db))
+        return json({error:'Reopen this official classification in Penalties & Stewarding before replacing its import.'},409)
+      }
+      const newRows = enrichParticipants(scored,raw)
+      for(const decision of decisions.results) if(newRows.filter(row=>participantKey(row)===decision.driver_key).length!==1)
+        return json({error:'A driver referenced by a stewarding decision is missing or ambiguous in the replacement import.'},409)
+      const records = decisions.results.map(parseDecision)
+      for(const record of records.filter(row => ['published','amended'].includes(row.status) && ['dsq','points','time'].includes(row.document.kind))) {
+        const driver = newRows.find(row => row.key === record.document.driverKey)
+        if(driver.classKey !== record.document.classKey || (driver.team || '') !== (record.document.team || ''))
+          return json({error:'A replacement import changes the historical class or team of a penalized driver. Review the decision before reimporting.'},409)
+      }
+      const active = activeEffects(records)
+      const projected = classify(newRows,active,JSON.parse(pointRow.config_json))
       const importId = crypto.randomUUID()
       const statements = [
         enqueueAutomatic(db, body.eventId, body.seasonId),
@@ -527,7 +483,12 @@ export async function onRequestPost(context) {
             ),
         )
       }
-      const [announcement] = await db.batch(statements)
+      statements.unshift(guard(db,event))
+      statements.push(db.prepare('INSERT OR REPLACE INTO gt_steward_race_points VALUES(?,?)').bind(event.id,pointRow.config_json))
+      statements.push(...projectionStatements(db,event.id,projected,hasEffects(active)))
+      statements.push(db.prepare("INSERT INTO gt_steward_audit(event_id,action,actor,details) VALUES(?,?,?,?)")
+        .bind(event.id,existing.results.length?'reimport':'import','discord:'+(context.data?.memberAdmin?.discord_id??'admin'),JSON.stringify({importId})))
+      const [,announcement] = await db.batch(statements)
       if (announcement.meta.changes) {
         context.waitUntil(requestAnnouncementDelivery(env, automaticGroup(body.eventId)).catch(() => {
           console.error('GT Discord delivery processing failed.')
@@ -553,10 +514,11 @@ export async function onRequestPost(context) {
         orderedResults,
         pointRow ? JSON.parse(pointRow.config_json) : null,
       )
-      await updateScoredRows(db, body.eventId, scored)
+      await db.batch([...scoredStatements(db,body.eventId,scored),recordChange(body.eventId,'correct_results',{ids:scored.map(r=>r.id)})])
     } else return json({ error: 'Unknown admin action.' }, 400)
     return json(await state(db))
   } catch (error) {
+    if (/Reopen classification|review the result correction|preserve stewarding/i.test(String(error))) return json({error:'This change affects a protected classification. Reopen the race in Penalties & Stewarding and reimport corrected results to retain active decisions.'},409)
     if (String(error).includes('Choose a current class')) return json({ error: 'This class is no longer available. Reload and choose a current class.' }, 409)
     console.error(JSON.stringify({ message: 'GT admin update failed.', error: error instanceof Error ? error.message : String(error) }))
     return json({ error: 'The GT update failed.' }, 400)

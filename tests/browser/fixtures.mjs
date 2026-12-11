@@ -46,6 +46,10 @@ export function fixture(url, { raceCount = 1, gridSize = 3, leagueStatus, classC
     const data = raceCount === 1 ? history : longCareer(raceCount)
     return { cup: data, gt: data, indycar: data }
   }
+  if (path === '/admin/api/gt/stewarding') return q.has('archive') ? { rows: [], more: false } : { races: [], settings: { version: 0, roster: [], announcements: {}, sponsor: '' } }
+  if (path === '/api/gt-stewarding' && q.has('id')) return null
+  if (path === '/api/gt-stewarding') return q.has('catalog') ? { seasons: [], races: [], classes: [] } : { rows: [], more: false }
+  if (path === '/api/account/stewarding' && !guest) return { rows: [], activity: [], more: false }
   if (path === '/api/account' || path.startsWith('/api/account/')) return guest ? { error: 'sign_in_required' } : dashboard
   if (path === '/api/wrapped/catalog') return [{ year: 2026, state: 'live', config, banner: true }]
   if (path.startsWith('/api/wrapped/driver/') || path.startsWith('/api/wrapped/community/')) return recap

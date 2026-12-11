@@ -20,7 +20,7 @@ const settings = { classCount: 5 }
 const failures = [], diagnostics = [], missingFixtures = new Set()
 const results = []
 const allRoutes = [...(await readFile('src/App.tsx','utf8')).matchAll(/<Route path="([^"]+)"/g)].map(m => '/' + m[1])
-const routes = new Set(['/', ...allRoutes.map(p => p.replace(':year','2026').replace(':slug',recapSlug).replace('/:tool?', '').replace('/*','/missing-review-route'))])
+const routes = new Set(['/', ...allRoutes.map(p => p.replace(':year','2026').replace(':slug',recapSlug).replace('/:tool?', '').replace('/:id?', '').replace('/*','/missing-review-route'))])
 for (const [file, league] of [['AdminPage','indycar'],['GtAdminPage','gt'],['CupAdminPage','cup']]) {
   const source = await readFile('src/pages/' + file + '.tsx','utf8')
   for (const m of source.matchAll(/\{ path: '([^']+)', eyebrow:/g)) routes.add('/admin/' + league + '/' + m[1])

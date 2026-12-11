@@ -107,7 +107,8 @@ export function clearSuccessfulResponseCache(url?: string) {
 
 export async function fetchJson(url: string, signal: AbortSignal, timeout = DEFAULT_TIMEOUT, forceFresh = false, allowLastKnownGood = true) {
   if (signal.aborted) throw signal.reason
-  const cacheSuccessful = !new URL(url, window.location.origin).pathname.startsWith('/admin/')
+  const path = new URL(url,window.location.origin).pathname
+  const cacheSuccessful = !path.startsWith('/admin/') && path !== '/api/gt' && path !== '/api/driver-comparison'
   if (!forceFresh && cacheSuccessful) {
     const cached = successfulResponses.get(url)
     if (cached && cached.expiresAt > Date.now()) return cached.payload

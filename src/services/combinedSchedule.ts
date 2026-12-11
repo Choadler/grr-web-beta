@@ -92,7 +92,8 @@ export function normalizeScheduleRows(series: ScheduleSeries, payload: UnknownRe
       time: text(row.time) || text(season.raceTime) || undefined,
       timezone: text(season.timezone) || undefined,
       state,
-      statusLabel: state === 'awaiting' ? 'Awaiting results' : state[0].toUpperCase() + state.slice(1),
+      statusLabel: series === 'gt' && state === 'completed' && row.official != null
+        ? (row.official ? 'Official results' : 'Unofficial results') : state === 'awaiting' ? 'Awaiting results' : state[0].toUpperCase() + state.slice(1),
       winners,
       resultsUrl: state === 'completed' && completedEventIds.has(eventId) ? `${config.results}?${params}` : undefined,
     }

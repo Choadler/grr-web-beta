@@ -32,6 +32,7 @@ export const leagueNavigation = {
     { label: 'GT Rules', href: '/pages/gt-rules' },
     { label: 'GT Schedule', href: '/pages/gt-schedule' },
     { label: 'GT Standings', href: '/pages/gt-standings' },
+    { label: 'Stewarding', href: '/pages/gt-stewarding' },
     { label: 'GT Race Results', href: '/pages/gt-race-results' },
     { label: 'GT Stats', href: '/pages/gt-stats' },
     { label: 'GT Archive', href: '/pages/gt-archive' },
