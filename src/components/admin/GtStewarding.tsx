@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   decisionLabels,
@@ -231,10 +231,20 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState(''),
     [preview, setPreview] = useState<Preview>(),
+    [previewPending, setPreviewPending] = useState(false),
+    [editorError, setEditorError] = useState(''),
     [msg, setMsg] = useState(''),
     [busy, setBusy] = useState(false),
     [auditRows, setAuditRows] = useState(race.audit)
+  const feedbackRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (preview || editorError) {
+      feedbackRef.current?.focus({ preventScroll: true })
+      feedbackRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [preview, editorError])
   const change = <K extends keyof DecisionFields>(k: K, v: DecisionFields[K]) => {
+    setEditorError('')
     setFields({ ...fields, [k]: v })
     setPreview(undefined)
   }
@@ -243,6 +253,7 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
     setId(d?.id ?? crypto.randomUUID())
     setMode(action)
     setOpen(true)
+    setEditorError('')
     setSearch('')
     setReason('')
     setMsg('')
@@ -254,6 +265,9 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
     if (busy) return
     setBusy(true)
     setMsg('')
+    setEditorError('')
+    setPreviewPending(Boolean(extras.preview))
+    if (extras.preview) setPreview(undefined)
     try {
       const body = {
         action,
@@ -276,9 +290,12 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
         setMsg('Saved.')
       }
     } catch (e) {
-      setMsg((e as Error).message)
+      if (['draft', 'publish', 'amend', 'rescind', 'discard'].includes(action))
+        setEditorError((e as Error).message)
+      else setMsg((e as Error).message)
       setPreview(undefined)
     } finally {
+      setPreviewPending(false)
       setBusy(false)
     }
   }
@@ -403,12 +420,17 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
               <div className="steward-actions">
                 {d.status !== 'draft' && <Link to={docHref(d.id)}>Published document</Link>}
                 {!race.event.official && d.status !== 'rescinded' && (
-                  <button onClick={() => start(d, d.status === 'draft' ? 'publish' : 'amend')}>
+                  <button
+                    disabled={busy}
+                    onClick={() => start(d, d.status === 'draft' ? 'publish' : 'amend')}
+                  >
                     {d.status === 'draft' ? 'Edit draft' : 'Amend'}
                   </button>
                 )}
                 {!race.event.official && ['published', 'amended'].includes(d.status) && (
-                  <button onClick={() => start(d, 'rescind')}>Rescind</button>
+                  <button disabled={busy} onClick={() => start(d, 'rescind')}>
+                    Rescind
+                  </button>
                 )}
               </div>
             </li>
@@ -599,7 +621,7 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
           <div className="steward-actions">
             {mode === 'publish' && <button onClick={() => void act('draft')}>Save draft</button>}
             <button onClick={() => void act(mode, { preview: true })}>
-              Preview decision and impact
+              {previewPending ? 'Preparing preview…' : 'Preview decision and impact'}
             </button>
             {edit?.status === 'draft' && (
               <button
@@ -612,6 +634,11 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
             )}
             <button onClick={() => setOpen(false)}>Close</button>
           </div>
+          {(editorError || preview) && (
+            <div className="steward-editor-feedback" ref={feedbackRef} tabIndex={-1}>
+              {editorError ? <p role="alert">{editorError}</p> : <h3>Decision preview</h3>}
+            </div>
+          )}
           {preview && (
             <>
               <StewardDocument document={preview.document} status={'Preview · ' + mode} />

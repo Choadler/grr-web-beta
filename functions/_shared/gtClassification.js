@@ -136,7 +136,25 @@ export function classify(original, active, config) {
     eligible.some((row, i) => i && row.laps > eligible[i - 1].laps)
   )
     throw Error('The imported lap order requires review before a time adjustment.')
-  for (const group of groups.values()) applyTime(group)
+  // A time penalty only compares finishers on the same lap count. Keep an
+  // imported disqualification outside those comparisons exactly as recorded.
+  const importedDisqualifications = new Set(
+    rows
+      .filter((row) => /^(?:disqualifi(?:ed|cation)|d[ns]?q)$/i.test(row.status))
+      .map((row) => row.key),
+  )
+  const reviewDisqualification =
+    'Review the disqualification already recorded in the source and supply a reconciled classification before reassigning awards.'
+  if (importedDisqualifications.size && rows.some((row) => row.dsq))
+    throw Error(reviewDisqualification)
+  for (const group of groups.values()) {
+    if (
+      group.some((row) => row.timeSeconds) &&
+      group.some((row) => importedDisqualifications.has(row.key))
+    )
+      throw Error(reviewDisqualification)
+    applyTime(group)
+  }
   const offsets = new Map()
   const ordered = eligible.map((row) => {
     const offset = offsets.get(row.laps) ?? 0
@@ -146,10 +164,6 @@ export function classify(original, active, config) {
   const rankChange = rows.some((row) => row.dsq || row.timeSeconds)
   if (rankChange && rows.some((row, index) => row.overallPosition !== index + 1))
     throw Error('The imported overall positions require review before reclassification.')
-  if (rankChange && rows.some((row) => /^(?:disqualifi(?:ed|cation)|d[ns]?q)$/i.test(row.status)))
-    throw Error(
-      'Review the disqualification already recorded in the source and supply a reconciled classification before reassigning awards.',
-    )
   if (rankChange)
     ordered.forEach((row, i) => {
       row.overallPosition = i + 1
@@ -182,7 +196,23 @@ export function classify(original, active, config) {
             '. Verify the race-day points table before reclassification.',
         )
     }
-    for (const row of scoreRows(entries, config)) scored.set(row.key, row)
+    for (const row of scoreRows(entries, config)) {
+      if (importedDisqualifications.has(row.key)) {
+        const before = originals.find((entry) => entry.key === row.key)
+        if (
+          row.overallPosition !== before.overallPosition ||
+          row.classPosition !== before.classPosition ||
+          row.racePoints !== before.racePoints ||
+          row.bonus !== before.bonus ||
+          row.total !== before.total ||
+          Boolean(row.pole) !== Boolean(before.pole) ||
+          Boolean(row.fastestLap) !== Boolean(before.fastestLap)
+        )
+          throw Error(reviewDisqualification)
+      } else {
+        scored.set(row.key, row)
+      }
+    }
   }
   return [...ordered, ...rows.filter((row) => row.dsq)].map((row) => {
     const result = row.dsq

@@ -6198,6 +6198,8 @@ tbody > tr:hover > .table-name-cell {
 .steward-page,.steward-admin { padding-block: clamp(1.25rem,4vw,3rem); min-width: 0; }
 .steward-page h1,.steward-section h2 { margin-block: 1rem; }
 .steward-section,.steward-admin > * { margin-block: 1.25rem; }
+.steward-editor-feedback { scroll-margin-block-start: 7rem; }
+.steward-editor-feedback [role="alert"] { padding:.65rem 1rem; border-inline-start:3px solid currentColor; }
 .steward-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:1rem; margin-block:1rem; }
 .steward-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-block:.8rem; }
 .steward-admin label,.steward-form label { display:grid; gap:.3rem; min-width:0; }

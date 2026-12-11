@@ -92,6 +92,30 @@ test('Cumulative exact timing, laps first, stable ties, unaffected classes and i
   })
   assert.equal(row(classify(supplemented, [effect('time', 5)], config), 1500).overallPosition, 2)
 })
+test('An imported disqualification on a different lap retains its classification and awards during a time penalty', () => {
+  const race = original.map((r) =>
+    r.key === 'id:1502' || r.key === 'id:1503'
+      ? { ...r, laps: 19, timing: null, status: r.key === 'id:1502' ? 'Disqualified' : r.status }
+      : r,
+  )
+  const classified = classify(race, [effect('time', 60)], config)
+  assert.equal(row(classified, 1500).classPosition, 2)
+  assert.equal(row(classified, 1501).classPosition, 1)
+  assert.equal(row(classified, 1501).racePoints, 20)
+  assert.equal(row(classified, 1500).fastestLap, row(race, 1500).fastestLap)
+  for (const [key, value] of Object.entries(row(race, 1502)))
+    assert.deepEqual(row(classified, 1502)[key], value, key)
+  assert.throws(
+    () => classify(race, [effect('time', 60, 'id:1503')], config),
+    /disqualification already recorded/,
+  )
+  assert.throws(() => classify(race, [effect('dsq')], config), /disqualification already recorded/)
+  assert.equal(
+    row(classify(race, [effect('points', 5)], config), 1500).total,
+    row(race, 1500).total - 5,
+  )
+})
+
 const origin = 'https://www.grassrootsracing.org'
 async function fixture(t) {
   const { sqlite, db } = database()

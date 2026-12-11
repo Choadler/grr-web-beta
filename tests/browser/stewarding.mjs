@@ -23,7 +23,7 @@ sqlite.exec(`INSERT INTO gt_seasons(id,name,status) VALUES('local-browser','Loca
  INSERT INTO gt_season_classes(season_id,class_key,label) VALUES('local-browser','touring','Touring');
  INSERT INTO gt_events(id,season_id,round_number,race_date,track,laps) VALUES('local-race','local-browser',2,'2026-12-01','Test circuit',10);
  INSERT INTO gt_format_points_configs(season_id,format_key,config_json) VALUES('local-browser','standard','{"positions":[{"position":1,"points":20},{"position":2,"points":15}],"fastestLapBonus":5}')`)
-const drivers = ['Avery Test', 'Morgan Test'].map((driver, i) => ({
+const drivers = ['Avery Test', 'Morgan Test', 'Taylor Test'].map((driver, i) => ({
   driver,
   customerId: i + 70,
   team: 'Fixture team',
@@ -31,11 +31,11 @@ const drivers = ['Avery Test', 'Morgan Test'].map((driver, i) => ({
   classKey: 'touring',
   overallPosition: i + 1,
   start: i + 1,
-  laps: 10,
-  lapsLed: 5,
+  laps: i === 2 ? 9 : 10,
+  lapsLed: i === 2 ? 0 : 5,
   incidents: 0,
   interval: String(i * 12345),
-  status: 'Running',
+  status: i === 2 ? 'Disqualified' : 'Running',
   bestLapTime: 850000 + i * 200,
 }))
 const imported = await raceImport({
@@ -58,7 +58,7 @@ const imported = await raceImport({
               results: drivers.map((d, i) => ({
                 cust_id: d.customerId,
                 finish_position: i,
-                laps_complete: 10,
+                laps_complete: d.laps,
                 car_number: '0' + (i + 1),
                 interval: i * 12345,
               })),
@@ -128,7 +128,26 @@ try {
   await p.getByRole('button', { name: '+5s', exact: true }).click()
   await p.getByRole('button', { name: 'Save draft' }).click()
   await p.getByRole('button', { name: 'Edit draft' }).click()
-  await p.getByRole('button', { name: 'Preview decision and impact' }).click()
+  const clock = p.getByLabel('Time of incident (session clock)')
+  await clock.fill('')
+  const previewButton = p.getByRole('button', { name: 'Preview decision and impact' })
+  await previewButton.click()
+  const alert = p.locator('.steward-editor').getByRole('alert')
+  await alert.waitFor()
+  assert.match(await alert.innerText(), /Time of incident/)
+  const feedback = p.locator('.steward-editor-feedback')
+  await p.waitForFunction(() =>
+    document.activeElement?.classList.contains('steward-editor-feedback'),
+  )
+  assert(await feedback.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
+  assert.equal(await p.getByRole('button', { name: 'Submit decision' }).count(), 0)
+  await clock.fill('12:34')
+  await previewButton.click()
+  await p.getByRole('heading', { name: 'Decision preview' }).waitFor()
+  await p.waitForFunction(() =>
+    document.activeElement?.classList.contains('steward-editor-feedback'),
+  )
+  assert(await feedback.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
   await p.getByText('Projected race classification', { exact: true }).waitFor()
   await p.getByRole('button', { name: 'Submit decision', exact: true }).click()
   await p.getByRole('link', { name: 'Published document' }).click()

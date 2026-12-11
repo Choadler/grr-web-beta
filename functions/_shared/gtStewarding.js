@@ -169,16 +169,21 @@ export function makeDocument(fields, event, participant, roster, sponsor, previo
     ['Race', 'Qualifying', 'Practice', 'Other'].includes(session),
     'Select a valid incident session.',
   )
-  if (submit)
+  if (submit) {
+    const required = [
+      ['Time of incident', incidentTime],
+      ['Fact', fact],
+      ['Infringement', infringement],
+      ['Reason', reason],
+      ['Participating stewards', stewards.length],
+    ]
+    if (['served', 'other'].includes(kind)) required.push(['Written decision', details])
+    const missing = required.filter(([, value]) => !value).map(([label]) => label)
     requireValue(
-      fact &&
-        reason &&
-        infringement &&
-        incidentTime &&
-        stewards.length &&
-        (!['served', 'other'].includes(kind) || details),
-      'Complete the incident fields, written decision where applicable, and steward selection.',
+      !missing.length,
+      'Complete these fields to preview the decision: ' + missing.join(', ') + '.',
     )
+  }
   return {
     ticket,
     kind,
