@@ -211,7 +211,7 @@ export function RaceResultsExplorer({
         key={`${event.id}-${session.label}-${session.id}`}
         title={`${title} — ${event.label} — ${session.label}`}
         columns={
-          league==='gt' && session.rows.some(r=>r.timeSeconds||r.championshipDeduction||r.status==='DSQ') ? [...(overallSession?overallColumns??columns??raceColumns:secondaryColumns??columns??stageColumns),{key:'stewardPenalty',label:'Stewarding',linkKey:'stewardLink'}] : overallSession && overallColumns
+          overallSession && overallColumns
             ? overallColumns
             : overallSession
               ? (columns ?? raceColumns)
@@ -239,7 +239,8 @@ export function RaceResultsExplorer({
           ) : undefined
         }
         search
-        tableClassName="data-table--race-results"
+        gtResults={league === 'gt'}
+        tableClassName={league === 'gt' ? 'data-table--race-results data-table--gt-race-results' : 'data-table--race-results'}
         rowClassName={podiumClass}
         pngOptions={overallSession ? overallPngOptions : undefined}
       />

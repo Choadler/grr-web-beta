@@ -13,6 +13,7 @@ import {
   type StewardSettings,
 } from '../../types/gtStewarding'
 import { docHref, stewardRequest } from '../../services/gtStewarding'
+import { GtDecisionTile } from '../league/GtDecisionTile'
 import { StewardDocument } from '../league/StewardDocument'
 const api = '/admin/api/gt/stewarding'
 type Preview = {
@@ -203,7 +204,173 @@ function Settings({ settings: s, refresh }: { settings: StewardSettings; refresh
     </details>
   )
 }
-function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
+
+function ScoringImpact({ race, impact }: { race: RaceReview; impact: Impact }) {
+  return (
+    <>
+      {' '}
+      <h3>Projected race classification</h3>
+      <Classification
+        original={race.imported}
+        current={impact.current}
+        proposed={impact.proposed}
+      />
+      <h3>Championship impact</h3>
+      {impact.championshipChange && (
+        <p role="alert">This changes a completed championship winner in {race.event.seasonName}.</p>
+      )}
+      {impact.changes.length ? (
+        <ul>
+          {impact.changes.map((c) => (
+            <li key={c.type + c.group + c.name}>
+              {c.name} · {c.group} · P{c.from?.rank} → P{c.to.rank} · {c.from?.points} →{' '}
+              {c.to.points} pts · Wins {c.from?.wins} → {c.to.wins} · Podiums {c.from?.podiums} →{' '}
+              {c.to.podiums}
+              {c.to.drops && ' · Drops ' + c.from?.drops + ' → ' + c.to.drops}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No championship changes.</p>
+      )}
+    </>
+  )
+}
+
+type BatchPreview = {
+  tickets: { id: string; document: DecisionDocument }[]
+  overlaps: string[]
+  impact: Impact
+  token: string
+}
+
+function BatchDrafts({
+  race,
+  refresh,
+  busy,
+  setBusy,
+}: {
+  race: RaceReview
+  refresh: (message?: string) => void
+  busy: boolean
+  setBusy: (value: boolean) => void
+}) {
+  const [preview, setPreview] = useState<BatchPreview>()
+  const [requestId, setRequestId] = useState('')
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [error, setError] = useState('')
+  const feedback = useRef<HTMLDivElement>(null)
+  const count = race.decisions.filter((d) => d.status === 'draft').length
+  useEffect(() => {
+    if (preview || error) {
+      feedback.current?.focus({ preventScroll: true })
+      feedback.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [preview, error])
+  async function submit(commit: boolean) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const key = commit ? requestId : crypto.randomUUID()
+      const body = {
+        action: 'publishAll',
+        eventId: race.event.id,
+        version: race.event.version,
+        requestId: key,
+      }
+      if (commit) {
+        await stewardRequest(api, {
+          ...body,
+          token: preview?.token,
+          confirmAdditional: acknowledged,
+        })
+        refresh(count === 1 ? 'Published 1 decision.' : 'Published all ' + count + ' decisions.')
+      } else {
+        setRequestId(key)
+        setAcknowledged(false)
+        setPreview(await stewardRequest<BatchPreview>(api, { ...body, preview: true }))
+      }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!count || race.event.official) return null
+  return (
+    <div className="steward-batch">
+      {!preview && (
+        <button
+          className="button button--compact"
+          disabled={busy}
+          onClick={() => void submit(false)}
+        >
+          {busy ? 'Preparing drafts…' : 'Submit all drafts (' + count + ')'}
+        </button>
+      )}
+      {(preview || error) && (
+        <div ref={feedback} tabIndex={-1} className="steward-editor-feedback">
+          {error && <p role="alert">{error}</p>}
+          {preview && (
+            <fieldset disabled={busy}>
+              <legend>Review all drafts</legend>
+              {preview.tickets.map(({ id, document }) => (
+                <details key={id}>
+                  <summary>
+                    Ticket {document.ticket} · {document.driver} · {decisionLabels[document.kind]}
+                  </summary>
+                  <StewardDocument document={document} status="Draft preview" />
+                </details>
+              ))}
+              <ScoringImpact race={race} impact={preview.impact} />
+              {preview.overlaps.length > 0 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={acknowledged}
+                    onChange={(e) => setAcknowledged(e.target.checked)}
+                  />
+                  I reviewed overlapping tickets ({preview.overlaps.join(', ')}) and confirm the
+                  additional sanctions.
+                </label>
+              )}
+              <div className="steward-actions">
+                <button
+                  className="button"
+                  disabled={!!preview.overlaps.length && !acknowledged}
+                  onClick={() => void submit(true)}
+                >
+                  Publish {preview.tickets.length}{' '}
+                  {preview.tickets.length === 1 ? 'decision' : 'decisions'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreview(undefined)
+                    setError('')
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </fieldset>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Review({
+  race,
+  refresh,
+  notice,
+}: {
+  race: RaceReview
+  refresh: (message?: string) => void
+  notice: string
+}) {
   const [edit, setEdit] = useState<Decision>(),
     [id, setId] = useState(() => crypto.randomUUID() as string),
     [mode, setMode] = useState('publish'),
@@ -387,17 +554,18 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
           </button>
         )}
       </div>
-      <p role="status">{msg}</p>
+      <p role="status">{msg || notice}</p>
       <details>
         <summary>Original and adjusted classification</summary>
         <Classification original={race.imported} current={race.current} />
       </details>
       <h3>Race decisions</h3>
+      {!open && <BatchDrafts race={race} refresh={refresh} busy={busy} setBusy={setBusy} />}
       <label>
         Filter by driver, class, ticket, type or status
         <input value={filter} onChange={(e) => setFilter(e.target.value)} />
       </label>
-      <ul className="steward-list">
+      <ul className="gt-tickets">
         {race.decisions
           .filter((d) =>
             [
@@ -412,11 +580,7 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
               .includes(filter.toLowerCase()),
           )
           .map((d) => (
-            <li key={d.id}>
-              <strong>
-                {d.document.ticket} · {d.document.driver} · {d.status}
-              </strong>
-              <span>{d.document.decision}</span>
+            <GtDecisionTile key={d.id} document={d.document} status={d.status}>
               <div className="steward-actions">
                 {d.status !== 'draft' && <Link to={docHref(d.id)}>Published document</Link>}
                 {!race.event.official && d.status !== 'rescinded' && (
@@ -433,7 +597,7 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
                   </button>
                 )}
               </div>
-            </li>
+            </GtDecisionTile>
           ))}
       </ul>
       {open && (
@@ -645,32 +809,7 @@ function Review({ race, refresh }: { race: RaceReview; refresh: () => void }) {
               {preview.duplicateIncident && (
                 <p role="alert">Another ticket refers to this driver, session and incident time.</p>
               )}
-              <h3>Projected race classification</h3>
-              <Classification
-                original={race.imported}
-                current={preview.impact.current}
-                proposed={preview.impact.proposed}
-              />
-              <h3>Championship impact</h3>
-              {preview.impact.championshipChange && (
-                <p role="alert">
-                  This changes a completed championship winner in {race.event.seasonName}.
-                </p>
-              )}
-              {preview.impact.changes.length ? (
-                <ul>
-                  {preview.impact.changes.map((c) => (
-                    <li key={c.type + c.group + c.name}>
-                      {c.name} · {c.group} · P{c.from?.rank} → P{c.to.rank} · {c.from?.points} →{' '}
-                      {c.to.points} pts · Wins {c.from?.wins} → {c.to.wins} · Podiums{' '}
-                      {c.from?.podiums} → {c.to.podiums}
-                      {c.to.drops && ' · Drops ' + c.from?.drops + ' → ' + c.to.drops}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>No championship changes.</p>
-              )}
+              <ScoringImpact race={race} impact={preview.impact} />
               <button
                 className="button"
                 onClick={() => {
@@ -944,16 +1083,16 @@ function SeasonDecisions({
         </label>
       </div>
       {error && <p role="alert">{error}</p>}
-      <ul className="steward-list">
+      <ul className="gt-tickets">
         {list?.rows.map((e) => (
-          <li key={e.id}>
-            <button onClick={() => select(e.eventId)}>
-              Ticket {e.ticket} · {e.driver}
+          <GtDecisionTile key={e.id} document={e} status={e.status} showEvent>
+            <button
+              onClick={() => select(e.eventId)}
+              aria-label={'Review race for ticket ' + e.ticket}
+            >
+              Review race
             </button>
-            <span>
-              R{e.round} · {e.track} · {decisionLabels[e.kind]} · {e.status}
-            </span>
-          </li>
+          </GtDecisionTile>
         ))}
       </ul>
       {list && !list.rows.length && <p>No matching decisions.</p>}
@@ -974,6 +1113,7 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
   const [overview, setOverview] = useState<Overview>(),
     [race, setRace] = useState<RaceReview>(),
     [selected, setSelected] = useState(''),
+    [published, setPublished] = useState({ raceId: '', message: '' }),
     [version, setVersion] = useState(0),
     [status, setStatus] = useState(''),
     [error, setError] = useState('')
@@ -1086,7 +1226,15 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
             select={setSelected}
           />
           {race && race.event.id === selected && (
-            <Review key={selected + '-' + race.event.version} race={race} refresh={refresh} />
+            <Review
+              key={selected + '-' + race.event.version}
+              race={race}
+              notice={published.raceId === selected ? published.message : ''}
+              refresh={(message) => {
+                setPublished({ raceId: selected, message: message || '' })
+                refresh()
+              }}
+            />
           )}
           <Settings
             key={overview.settings.version}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { origin, serveReviewBuild } from './site.mjs'
@@ -180,9 +180,108 @@ try {
   await p.getByText('Original imported results', { exact: true }).waitFor()
   await p.goto(origin + '/pages/gt-stewarding')
   await p.getByRole('link', { name: 'Ticket 0007-T · Avery Test' }).waitFor()
+  await p.goto(origin + '/admin/gt/stewarding')
+  await p.getByRole('button', { name: 'R2 · Test circuit' }).click()
+  for (const [ticket, driver] of [
+    ['0008-T', 'id:71'],
+    ['0009-T', 'id:72'],
+  ]) {
+    await p.getByRole('button', { name: 'Issue decision' }).click()
+    await p.getByLabel('Race participant').selectOption(driver)
+    await p.getByLabel('Ticket #', { exact: true }).fill(ticket)
+    await p.getByLabel('Time of incident (session clock)').fill('17:12')
+    await p.getByLabel('Fact', { exact: true }).fill('Car exceeded the track limits.')
+    await p.getByLabel('Infringement', { exact: true }).fill('Track limits')
+    await p.getByLabel('Reason', { exact: true }).fill('Recorded on the final lap.')
+    await p.getByRole('button', { name: 'Save draft' }).click()
+    await p
+      .locator('.steward-section .gt-ticket[data-status="draft"]')
+      .filter({ hasText: ticket })
+      .waitFor()
+  }
+  const official = p.getByRole('button', { name: 'Mark race as official' })
+  assert(await official.isDisabled())
+  await p.getByRole('button', { name: 'Submit all drafts (2)', exact: true }).click()
+  const batch = p.getByRole('group', { name: 'Review all drafts' })
+  await batch.getByRole('heading', { name: 'Championship impact' }).waitFor()
+  assert.equal(await batch.locator('details').count(), 2)
+  await batch.getByRole('button', { name: 'Publish 2 decisions' }).click()
+  await p.waitForFunction(
+    () =>
+      document.querySelectorAll('.steward-section .gt-ticket[data-status="published"]').length ===
+      3,
+  )
+  await p.getByText('Published all 2 decisions.', { exact: true }).waitFor()
+  assert(await official.isEnabled())
+  assert.equal(
+    sqlite
+      .prepare("SELECT classification_official AS official FROM gt_events WHERE id='local-race'")
+      .get().official,
+    0,
+  )
+  await p.goto(origin + '/pages/gt-stewarding')
+  await p.getByRole('heading', { name: 'GT Stewarting', exact: true }).waitFor()
+  await p.getByRole('link', { name: 'Ticket 0007-T · Avery Test' }).waitFor()
+  const tiles = p.locator('.gt-tickets')
+  await tiles.screenshot({ path: join(output, 'penalty-tiles.png') })
+  await p.getByLabel('Ticket number').fill('0008-T')
+  await p.waitForFunction(() => document.querySelectorAll('.gt-tickets .gt-ticket').length === 1)
+  await p.setViewportSize({ width: 390, height: 844 })
+  await tiles.screenshot({ path: join(output, 'penalty-tiles-phone.png') })
+  await p.goto(origin + '/pages/gt-race-results?season=local-browser&event=local-race')
+  const table = p.locator('.data-table--gt-race-results')
+  for (const session of ['Overall', 'Touring']) {
+    await p
+      .getByRole('group', { name: 'Race session' })
+      .getByRole('button', { name: session, exact: true })
+      .click()
+    const nameCell = table.locator('td[data-column="driver"]').filter({ hasText: 'Avery Test' })
+    await nameCell.getByRole('link', { name: 'View decision for Avery Test, +5s' }).waitFor()
+    assert(await nameCell.getByRole('link', { name: 'Avery Test', exact: true }).isVisible())
+    for (const width of [320, 390, 768, 1024, 1280]) {
+      await p.setViewportSize({ width, height: 900 })
+      const geometry = await table.evaluate((el) => ({
+        table: el.offsetWidth,
+        container: el.parentElement.clientWidth,
+        content: el.parentElement.scrollWidth,
+        columns: [...el.tHead.rows[0].cells]
+          .filter((c) => c.offsetWidth)
+          .map((c) => [c.innerText, c.offsetWidth]),
+        minimum: getComputedStyle(el).minWidth,
+      }))
+      assert(
+        geometry.content <= geometry.container + 1,
+        session + ' at ' + width + ' ' + JSON.stringify(geometry),
+      )
+      assert(
+        await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        'page overflow at ' + width,
+      )
+      const details = nameCell.getByRole('button', { name: 'Race details for Avery Test' })
+      if (width <= 980) {
+        await details.click()
+        await table.locator('.gt-result-detail dd').first().waitFor()
+        assert.match(await table.locator('.gt-result-detail').innerText(), /Race Pts/i)
+        if (width === 390 && session === 'Overall')
+          await table.screenshot({ path: join(output, 'results-phone.png') })
+        await details.click()
+      } else {
+        assert(await table.getByRole('button', { name: 'Race Pts', exact: true }).isVisible())
+        if (width === 1280 && session === 'Overall')
+          await table.screenshot({ path: join(output, 'results-desktop.png') })
+      }
+    }
+  }
+  const csvDownload = p.waitForEvent('download')
+  await p.getByRole('button', { name: 'Export CSV', exact: true }).click()
+  const csv = await readFile(await (await csvDownload).path(), 'utf8')
+  assert.match(csv, /GT Stewarting/)
+  assert.match(csv, /\+5s/)
+  await table.getByRole('link', { name: 'View decision for Avery Test, +5s' }).click()
+  await p.getByRole('link', { name: 'Ticket 0007-T · Avery Test' }).waitFor()
   assert.deepEqual(errors, [])
   console.log(
-    'Passed mobile admin, draft, preview, submission, document links, desktop, multipage PDF/PNG, print isolation, original results and archive.',
+    'Passed mobile admin, draft, preview, submission, document links, desktop, multipage PDF/PNG, print isolation, original results, archive, batch publication, penalty tiles, exports and responsive GT results.',
   )
 } finally {
   await browser.close()

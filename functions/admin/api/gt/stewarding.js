@@ -71,7 +71,7 @@ function announcement(db, body, event, doc, status, count) {
   const embed = {
     color: 0x83cc16,
     thumbnail: { url: origin + '/assets/branding/grr-logo.webp' },
-    title: doc ? 'GT stewarding · Ticket ' + doc.ticket : 'GT race classification',
+    title: doc ? 'GT Stewarting · Ticket ' + doc.ticket : 'GT race classification',
     url,
     description: doc
       ? [
@@ -111,6 +111,161 @@ function announcement(db, body, event, doc, status, count) {
     new Date().toISOString(),
   )
 }
+function sharesIncident(decisions, id, doc) {
+  return decisions.some(
+    (row) =>
+      row.id !== id &&
+      row.status !== 'rescinded' &&
+      row.document.driverKey === doc.driverKey &&
+      row.document.incidentTime === doc.incidentTime &&
+      row.document.session === doc.session,
+  )
+}
+
+function recordVersion(db, id, version, status, doc, reason, now) {
+  return bind(
+    db,
+    'INSERT INTO gt_steward_versions(decision_id,revision,status,document,reason,created_at) VALUES(?,?,?,?,?,?)',
+    id,
+    version,
+    status,
+    JSON.stringify(doc),
+    reason,
+    now,
+  )
+}
+
+async function publishAll(context, state, config, body, actor) {
+  const db = context.env.INDYCAR_DB,
+    { event } = state
+  requireValue(!event.official, 'Reopen the official classification before publishing drafts.')
+  requireValue(
+    event.seasonStatus !== 'draft',
+    'Publish the season before issuing public decisions.',
+  )
+  const drafts = state.decisions.filter((row) => row.status === 'draft')
+  requireValue(drafts.length, 'There are no saved drafts for this race.')
+  const classes = await bind(
+    db,
+    'SELECT class_key,label FROM gt_season_classes WHERE season_id=?',
+    event.seasonId,
+  ).all()
+  const labels = new Map(classes.results.map((row) => [row.class_key, row.label]))
+  const documents = new Map()
+  const issues = []
+  for (const draft of drafts) {
+    try {
+      const saved = draft.document
+      const matches = state.original.filter((row) => participantKey(row) === saved.driverKey)
+      requireValue(matches.length === 1, 'Select an unambiguous historical race participant.')
+      const participant = {
+        ...matches[0],
+        classLabel: labels.get(matches[0].classKey) ?? matches[0].classKey,
+      }
+      const doc = makeDocument(
+        { ...saved, stewards: saved.stewards.map((s) => s.name) },
+        event,
+        participant,
+        config.roster,
+        config.sponsor,
+        null,
+        true,
+      )
+      documents.set(draft.id, doc)
+    } catch (error) {
+      issues.push('Ticket ' + draft.document.ticket + ' — ' + error.message)
+    }
+  }
+  requireValue(!issues.length, issues.join('\n'))
+  const decisions = state.decisions.map((row) =>
+    documents.has(row.id) ? { ...row, status: 'published', document: documents.get(row.id) } : row,
+  )
+  const tickets = drafts.map((draft) => ({ id: draft.id, document: documents.get(draft.id) }))
+  const overlaps = tickets
+    .filter(
+      ({ id, document }) =>
+        ['time', 'dsq', 'points'].includes(document.kind) &&
+        sharesIncident(decisions, id, document),
+    )
+    .map(({ document }) => document.ticket)
+  const impact = await forecast(db, state, decisions)
+  const token = await digest({
+    action: body.action,
+    event: event.id,
+    version: event.version,
+    rosterVersion: config.version,
+    tickets,
+    impact,
+  })
+  if (body.preview === true) return reply({ tickets, overlaps, impact, token })
+  requireValue(
+    body.token === token,
+    'Preview all current drafts and their combined scoring impact before publishing.',
+  )
+  requireValue(
+    !overlaps.length || body.confirmAdditional === true,
+    'Confirm the overlapping tickets before publishing.',
+  )
+  const now = new Date().toISOString()
+  const operations = [
+    guard(db, event, impact.stamp),
+    ...projectionStatements(db, event.id, impact.proposed, hasEffects(activeEffects(decisions))),
+  ]
+  const deliveries = []
+  for (const draft of drafts) {
+    const doc = documents.get(draft.id),
+      revision = draft.revision + 1
+    const key = body.requestId + '/' + draft.id
+    operations.push(
+      bind(
+        db,
+        `UPDATE gt_steward_decisions SET class_key=?,document=?,status='published',revision=?,published_at=?,updated_at=?
+        WHERE id=? AND event_id=? AND status='draft'`,
+        doc.classKey,
+        JSON.stringify(doc),
+        revision,
+        now,
+        now,
+        draft.id,
+        event.id,
+      ),
+      recordVersion(db, draft.id, revision, 'published', doc, '', now),
+      audit(db, key, event.id, draft.id, 'publish', actor, '', {
+        batch: body.requestId,
+        version: event.version + 1,
+        previous: draft,
+        document: doc,
+        status: 'published',
+      }),
+    )
+    if (config.announcements.publish) {
+      operations.push(
+        announcement(db, { id: draft.id, requestId: key }, event, doc, 'published', 0),
+      )
+      deliveries.push(key)
+    }
+  }
+  operations.push(
+    audit(db, body.requestId, event.id, null, body.action, actor, '', {
+      tickets: drafts.map((d) => d.id),
+    }),
+  )
+  await db.batch(operations)
+  if (deliveries.length)
+    context.waitUntil(
+      (async () => {
+        for (const key of deliveries) {
+          try {
+            await deliver(context.env, key)
+          } catch {
+            console.error('GT stewarding announcement delivery failed.')
+          }
+        }
+      })(),
+    )
+  return reply({ saved: true })
+}
+
 async function read(db, params) {
   const config = await settings(db)
   if (params.has('archive')) {
@@ -302,6 +457,7 @@ export async function onRequest(context) {
       body.version === event.version,
       'The race changed. Reload and review its current classification.',
     )
+    if (action === 'publishAll') return await publishAll(context, state, config, body, actor)
     const previous = state.decisions.find((row) => row.id === body.id)
     const reason = clean(body.changeReason, 3000)
     const operations = []
@@ -459,14 +615,7 @@ export async function onRequest(context) {
           impact,
           rosterVersion: config.version,
         })
-        const duplicateIncident = state.decisions.some(
-          (row) =>
-            row.id !== body.id &&
-            row.status !== 'rescinded' &&
-            row.document.driverKey === key &&
-            row.document.incidentTime === doc.incidentTime &&
-            row.document.session === doc.session,
-        )
+        const duplicateIncident = sharesIncident(state.decisions, body.id, doc)
         if (body.preview) return reply({ document: doc, token, impact, duplicateIncident })
         if (
           duplicateIncident &&
@@ -518,18 +667,7 @@ export async function onRequest(context) {
         ),
       )
       if (action !== 'draft')
-        operations.push(
-          bind(
-            db,
-            'INSERT INTO gt_steward_versions(decision_id,revision,status,document,reason,created_at) VALUES(?,?,?,?,?,?)',
-            body.id,
-            version,
-            newStatus,
-            JSON.stringify(doc),
-            reason,
-            now,
-          ),
-        )
+        operations.push(recordVersion(db, body.id, version, newStatus, doc, reason, now))
     }
     operations.unshift(guard(db, event, forecastStamp))
     operations.push(

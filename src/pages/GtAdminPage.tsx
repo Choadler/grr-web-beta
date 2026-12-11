@@ -1726,7 +1726,7 @@ const gtAdminTools: LeagueAdminTool[] = [
   { path: 'points', eyebrow: 'Scoring', title: 'Points', description: 'Configure standard and endurance race points and bonuses.' },
   { path: 'schedule', eyebrow: 'Calendar', title: 'Schedule', description: 'Create, reorder, update, and remove scheduled events.' },
   { path: 'results', eyebrow: 'Race control', title: 'Race Results', description: 'Import iRacing results, review classes, penalties, and scoring.' },
-  { path: 'stewarding', eyebrow: 'Race control', title: 'Penalties & Stewarding', description: 'Review decisions, penalties and official race classifications.' },
+  { path: 'stewarding', eyebrow: 'Race control', title: 'GT Stewarting', description: 'Review decisions, penalties and official race classifications.' },
   { path: 'discord-announcements', eyebrow: 'Discord', title: 'Discord Announcements', description: 'Post official results and standings, and review delivery history.' },
 ]
 

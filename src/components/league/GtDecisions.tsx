@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { decisionLabels, type Decision, type DecisionVersion } from '../../types/gtStewarding'
 import { docHref, raceHref, stewardRequest } from '../../services/gtStewarding'
+import { GtDecisionTile } from './GtDecisionTile'
 import { StewardDocument } from './StewardDocument'
 
 type Original = {
@@ -14,24 +15,17 @@ type Original = {
   status: string
 }
 type Listing = { rows: Decision[]; more: boolean; original?: Original[] }
-export function DecisionList({ rows }: { rows: Decision[] }) {
+function DecisionList({ rows, showEvent }: { rows: Decision[]; showEvent: boolean }) {
   return rows.length ? (
-    <ul className="steward-list">
-      {rows.map(({ id, status, document: d }) => (
-        <li key={id}>
-          <Link to={docHref(id)}>
-            Ticket {d.ticket} · {d.driver}
-          </Link>
-          <small>
-            {status} · {d.issuedAt.slice(0, 10)} · {d.season} · R{d.round} {d.track}
-          </small>
-          <span>
-            {[d.carNumber && '#' + d.carNumber, d.classLabel, d.team].filter(Boolean).join(' · ')}
-          </span>
-          <span>
-            {d.infringement} · {d.decision}
-          </span>
-        </li>
+    <ul className="gt-tickets">
+      {rows.map(({ id, status, document }) => (
+        <GtDecisionTile
+          key={id}
+          document={document}
+          status={status}
+          showEvent={showEvent}
+          href={docHref(id)}
+        />
       ))}
     </ul>
   ) : (
@@ -144,7 +138,7 @@ export function GtDecisions({
     )
   return (
     <section className="steward-section" id="stewards-decisions">
-      <h2>{eventId ? 'Stewards’ Decisions' : 'GT stewarding archive'}</h2>
+      {eventId ? <h2>GT Stewarting decisions</h2> : <h1>GT Stewarting</h1>}
       {!eventId && (
         <div className="steward-form">
           {(
@@ -214,7 +208,7 @@ export function GtDecisions({
       {error ? (
         <p role="alert">{error}</p>
       ) : listing ? (
-        <DecisionList rows={listing.rows} />
+        <DecisionList rows={listing.rows} showEvent={!eventId} />
       ) : (
         <p role="status">Loading decisions…</p>
       )}
@@ -266,14 +260,14 @@ function StewardingView({ id }: { id?: string }) {
     <section className="container steward-page">
       {id ? (
         <>
-          <Link to="/pages/gt-stewarding">GT stewarding archive</Link>
+          <Link to="/pages/gt-stewarding">GT Stewarting archive</Link>
           {error ? (
             <p role="alert">{error}</p>
           ) : !d || !version || !result ? (
             <p>{result ? 'This decision version is unavailable.' : 'Loading decision…'}</p>
           ) : (
             <>
-              <h1>Stewarding decision · {d.ticket}</h1>
+              <h1>GT Stewarting decision · {d.ticket}</h1>
               <div className="steward-actions">
                 <Link to={raceHref(d.seasonId, d.eventId)}>Race results</Link>
                 {d.driverKey.startsWith('id:') && (
@@ -358,7 +352,7 @@ export function MemberStewarding() {
   }, [version, page])
   return (
     <section className="member-panel">
-      <h2>Stewarding decisions</h2>
+      <h2>GT Stewarting</h2>
       {activity.length > 0 && (
         <details>
           <summary>Recent notifications ({activity.length})</summary>
@@ -379,13 +373,15 @@ export function MemberStewarding() {
       )}
       {message && <p role="status">{message}</p>}
       {rows.length ? (
-        <ul className="steward-list">
+        <ul className="gt-tickets">
           {rows.map((d) => (
-            <li key={d.id}>
-              <Link to={docHref(d.id)}>
-                Ticket {d.document.ticket} · {d.status} · {d.document.track}
-              </Link>
-              <span>{d.document.decision}</span>
+            <GtDecisionTile
+              key={d.id}
+              document={d.document}
+              status={d.status}
+              href={docHref(d.id)}
+              showEvent
+            >
               <Link to={raceHref(d.document.seasonId, d.document.eventId)}>Race results</Link>
               {d.appeal ? (
                 <small>Appeal {d.appeal}</small>
@@ -413,7 +409,7 @@ export function MemberStewarding() {
                   </button>
                 )
               )}
-            </li>
+            </GtDecisionTile>
           ))}
         </ul>
       ) : (

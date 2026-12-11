@@ -19,6 +19,8 @@ export type LiveColumn = {
   visibleWhen?: (result: DataResult) => boolean
 }
 
+const compactGtColumns = new Set(['position', 'driver', 'interval', 'total'])
+
 export function LiveDataTable({
   title,
   columns: configuredColumns,
@@ -30,10 +32,12 @@ export function LiveDataTable({
   pngOptions,
   rowLink,
   onResult,
+  gtResults = false,
 }: {
   title: string
   columns: LiveColumn[]
   loader: DataLoader
+  gtResults?: boolean
   search?: boolean
   rowClassName?: (row: TableRow) => string
   toolbarActions?: ReactNode
@@ -104,10 +108,15 @@ export function LiveDataTable({
     })
   }, [columns, configuredColumns, query, result, sort])
 
+  const exportColumns = gtResults && result?.rows.some(row => row.stewardPenalty)
+    ? [...columns, { key: 'stewardPenalty', label: 'GT Stewarting' }]
+    : columns
+  const detailColumns = gtResults ? columns.filter(column => !compactGtColumns.has(column.key)) : []
+
   const handleCopyPng = async () => {
     setPngStatus('copying')
     try {
-      const result = await copyPng(title, columns, visibleRows, pngOptions)
+      const result = await copyPng(title, exportColumns, visibleRows, pngOptions)
       setPngStatus(result)
       window.setTimeout(() => setPngStatus('idle'), 2500)
     } catch {
@@ -134,12 +143,25 @@ export function LiveDataTable({
           </label>
         )}
         {toolbarActions}
+        {gtResults && <label className="search-field gt-result-sort">
+          <span>Sort results</span>
+          <select value={sort ? sort.key + ':' + sort.direction : ''} onChange={e => {
+            const [key, direction] = e.target.value.split(':')
+            setSort(key ? { key, direction: direction === '-1' ? -1 : 1 } : null)
+          }}>
+            <option value="">Finishing order</option>
+            {exportColumns.map(c => <optgroup key={c.key} label={c.label}>
+              <option value={c.key + ':1'}>{c.label} ↑</option>
+              <option value={c.key + ':-1'}>{c.label} ↓</option>
+            </optgroup>)}
+          </select>
+        </label>}
         <div className="export-controls" aria-label="Table export controls">
           <button
             className="button button--compact"
             type="button"
             disabled={!visibleRows.length}
-            onClick={() => downloadCsv(title, columns, visibleRows)}
+            onClick={() => downloadCsv(title, exportColumns, visibleRows)}
           >
             Export CSV
           </button>
@@ -174,6 +196,7 @@ export function LiveDataTable({
       <DataTable
         caption={title}
         columns={columns.map((column) => column.label)}
+        columnKeys={gtResults ? columns.map(column => column.key) : undefined}
         className={tableClassName}
         stickyColumn={stickyColumn && columns.indexOf(stickyColumn)}
         sortedColumn={sort ? { index: columns.findIndex(column => column.key === sort.key), direction: sort.direction === 1 ? 'ascending' : 'descending' } : undefined}
@@ -244,11 +267,29 @@ export function LiveDataTable({
                         <span className="sr-only"> Fastest lap</span>
                       </span>
                     )}
+                    {gtResults && column.key === 'driver' && <>
+                      {Boolean(row.stewardPenalty) && (row.stewardLink
+                        ? <Link className="gt-result-penalty" to={String(row.stewardLink)}
+                            aria-label={`View decision for ${row.driver}, ${row.stewardPenalty}`}>{row.stewardPenalty}</Link>
+                        : <span className="gt-result-penalty">{row.stewardPenalty}</span>)}
+                      <button type="button" className="gt-result-more" aria-controls={detailId}
+                        aria-expanded={expanded} aria-label={`Race details for ${row.driver}`}
+                        onClick={() => setExpandedRow(expanded ? null : rowKey)}>
+                        Race details <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+                      </button>
+                    </>}
                   </>
                 )}
                   </td>
                 ))}
               </tr>
+              {expanded && gtResults && <tr className="gt-result-detail" id={detailId}>
+                <td colSpan={compactGtColumns.size}><dl>
+                  {detailColumns.map(column => <div key={column.key}>
+                    <dt>{column.label}</dt><dd>{row[column.key] ?? '—'}</dd>
+                  </div>)}
+                </dl></td>
+              </tr>}
               {expanded && detailColumn && <tr className="data-table__details" id={detailId}>
                 <td colSpan={columns.length}>
                   <strong>Drivers</strong>
@@ -267,7 +308,7 @@ export function LiveDataTable({
           />
         )}
       </DataTable>
-      <p className="table-hint">Mobile: swipe left/right · Select a column heading to sort</p>
+      {!gtResults && <p className="table-hint">Mobile: swipe left/right · Select a column heading to sort</p>}
     </>
   )
 }

@@ -196,6 +196,116 @@ async function fixture(t) {
   }
   return { ctx, sqlite, db, post, publicGet, publicGt, fields, submit, publish }
 }
+test('Submit all previews one race, validates every draft and atomically publishes each decision once', async (t) => {
+  const { post, ctx, sqlite, fields, publicGet, publicGt } = await fixture(t)
+  const first = { action: 'draft', id: crypto.randomUUID(), fields: fields('B-1', 'time', 5) }
+  const second = {
+    action: 'draft',
+    id: crypto.randomUUID(),
+    fields: fields('B-2', 'points', 4),
+    privateInfo: { notes: 'private batch note' },
+  }
+  const preview = () => post({ action: 'publishAll', preview: true })
+  sqlite
+    .prepare('UPDATE gt_steward_settings SET announcements=? WHERE id=1')
+    .run(JSON.stringify({ publish: true }))
+  assert.match((await preview()).error, /no saved drafts/i)
+  assert.equal((await post(first)).code, 200)
+  assert.equal((await post({ ...second, fields: { ...second.fields, reason: '' } })).code, 200)
+  assert.match((await preview()).error, /B-2.*Reason/)
+  assert.equal((await publicGet('id=' + first.id)).code, 404)
+  const other = await importRace(
+    ctx('/admin/api/gt', {
+      action: 'publishResults',
+      seasonId: 'steward-test',
+      eventId: 'event-b',
+      drivers,
+      rawJson: raw,
+      preview: { subsessionId: 124 },
+    }),
+  )
+  assert.equal(other.status, 200)
+  assert.equal(
+    (
+      await post({
+        ...first,
+        id: crypto.randomUUID(),
+        fields: fields('OTHER'),
+        eventId: 'event-b',
+        version: sqlite
+          .prepare("SELECT classification_version FROM gt_events WHERE id='event-b'")
+          .get().classification_version,
+      })
+    ).code,
+    200,
+  )
+  assert.equal((await post(second)).code, 200)
+  const stale = await preview()
+  assert.equal(stale.code, 200, stale.error)
+  assert.deepEqual(new Set(stale.tickets.map((t) => t.id)), new Set([first.id, second.id]))
+  assert.equal((await post({ ...first, fields: { ...first.fields, amount: 6 } })).code, 200)
+  assert.match(
+    (await post({ action: 'publishAll', token: stale.token, confirmAdditional: true })).error,
+    /preview/i,
+  )
+  const ready = await preview()
+  assert.equal(ready.code, 200, ready.error)
+  assert.deepEqual(ready.overlaps.sort(), ['B-1', 'B-2'])
+  assert.equal(row(ready.impact.proposed, 1500).timeSeconds, 6)
+  assert.equal(row(ready.impact.proposed, 1500).deduction, 4)
+  const send = { action: 'publishAll', token: ready.token, requestId: crypto.randomUUID() }
+  assert.match((await post(send)).error, /overlapping/i)
+  const approved = { ...send, confirmAdditional: true }
+  sqlite.exec(
+    "CREATE TEMP TRIGGER fail_version BEFORE INSERT ON gt_steward_versions WHEN json_extract(NEW.document,'$.ticket')='B-2' BEGIN SELECT RAISE(ABORT,'test version failure'); END",
+  )
+  assert.notEqual((await post(approved)).code, 200)
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM gt_steward_versions').get().n, 0)
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM gt_steward_adjustments').get().n, 0)
+  assert.equal(
+    sqlite.prepare("SELECT count(*) n FROM gt_steward_decisions WHERE status='draft'").get().n,
+    3,
+  )
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM gt_steward_deliveries').get().n, 0)
+  sqlite.exec('DROP TRIGGER fail_version')
+  assert.equal((await post(approved)).code, 200)
+  assert.equal((await post(approved)).code, 200)
+  assert.equal(
+    sqlite.prepare("SELECT count(*) n FROM gt_steward_audit WHERE action='publish'").get().n,
+    2,
+  )
+  assert.equal(
+    sqlite.prepare('SELECT count(*) n FROM gt_steward_versions WHERE revision=1').get().n,
+    2,
+  )
+  assert.equal(
+    sqlite.prepare("SELECT status FROM gt_steward_decisions WHERE ticket='OTHER'").get().status,
+    'draft',
+  )
+  assert.equal(
+    sqlite.prepare("SELECT classification_official FROM gt_events WHERE id='event-a'").get()
+      .classification_official,
+    0,
+  )
+  const deliveries = sqlite.prepare('SELECT id,embed FROM gt_steward_deliveries').all()
+  assert.equal(deliveries.length, 2)
+  assert.deepEqual(
+    new Set(deliveries.map((d) => JSON.parse(d.embed).url)),
+    new Set([first, second].map((d) => origin + '/pages/gt-stewarding/' + d.id)),
+  )
+  const publicTicket = await publicGet('id=' + second.id)
+  assert.equal(publicTicket.document.ticket, 'B-2')
+  assert.doesNotMatch(JSON.stringify(publicTicket), /private batch note/)
+  const gt = await publicGt()
+  for (const change of ready.impact.changes) {
+    assert.equal(
+      gt[change.type][change.group].find((entry) => entry.driver === change.name).points,
+      change.to.points,
+    )
+  }
+  assert.equal((await post({ action: 'official', confirm: true })).code, 200)
+})
+
 test('Drafts, stale previews, team carry-over outside drops, amendments, DSQ promotion, immutable versions and lifecycle', async (t) => {
   const { post, ctx, sqlite, publicGet, publicGt, fields, submit, publish } = await fixture(t)
   const id = crypto.randomUUID(),
