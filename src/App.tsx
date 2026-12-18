@@ -14,6 +14,8 @@ import { StewardingPage } from './components/league/GtDecisions'
 import { GtAdminPage } from './pages/GtAdminPage'
 import { CupAdminPage } from './pages/CupAdminPage'
 import { GalleryPage } from './pages/GalleryPage'
+import { PartnersPage } from './pages/PartnersPage'
+import { PartnersAdminPage } from './pages/PartnersAdminPage'
 import { GalleryAdminPage } from './pages/GalleryAdminPage'
 import { SponsorshipAdminPage } from './pages/SponsorshipAdminPage'
 import { DriverProfilePage } from './pages/DriverProfilePage'
@@ -732,6 +734,7 @@ function SiteApp() {
           <Route path="pages/indycar-schedule" element={<IndySchedulePage />} />
           <Route path="pages/indycar-results" element={<IndyResultsPage />} />
           <Route path="gallery" element={<GalleryPage />} />
+          <Route path="partners" element={<PartnersPage />} />
           <Route path="driver-comparison" element={<DriverComparisonPage />} />
           <Route path="driver-profile" element={<DriverProfilePage />} />
           <Route path="driver-history" element={<DriverComparisonPage />} />
@@ -746,6 +749,7 @@ function SiteApp() {
           <Route path="admin/cup/:tool?" element={<CupAdminPage />} />
           <Route path="admin/gt/:tool?" element={<GtAdminPage />} />
           <Route path="admin/gallery" element={<GalleryAdminPage />} />
+          <Route path="admin/partners" element={<PartnersAdminPage />} />
           <Route path="admin/sponsorships" element={<SponsorshipAdminPage />} />
           <Route path="*" element={<Missing />} />
         </Routes>

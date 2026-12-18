@@ -3,12 +3,12 @@ export class ScheduleInputError extends Error {
 }
 const uploadLimit = 1024 * 1024
 
-export async function readForm(request) {
+export async function readForm(request, subject = 'event') {
   const type = request.headers.get('Content-Type') ?? ''
-  if (!type.startsWith('multipart/form-data;')) throw new ScheduleInputError('Expected an event form.')
+  if (!type.startsWith('multipart/form-data;')) throw new ScheduleInputError('Expected a multipart ' + subject + ' form.')
   if (Number(request.headers.get('Content-Length')) > uploadLimit) throw new ScheduleInputError('The optimized logo exceeds 1 MB.', 413)
   const reader = request.body?.getReader()
-  if (!reader) throw new ScheduleInputError('The event form is missing.')
+  if (!reader) throw new ScheduleInputError('The ' + subject + ' form is missing.')
   const chunks = []
   let size = 0
   for (;;) {
@@ -24,7 +24,7 @@ export async function readForm(request) {
   try {
     return await new Response(new Blob(chunks), { headers: { 'Content-Type': type } }).formData()
   } catch {
-    throw new ScheduleInputError('The event form is invalid.')
+    throw new ScheduleInputError('The ' + subject + ' form is invalid.')
   }
 }
 

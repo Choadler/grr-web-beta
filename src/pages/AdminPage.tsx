@@ -910,6 +910,12 @@ export function AdminPage() {
             <p>Review, approve, reject, and remove community race photos.</p>
             <span className="admin-module__action">Open moderation →</span>
           </Link>
+          <Link className="admin-module" to="/admin/partners">
+            <span>Partnerships</span>
+            <strong>Partners</strong>
+            <p>Manage partner logos, offers, and their order on the public Partners page.</p>
+            <span className="admin-module__action">Manage partners →</span>
+          </Link>
           <Link className="admin-module" to="/admin/sponsorships">
             <span>Partnerships</span>
             <strong>Sponsorship Inquiries</strong>

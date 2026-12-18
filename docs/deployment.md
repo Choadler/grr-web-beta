@@ -88,6 +88,10 @@ Production already records `0032_gt_class_metadata.sql`. Its release copy is inc
 
 Apply `0034_gt_schedule_logos.sql` before deploying GT logo support. Existing events have no logo until one is added in **GT Admin → Schedule Management**. The shared `GALLERY_BUCKET` stores optimized logos under `gt-schedule/`. Draft-season logos require administrator access. For the release smoke check, save and replace a logo, verify the public GT card, then remove the logo and verify it is no longer served.
 
+## Official partners
+
+Apply `0039_official_partners.sql` to the shared D1 database before deploying the directory. It seeds Simpatico from the existing sponsor announcement. The public page is `/partners`. My GRR administrators manage it at `/admin/partners`. Uploaded logos use the existing private `GALLERY_BUCKET` under `partners/`. Replaced and deleted objects are queued for cleanup and retried on subsequent admin visits. Directory changes clear the local edge cache, and other locations refresh within 20 seconds.
+
 ## GT season class management
 
 Apply `0037_gt_custom_classes.sql` to the shared scoring database before deploying the matching Pages Functions. It preserves class keys, scores, and roster IDs while allowing each season to define its own classes. In **Manage GT League → Class Settings**, removing a class requires a replacement for each active driver and team. Published results and standings continue to use the class recorded for the race.

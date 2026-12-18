@@ -69,6 +69,6 @@ export const navigation: NavGroup[] = [
   },
   { label: 'Gallery', href: '/gallery' },
   { label: 'Driver Search', href: '/driver-history' },
-  { label: 'Merch', href: externalLinks.merchandise },
+  { label: 'Partners', href: '/partners' },
   { label: 'Discord', href: externalLinks.discord },
 ]
