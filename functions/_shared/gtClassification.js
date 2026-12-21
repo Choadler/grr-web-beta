@@ -58,9 +58,7 @@ export function enrichParticipants(original, raw) {
       verifiedElapsed: elapsed,
       carNumber: String(result?.car_number ?? ''),
       timing:
-        result &&
-        result.laps_complete === row.laps &&
-        result.finish_position + 1 === row.overallPosition
+        result && result.laps_complete === row.laps
           ? {
               overall: result.interval,
               class: result.class_interval,
@@ -71,34 +69,71 @@ export function enrichParticipants(original, raw) {
   })
 }
 
-function applyTime(group) {
-  if (!group.some((row) => row.timeSeconds)) return
-  const exact = (number) => Number.isSafeInteger(number) && number >= 0
-  const elapsed = group.every((row) => exact(row.verifiedElapsed))
-  const overall = group.every((row) => exact(row.timing?.overall))
-  const classOnly = group.every(
+const exact = (ticks) => Number.isSafeInteger(ticks) && ticks >= 0
+const elapsedTicks = (row) => row.verifiedElapsed
+const overallTicks = (row) => row.timing?.overall
+const classTicks = (row) => row.timing?.class
+const penaltyTicks = (row) => Math.round(row.timeSeconds * 10000)
+function commonClock(group) {
+  if (group.every((row) => exact(elapsedTicks(row)))) return elapsedTicks
+  if (group.every((row) => exact(overallTicks(row)))) return overallTicks
+  if (group.every(
     (row) =>
-      exact(row.timing?.class) &&
+      exact(classTicks(row)) &&
       row.timing?.carClass != null &&
       row.timing.carClass === group[0].timing.carClass,
-  )
-  if (!elapsed && !overall && !classOnly && group.length > 1)
+  )) return classTicks
+  return null
+}
+
+// Only a larger penalty on the car ahead can reverse an existing pair.
+// iRacing's -1 means a lap gap and has no duration in seconds.
+function finishOrder(ahead, behind) {
+  if (penaltyTicks(ahead) <= penaltyTicks(behind)) return 'keep'
+  const sameLap = ahead.laps === behind.laps
+  if (!sameLap && ![ahead, behind].every((row) => /^(running|finished)$/i.test(row.status)))
+    return 'unknown'
+  const clock = commonClock([ahead, behind])
+  if (!clock) {
+    if (!sameLap) return 'unknown'
     throw Error(
-      'Exact finish intervals are missing for cars on ' +
-        group[0].laps +
-        ' laps. Supply verified race timing before applying a time penalty.',
+      'Exact finish intervals are missing for ' + ahead.driver + ' and ' + behind.driver +
+        ' on ' + ahead.laps + ' laps. Supply verified race timing before applying a time penalty.',
     )
-  const field = overall ? 'overall' : 'class'
-  const reference = (row) => (elapsed ? row.verifiedElapsed : (row.timing?.[field] ?? 0))
-  if (group.some((row, i) => i && reference(row) < reference(group[i - 1])))
-    throw Error(
-      'Source intervals disagree with the imported classification. Review the race timing.',
-    )
-  for (const row of group) {
-    row.adjustedTicks = reference(row) + Math.round(row.timeSeconds * 10000)
-    if (group.length > 1) row.interval = String(row.adjustedTicks)
   }
-  group.sort((a, b) => a.adjustedTicks - b.adjustedTicks || a.overallPosition - b.overallPosition)
+  const gap = clock(behind) - clock(ahead)
+  if (gap < 0) {
+    if (!sameLap) return 'unknown'
+    throw Error('Source intervals disagree with the imported classification. Review the race timing.')
+  }
+  return penaltyTicks(ahead) - penaltyTicks(behind) > gap ? 'reverse' : 'keep'
+}
+
+function applyTime(rows) {
+  if (!rows.some((row) => row.timeSeconds)) return rows
+  // Stable topological order: preserve the race-day order wherever the known
+  // finish comparisons allow it. Sorting with a pairwise fallback is not
+  // transitive when a lapped car has no time on the other cars' clock.
+  const followers = rows.map(() => [])
+  const remainingAhead = rows.map(() => 0)
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const order = finishOrder(rows[i], rows[j])
+      if (order === 'unknown') continue
+      const [first, second] = order === 'keep' ? [i, j] : [j, i]
+      followers[first].push(second)
+      remainingAhead[second]++
+    }
+  }
+  const ordered = []
+  while (ordered.length < rows.length) {
+    const next = remainingAhead.indexOf(0)
+    if (next < 0) throw Error('Source finish times imply conflicting positions. Review the race timing.')
+    ordered.push(rows[next])
+    remainingAhead[next] = -1
+    for (const follower of followers[next]) remainingAhead[follower]--
+  }
+  return ordered
 }
 
 // Rebuild from untouched race-day rows on every preview, submission and reimport.
@@ -131,13 +166,6 @@ export function classify(original, active, config) {
     .sort((a, b) => a.overallPosition - b.overallPosition)
   const eligible = rows.filter((row) => !row.dsq)
   const groups = Map.groupBy(eligible, (row) => row.laps)
-  if (
-    eligible.some((row) => row.timeSeconds) &&
-    eligible.some((row, i) => i && row.laps > eligible[i - 1].laps)
-  )
-    throw Error('The imported lap order requires review before a time adjustment.')
-  // A time penalty only compares finishers on the same lap count. Keep an
-  // imported disqualification outside those comparisons exactly as recorded.
   const importedDisqualifications = new Set(
     rows
       .filter((row) => /^(?:disqualifi(?:ed|cation)|d[ns]?q)$/i.test(row.status))
@@ -148,24 +176,30 @@ export function classify(original, active, config) {
   if (importedDisqualifications.size && rows.some((row) => row.dsq))
     throw Error(reviewDisqualification)
   for (const group of groups.values()) {
-    if (
-      group.some((row) => row.timeSeconds) &&
-      group.some((row) => importedDisqualifications.has(row.key))
-    )
-      throw Error(reviewDisqualification)
-    applyTime(group)
+    if (!group.some((row) => row.timeSeconds)) continue
+    if (group.some((row) => importedDisqualifications.has(row.key))) throw Error(reviewDisqualification)
   }
-  const offsets = new Map()
-  const ordered = eligible.map((row) => {
-    const offset = offsets.get(row.laps) ?? 0
-    offsets.set(row.laps, offset + 1)
-    return groups.get(row.laps)[offset]
-  })
+  const ordered = applyTime(eligible)
+  if (eligible.some((row) => row.timeSeconds)) {
+    const fieldClock = commonClock(eligible)
+    for (const group of groups.values()) {
+      if (!fieldClock && !group.some((row) => row.timeSeconds)) continue
+      const clock = fieldClock ?? (group.length > 1 ? commonClock(group) : null)
+      for (const row of group) {
+        if (importedDisqualifications.has(row.key)) continue
+        if (clock) row.interval = String(clock(row) + penaltyTicks(row))
+        else if (row.timeSeconds && /^\d+$/.test(row.interval))
+          row.interval = String(Number(row.interval) + penaltyTicks(row))
+      }
+    }
+  }
   const rankChange = rows.some((row) => row.dsq || row.timeSeconds)
   if (rankChange && rows.some((row, index) => row.overallPosition !== index + 1))
     throw Error('The imported overall positions require review before reclassification.')
   if (rankChange)
     ordered.forEach((row, i) => {
+      if (importedDisqualifications.has(row.key) && row.overallPosition !== i + 1)
+        throw Error(reviewDisqualification)
       row.overallPosition = i + 1
     })
   const originalClasses = Map.groupBy(

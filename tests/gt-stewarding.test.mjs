@@ -54,7 +54,7 @@ const original = enrichParticipants(scoreRows(drivers, config), raw)
 const effect = (kind, amount = 0, driverKey = 'id:1500') => ({ driverKey, kind, amount })
 const row = (rows, id) => rows.find((r) => r.key === 'id:' + id)
 
-test('Cumulative exact timing, laps first, stable ties, unaffected classes and independent deductions', () => {
+test('Cumulative exact timing, unmeasured lap gaps, stable ties, unaffected classes and independent deductions', () => {
   const originalJson = JSON.stringify(original)
   const tied = classify(original, [effect('time', 3)], config)
   assert.equal(row(tied, 1500).overallPosition, 1)
@@ -91,6 +91,22 @@ test('Cumulative exact timing, laps first, stable ties, unaffected classes and i
     },
   })
   assert.equal(row(classify(supplemented, [effect('time', 5)], config), 1500).overallPosition, 2)
+})
+
+test('A timed finisher can fall behind a car on fewer laps when they share a finish clock', () => {
+  const race = original.map((r, i) => ({
+    ...r,
+    laps: i === 0 ? 20 : 19,
+    verifiedElapsed: 12000000 + i * 30000,
+    timing: null,
+  }))
+  const result = classify(race, [effect('time', 6)], config)
+  assert.deepEqual(result.map((r) => r.customerId), [1501, 1500, 1502, 1503])
+  assert.equal(row(result, 1500).interval, row(result, 1502).interval)
+  assert.equal(row(result, 1500).classPosition, 2)
+  assert.equal(row(result, 1501).racePoints, 20)
+  const retired = race.map((r, i) => i ? { ...r, status: 'Disconnected' } : r)
+  assert.equal(row(classify(retired, [effect('time', 20)], config), 1500).overallPosition, 1)
 })
 test('An imported disqualification on a different lap retains its classification and awards during a time penalty', () => {
   const race = original.map((r) =>
@@ -196,6 +212,41 @@ async function fixture(t) {
   }
   return { ctx, sqlite, db, post, publicGet, publicGt, fields, submit, publish }
 }
+
+test('Existing drafts preview and publish from a corrected mixed-lap order with missing lap-down intervals', async (t) => {
+  const { post, sqlite, publicGt, publish, fields } = await fixture(t)
+  // The last car on 19 laps has no interval. The two 20-lap cars have a
+  // common class clock; one was moved behind a lapped car in race control.
+  const laps = [20, 20, 19, 19]
+  const raceSource = source.map((r, i) => ({
+    ...r, laps_complete: laps[i], interval: -1, class_interval: i < 2 ? i * 30000 : -1,
+  }))
+  const raceRows = drivers.map((r, i) => ({
+    ...r, overallPosition: [1, 3, 2, 4][i], laps: laps[i],
+  }))
+  assert.equal((await publish(raceRows, { session_results: [{ simsession_name: 'RACE', results: raceSource }] })).status, 200)
+  for (let i = 0; i < 7; i++) {
+    const saved = await post({
+      action: 'draft', id: crypto.randomUUID(),
+      fields: { ...fields(String(i + 1), 'time', 1), incidentTime: '00:0' + i, driverKey: i === 6 ? 'id:1503' : 'id:1500' },
+    })
+    assert.equal(saved.code, 200, saved.error)
+  }
+  const tickets = () => sqlite.prepare('SELECT * FROM gt_steward_decisions ORDER BY id').all()
+  const before = tickets()
+  const preview = await post({ action: 'publishAll', preview: true })
+  assert.equal(preview.code, 200, preview.error)
+  assert.deepEqual(tickets(), before)
+  assert.deepEqual(preview.impact.proposed.map((r) => r.customerId), [1502, 1501, 1500, 1503])
+  const submit = await post({ action: 'publishAll', token: preview.token })
+  assert.equal(submit.code, 200, submit.error)
+  assert.deepEqual(tickets().map((r) => r.id), before.map((r) => r.id))
+  assert.ok(tickets().every((r) => r.status === 'published'))
+  const overall = (await publicGt()).events[0].sessions[0].rows
+  assert.deepEqual(overall.map((r) => r.driver), preview.impact.proposed.map((r) => r.driver))
+  assert.equal(overall[2].timeSeconds, 6)
+  assert.equal(overall[3].timeSeconds, 1)
+})
 test('Submit all previews one race, validates every draft and atomically publishes each decision once', async (t) => {
   const { post, ctx, sqlite, fields, publicGet, publicGt } = await fixture(t)
   const first = { action: 'draft', id: crypto.randomUUID(), fields: fields('B-1', 'time', 5) }
