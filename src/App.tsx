@@ -1,3 +1,4 @@
+import { isPagesPreview, legacyDestination } from '../functions/_shared/siteRoutes.js'
 import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import './styles/donate.css'
@@ -341,7 +342,7 @@ function Footer({ showAdmin }: { showAdmin: boolean }) {
           <Link to="/gallery">Gallery</Link>
           <Link to="/partners">Partners</Link>
           <Link to="/privacy">Account Privacy</Link>
-          <Link to="/driver-comparison">Driver Search</Link>
+          <Link to="/driver-history">Driver Search</Link>
           <External href={externalLinks.discord} highlightDiscord={false}>Discord</External>
           <External href={externalLinks.twitch}>Cup on Twitch</External>
           <External href={externalLinks.youtube}>GT on YouTube</External>
@@ -727,8 +728,14 @@ function Missing() {
     </section>
   )
 }
+function LegacyLeaguePage() {
+  const { pathname, search } = useLocation()
+  const destination = legacyDestination(pathname, search)
+  return destination ? <Navigate to={destination} replace /> : <Missing />
+}
+
 function SiteApp() {
-  const member = useMemberProfile(true)
+  const member = useMemberProfile(!isPagesPreview(window.location.hostname))
   return (
     <>
       <Seo />
@@ -758,12 +765,12 @@ function SiteApp() {
           <Route path="pages/gt-rules" element={<GtRulesPage />} />
           <Route path="pages/gt-schedule" element={<GtSchedulePage />} />
           <Route path="pages/gt-standings" element={<GtStandingsPage />} />
-          <Route path="pages/gt-league-team-standings" element={<Navigate to="/pages/gt-standings" replace />} />
-          <Route path="pages/gt-team-standings" element={<Navigate to="/pages/gt-standings" replace />} />
+          <Route path="pages/gt-league-team-standings" element={<LegacyLeaguePage />} />
+          <Route path="pages/gt-team-standings" element={<LegacyLeaguePage />} />
           <Route path="pages/gt-stewarding/:id?" element={<StewardingPage />} />
           <Route path="pages/gt-race-results" element={<GtResultsPage />} />
           <Route path="pages/gt-stats" element={<GtStatsPage />} />
-          <Route path="pages/gt-records" element={<Navigate to="/pages/gt-stats?view=records" replace />} />
+          <Route path="pages/gt-records" element={<LegacyLeaguePage />} />
           <Route path="pages/gt-archive" element={<GtArchivePage />} />
           <Route path="pages/indycar" element={<IndyLandingPage />} />
           <Route path="pages/indycar-sporting-code" element={<IndySportingCodePage />} />

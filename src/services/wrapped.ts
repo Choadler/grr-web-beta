@@ -1,3 +1,5 @@
+import { isPagesPreview } from '../../functions/_shared/siteRoutes.js'
+
 export interface WrappedConfig {
   start: string
   cutoff: string
@@ -57,5 +59,6 @@ export async function wrappedRequest<T>(path: string, input?: object, fetcher = 
 }
 
 export function reportWrapped(year: number, action: string, target: string) {
+  if (isPagesPreview(window.location.hostname)) return
   void wrappedRequest(wrappedApi + '/event/' + year, { action, target }).catch(() => {})
 }

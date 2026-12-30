@@ -1,6 +1,7 @@
 import routes from '../seo-routes.json' with { type: 'json' }
 import { adminSession, oauthOrigin } from './_shared/member-auth.js'
 import { AccountError, json, privateHeaders, redirect, sameOrigin } from './_shared/member-security.js'
+import { isPagesPreview, legacyDestination } from './_shared/siteRoutes.js'
 import { wrappedSocial } from './_shared/wrapped-social.js'
 
 const publicHostname = 'www.grassrootsracing.org'
@@ -8,24 +9,21 @@ const adminHostname = 'grassrootsracing.org'
 
 const isAdminPath = (pathname) => pathname === '/admin' || pathname.startsWith('/admin/')
 const isStaticAssetPath = (pathname) => pathname.startsWith('/assets/')
-const legacyRedirects = new Map([
-  ['/driver-comparison', '/driver-history'],
-  ['/pages/gt-league-team-standings', '/pages/gt-standings'],
-  ['/pages/gt-team-standings', '/pages/gt-standings'],
-  ['/pages/gt-records', '/pages/gt-stats?view=records'],
-])
 const publicPagePaths = new Set([...routes.map(route => route.path), '/driver-profile'])
 
 export async function onRequest(context) {
   const url = new URL(context.request.url)
   const adminPath = isAdminPath(url.pathname)
 
-  const legacyTarget = legacyRedirects.get(url.pathname)
+  const preview = isPagesPreview(url.hostname)
+  if (preview && (url.pathname.startsWith('/api/') || adminPath) &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(context.request.method)) {
+    return json({ error: 'This website preview is read-only.' }, 403)
+  }
+
+  const legacyTarget = legacyDestination(url.pathname, url.search)
   if (legacyTarget) {
-    const target = new URL(legacyTarget, `https://${publicHostname}`)
-    for (const key of ['season', 'driver', 'series', 'class', 'mode']) {
-      if (url.searchParams.has(key)) target.searchParams.set(key, url.searchParams.get(key))
-    }
+    const target = new URL(legacyTarget, preview ? url.origin : 'https://' + publicHostname)
     return Response.redirect(target.toString(), 308)
   }
 

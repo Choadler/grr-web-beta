@@ -27,6 +27,37 @@ test('legacy redirects retain racing context and exclude unrelated query values'
   assert.equal(result.status,308)
   assert.equal(result.headers.get('Location'), origin + '/pages/gt-stats?view=records&season=archive')
 })
+test('legacy links retain comparison slots and GT team mode', async () => {
+  const query = new URLSearchParams({ driver1: 'ir:1', driver2: 'cup:2', driver3: 'name:Test 3',
+    driver4: 'name:Test & Four', season: 'archive', series: 'gt' })
+  const comparison = await serve('/driver-comparison?' + query + '&unrelated=test')
+  const location = new URL(comparison.headers.get('Location'))
+  assert.equal(location.pathname, '/driver-history')
+  assert.deepEqual(Object.fromEntries(location.searchParams), Object.fromEntries(query))
+  for (const path of ['/pages/gt-team-standings', '/pages/gt-league-team-standings/']) {
+    const response = await serve(path + '?season=archive&class=gtp')
+    const destination = new URL(response.headers.get('Location'))
+    assert.equal(destination.pathname, '/pages/gt-standings')
+    assert.deepEqual(Object.fromEntries(destination.searchParams), {season:'archive', class:'gtp', mode:'team'})
+  }
+})
+test('Pages previews reject writes before storage or delivery and preserve public reads', async () => {
+  const calls = []
+  const run = (host, path, method) => onRequest({
+    request: new Request('https://' + host + path, {method}),
+    env: {}, data: {}, next: async () => { calls.push(path); return Response.json({ok:true}) },
+  })
+  const host = 'review.grr-web-beta.pages.dev'
+  for (const path of ['/api/wrapped/event/2026','/api/gallery','/api/sponsorship','/api/account/racing-profile','/admin/api/gt']) {
+    const res = await run(host,path,'POST')
+    assert.equal(res.status,403)
+    assert.match(res.headers.get('cache-control'),/no-store/)
+  }
+  assert.deepEqual(calls,[])
+  assert.equal((await run(host,'/api/league-status','GET')).status,200)
+  assert.equal((await run('www.grassrootsracing.org','/api/gallery','POST')).status,200)
+  assert.deepEqual(calls,['/api/league-status','/api/gallery'])
+})
 test('sitemap follows Rally activation while omitting account, API and admin URLs', async () => {
   for (const active of [0,1]) {
     const response = await onRequestGet({env:{INDYCAR_DB:{prepare:()=>({first:async()=>({active})})}}})

@@ -1,3 +1,4 @@
+import { isPagesPreview } from '../../../functions/_shared/siteRoutes.js'
 import { useEffect, useRef, useState } from 'react'
 
 type TurnstileApi = {
@@ -40,12 +41,14 @@ export function TurnstileWidget({
   const containerRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const sitekey = import.meta.env.VITE_TURNSTILE_SITE_KEY
+  const preview = isPagesPreview(window.location.hostname)
 
   useEffect(() => {
     if (import.meta.env.DEV) {
       onToken('local-development')
       return
     }
+    if (preview) return
     if (!sitekey || !containerRef.current) {
       onToken('')
       setError(unavailableMessage)
@@ -83,7 +86,9 @@ export function TurnstileWidget({
       active = false
       if (widgetId && window.turnstile) window.turnstile.remove(widgetId)
     }
-  }, [action, onToken, sitekey, unavailableMessage])
+  }, [action, onToken, preview, sitekey, unavailableMessage])
+
+  if (preview) return <p className="gallery-notice">This preview is read-only. Submissions are available on the live website.</p>
 
   return (
     <div className="gallery-turnstile">
