@@ -20,7 +20,8 @@ export type LiveColumn = {
   visibleWhen?: (result: DataResult) => boolean
 }
 
-const compactGtColumns = new Set(['position', 'driver', 'interval', 'total'])
+const currentGtColumns = new Set(['position', 'driver', 'interval', 'total'])
+const originalGtColumns = new Set(['position', 'driver', 'class', 'total'])
 
 export function LiveDataTable({
   title,
@@ -33,12 +34,12 @@ export function LiveDataTable({
   pngOptions,
   rowLink,
   onResult,
-  gtResults = false,
+  gtResults,
 }: {
   title: string
   columns: LiveColumn[]
   loader: DataLoader
-  gtResults?: boolean
+  gtResults?: 'current' | 'original'
   search?: boolean
   rowClassName?: (row: TableRow) => string
   toolbarActions?: ReactNode
@@ -105,6 +106,7 @@ export function LiveDataTable({
   const exportColumns = gtResults && result?.rows.some(row => row.stewardPenalty)
     ? [...columns, { key: 'stewardPenalty', label: 'GT Stewarding' }]
     : columns
+  const compactGtColumns = gtResults === 'original' ? originalGtColumns : currentGtColumns
   const detailColumns = gtResults ? columns.filter(column => !compactGtColumns.has(column.key)) : []
 
   const handleCopyPng = async () => {
@@ -196,7 +198,7 @@ export function LiveDataTable({
         caption={title}
         columns={columns.map((column) => column.label)}
         columnKeys={columns.map(column => column.key)}
-        className={tableClassName}
+        className={gtResults === 'original' ? [tableClassName, 'data-table--gt-original'].join(' ') : tableClassName}
         stickyColumn={stickyColumn && columns.indexOf(stickyColumn)}
         sortedColumn={sort ? { index: columns.findIndex(column => column.key === sort.key), direction: sort.direction === 1 ? 'ascending' : 'descending' } : undefined}
         header={(column) => {

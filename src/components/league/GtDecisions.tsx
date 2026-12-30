@@ -8,16 +8,7 @@ import { leagueNavigation } from '../../config/site'
 import { useLeagueStatus } from '../../services/leagueStatus'
 import { StewardDocument } from './StewardDocument'
 
-type Original = {
-  driver: string
-  classKey: string
-  overallPosition: number
-  classPosition: number
-  total: number
-  team: string
-  status: string
-}
-type Listing = { rows: Decision[]; more: boolean; original?: Original[] }
+type Listing = { rows: Decision[]; more: boolean }
 function DecisionList({ rows, showEvent }: { rows: Decision[]; showEvent: boolean }) {
   return rows.length ? (
     <ul className="gt-tickets">
@@ -35,13 +26,7 @@ function DecisionList({ rows, showEvent }: { rows: Decision[]; showEvent: boolea
     <p>No stewarding decisions have been published for this selection.</p>
   )
 }
-export function GtDecisions({
-  eventId,
-  original = false,
-}: {
-  eventId?: string
-  original?: boolean
-}) {
+export function GtDecisions({ eventId }: { eventId?: string }) {
   const [filters, setFilters] = useState<Record<string, string>>(() =>
       eventId ? {} : Object.fromEntries(new URLSearchParams(location.search)),
     ),
@@ -72,7 +57,6 @@ export function GtDecisions({
     ...filters,
     page: String(page),
     ...(eventId ? { event: eventId } : {}),
-    ...(original ? { original: '1' } : {}),
   }).toString()
   useEffect(() => {
     const controller = new AbortController()
@@ -101,50 +85,6 @@ export function GtDecisions({
     setError('')
     setListing(undefined)
   }
-  if (original)
-    return (
-      <section>
-        <h3>Original imported results</h3>
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : !listing ? (
-          <p>Loading original results…</p>
-        ) : (
-          <div className="admin-table-wrap" role="region" tabIndex={0} aria-label="Original imported results">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  {[
-                    'Overall',
-                    'Class',
-                    'Class position',
-                    'Driver',
-                    'Team',
-                    'Race points',
-                    'Status',
-                  ].map((v) => (
-                    <th key={v} scope="col">{v}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {listing.original?.map((r) => (
-                  <tr key={r.overallPosition}>
-                    <td>{r.overallPosition}</td>
-                    <td>{r.classKey}</td>
-                    <td>{r.classPosition}</td>
-                    <td>{r.driver}</td>
-                    <td>{r.team}</td>
-                    <td>{r.total}</td>
-                    <td>{r.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    )
   return (
     <section className="steward-section" id="stewards-decisions">
       {eventId ? <h2>GT Stewarding decisions</h2> : <h1>GT Stewarding</h1>}

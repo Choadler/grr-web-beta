@@ -6146,6 +6146,7 @@ body.mobile-nav-open { overflow: hidden; }
   .data-table--gt-race-results [data-column]:not([data-column="position"], [data-column="driver"], [data-column="interval"], [data-column="total"]) { display: none; }
   .data-table--gt-race-results [data-column="position"] { width: 13%; }
   .data-table--gt-race-results [data-column="interval"] { width: 22%; }
+  .data-table--gt-race-results.data-table--gt-original [data-column="class"] { display: table-cell; width: 23%; }
   .data-table--gt-race-results [data-column="total"] { width: 16%; }
   .data-table--gt-race-results .table-name-cell { width: auto; min-width: 0; max-width: none; }
   .data-table--gt-race-results .gt-result-more {
@@ -6170,9 +6171,41 @@ body.mobile-nav-open { overflow: hidden; }
   .gt-result-detail dt { color: #b8c9b1; font-size: .75rem; }
   .gt-result-detail dd { margin: .15rem 0 0; }
 }
+@media (max-width: 375px) {
+  .data-table--gt-race-results [data-column="position"] { width: 15%; }
+  .data-table--gt-race-results [data-column="total"] { width: 20%; }
+  .data-table--gt-race-results .sort-button { padding-inline: .25rem; }
+}
+.gt-podium-legend { margin-right: 1rem; }
+.gt-podium-legend::before {
+  content: '';
+  display: inline-block;
+  width: .25rem;
+  height: .75rem;
+  margin-right: 1.3rem;
+  vertical-align: -.06rem;
+  background: #ffd700;
+  box-shadow: .4rem 0 #d8d8d8, .8rem 0 #cd7f32;
+}
 .steward-list small,.steward-document__date { font-variant-numeric:tabular-nums; }
-.steward-status { border-inline-start:3px solid var(--accent,#a6db39); padding:.65rem 1rem; margin-block:1rem; }
-.steward-status p { margin:.3rem 0; }
+.steward-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1.25rem;
+  padding: 1rem;
+  margin-block: 1rem;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--green-bright);
+  background: var(--surface-1);
+}
+.steward-status .button { min-inline-size: min(100%, 15rem); }
+.steward-status > div { flex: 1 1 30rem; min-width: 0; }
+.steward-status strong { font-weight: var(--label-weight); }
+.steward-status p { margin: .25rem 0 0; color: var(--text-muted); font-size: .9375rem; }
+@media (max-width: 600px) {
+  .steward-status .button { width: 100%; }
+}
 .steward-document { box-sizing:border-box; color-scheme:light; background:#fff; color:#111; width:min(100%,52rem); margin:1rem auto; padding:clamp(1rem,5vw,3.5rem); line-height:1.5; font:normal 1rem/1.55 Georgia,serif; overflow-wrap:anywhere; }
 .steward-document header { display:grid; grid-template-columns:minmax(2.5rem,6rem) 1fr minmax(2.5rem,6rem); gap:1rem; align-items:center; text-align:center; }
 .steward-document header img { width:100%; height:4.5rem; object-fit:contain; }

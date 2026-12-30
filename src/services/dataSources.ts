@@ -274,6 +274,7 @@ export const gtRaceEvents: RaceEventsLoader = async (signal) => {
   const events = requireGtArray(local.events, 'race results')
   return {
     events: events as never[],
+    classLabels: new Map(local.classes?.flatMap(({ key, label }) => key && label ? [[key, label] as const] : [])),
     season: local.season?.name,
     defaultEventIndex: Math.max(0, events.length - 1),
   }

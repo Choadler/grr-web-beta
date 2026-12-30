@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
-import type { RaceEvent, RaceEventsLoader } from '../../types/league'
+import type { DataLoader, RaceEvent, RaceEventsLoader, RaceEventsResult } from '../../types/league'
+import { originalGtResults } from '../../services/gtStewarding'
 import { GtDecisions } from './GtDecisions'
 import { OverlayDialog } from '../OverlayDialog'
 import { EmptyState, ErrorState, LoadingState } from './States'
@@ -36,6 +37,18 @@ const stageColumns: LiveColumn[] = [
   { key: 'stagePoints', label: 'Stage Pts' },
 ]
 
+function originalColumns(overall: boolean): LiveColumn[] {
+  return [
+    { key: 'position', label: 'Pos' },
+    { key: 'driver', label: 'Name' },
+    { key: 'class', label: 'Class' },
+    overall ? { key: 'podiumPosition', label: 'Class Pos' } : { key: 'overallPosition', label: 'Overall Pos' },
+    { key: 'team', label: 'Team' },
+    { key: 'total', label: 'Total' },
+    { key: 'status', label: 'Status' },
+  ]
+}
+
 const podiumClass = (row: Record<string, string | number>) =>
   Number(row.podiumPosition ?? row.position) === 1
     ? 'results-row--gold'
@@ -62,14 +75,14 @@ export function RaceResultsExplorer({
   overallPngOptions?: PngExportOptions
   league: CertificateLeague
 }) {
-  const [events, setEvents] = useState<RaceEvent[]>()
+  const [results, setResults] = useState<RaceEventsResult>()
+  const { events, season = '', defaultEventIndex, classLabels } = results ?? {}
+  const defaultIndex = defaultEventIndex ?? Math.max(0, (events?.length ?? 1) - 1)
   const [params, setParams] = useSearchParams()
-  const [defaultIndex, setDefaultIndex] = useState(0)
-  const [originalRace,setOriginalRace]=useState('')
+  const [originalRace, setOriginalRace] = useState<string>()
   const [preparing, setPreparing] = useState(false)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const [season, setSeason] = useState('')
   const [certificateStatus, setCertificateStatus] = useState('')
   const [showCertificateClassPicker, setShowCertificateClassPicker] = useState(false)
 
@@ -78,9 +91,7 @@ export function RaceResultsExplorer({
     loader(controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
-        setEvents(result.events)
-        setSeason(result.season ?? '')
-        setDefaultIndex(result.defaultEventIndex ?? Math.max(0, result.events.length - 1))
+        setResults(result)
         setError('')
       })
       .catch(() => {
@@ -106,19 +117,33 @@ export function RaceResultsExplorer({
     if (sessionLabel) query.set('session', sessionLabel)
     else query.delete('session')
     setParams(query, { state: { preserveScroll: true } })
-    setOriginalRace('')
+    if (!sessionLabel) setOriginalRace(undefined)
     setCertificateStatus('')
     setShowCertificateClassPicker(false)
   }
   const session = event?.sessions[sessionIndex] ?? event?.sessions[0]
   const overallSession = session ? isOverallSession(session.label) : false
-  const tableLoader = useMemo(
-    () => async () => ({ rows: session?.rows ?? [], label: event?.label }),
-    [event?.label, session?.rows],
+  const sourceId = event?.sourceEventId
+  const hasOriginal = league === 'gt' && !!sourceId && event?.official != null &&
+    event.sessions.some(s => s.rows.some(r => r.timeSeconds || r.championshipDeduction || r.status === 'DSQ'))
+  const showingOriginal = Boolean(hasOriginal && originalRace === sourceId)
+  const loadOriginal = useMemo(
+    () => hasOriginal && sourceId ? originalGtResults(sourceId, classLabels) : undefined,
+    [hasOriginal, sourceId, classLabels],
+  )
+  const tableLoader = useMemo<DataLoader>(
+    () => async signal => ({
+      rows: showingOriginal && loadOriginal
+        ? await loadOriginal(signal, overallSession ? undefined : session?.label)
+        : session?.rows ?? [],
+      label: event?.label,
+      emptyMessage: showingOriginal ? 'No original results are available for this selection.' : undefined,
+    }),
+    [event?.label, session, showingOriginal, loadOriginal, overallSession],
   )
   const winners = event && session ? certificateWinners(league, event, session) : []
   const requiresCertificateClass = league === 'gt' && session?.label === 'Overall' && winners.length > 1
-  if (error) return <ErrorState message={error} onRetry={() => { setError(''); setEvents(undefined); setRetry((value) => value + 1) }} />
+  if (error) return <ErrorState message={error} onRetry={() => { setError(''); setResults(undefined); setRetry((value) => value + 1) }} />
   if (!events) return <LoadingState label={`Loading ${title}…`} />
   if (!event) return <EmptyState title="No race results yet" message="Published results will appear here for this season." />
 
@@ -211,19 +236,37 @@ export function RaceResultsExplorer({
         </OverlayDialog>
       )}
       {certificateStatus && <p className="data-note" role="status">{certificateStatus}</p>}
-      {league === 'gt' && event.official != null && <section className="steward-status"><strong>{event.official?'Official Results':'Unofficial Results'}</strong><p>{event.official?'Stewarding review is complete and the race classification has been finalized.':'Race results are subject to change pending stewarding review and official classification.'}</p>{event.sourceEventId && event.sessions.some(s=>s.rows.some(r=>r.timeSeconds||r.championshipDeduction||r.status==='DSQ')) && <button className="filter-button" onClick={()=>setOriginalRace(originalRace===event.sourceEventId?'':event.sourceEventId!)}>{originalRace===event.sourceEventId?'View current results':'View original results'}</button>}</section>}
-      {originalRace && originalRace===event.sourceEventId ? <GtDecisions key={originalRace} eventId={originalRace} original/> : !session ? <EmptyState title="No published sessions for this race" /> : <>
+      {league === 'gt' && event.official != null && (
+        <section className="steward-status">
+          <div role="status">
+            <strong>{showingOriginal ? 'Original imported results' : event.official ? 'Official Results' : 'Unofficial Results'}</strong>
+            <p>{showingOriginal
+              ? 'Classification before stewarding adjustments. Winner certificates use the current results.'
+              : event.official
+                ? 'Stewarding review is complete and the race classification has been finalized.'
+                : 'Race results are subject to change pending stewarding review and official classification.'}</p>
+          </div>
+          {hasOriginal && (
+            <button className="button button--compact button--secondary" type="button"
+              onClick={() => setOriginalRace(showingOriginal ? undefined : sourceId)}>
+              {showingOriginal ? 'View current results' : 'View original results'}
+            </button>
+          )}
+        </section>
+      )}
+      {!session ? <EmptyState title="No published sessions for this race" /> : <>
       <p className="results-legend">
-        <span className="fastest-lap-dot" aria-hidden="true" /> Fastest lap
+        {league === 'gt' && <span className="gt-podium-legend">Class podiums</span>}
+        {!showingOriginal && <><span className="fastest-lap-dot" aria-hidden="true" /> Fastest lap</>}
       </p>
       <LiveDataTable
-        key={`${event.id}-${session.label}-${session.id}`}
-        title={`${title} — ${event.label} — ${session.label}`}
+        key={`${sourceId ?? event.id}-${session.label}-${session.id}-${showingOriginal}`}
+        title={`${showingOriginal ? 'GT Original Results' : title} — ${event.label} — ${session.label}`}
         columns={
-          overallSession && overallColumns
-            ? overallColumns
+          showingOriginal
+            ? originalColumns(overallSession)
             : overallSession
-              ? (columns ?? raceColumns)
+              ? (overallColumns ?? columns ?? raceColumns)
               : (secondaryColumns ?? stageColumns)
         }
         loader={tableLoader}
@@ -245,13 +288,13 @@ export function RaceResultsExplorer({
           ) : undefined
         }
         search
-        gtResults={league === 'gt'}
+        gtResults={league !== 'gt' ? undefined : showingOriginal ? 'original' : 'current'}
         tableClassName={league === 'gt' ? 'data-table--race-results data-table--gt-race-results' : 'data-table--race-results'}
         rowClassName={podiumClass}
         pngOptions={overallSession ? overallPngOptions : undefined}
       />
       </>}
-      {league==='gt'&&event.sourceEventId&&<GtDecisions key={event.sourceEventId} eventId={event.sourceEventId}/>}
+      {league === 'gt' && sourceId && <GtDecisions key={sourceId} eventId={sourceId} />}
     </>
   )
 }

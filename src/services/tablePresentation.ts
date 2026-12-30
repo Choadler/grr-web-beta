@@ -27,7 +27,7 @@ export function compareTableCells(a: unknown, b: unknown, key: string, direction
 }
 
 const quantities = new Set([
-  'rank', 'position', 'start', 'starts', 'round', 'laps', 'led', 'lapsLed', 'points', 'racePoints',
+  'rank', 'position', 'podiumPosition', 'overallPosition', 'start', 'starts', 'round', 'laps', 'led', 'lapsLed', 'points', 'racePoints',
   'stagePoints', 'stageWins', 'total', 'bonus', 'penalty', 'incidents', 'interval', 'averageFinish',
   'wins', 'poles', 'behindLeader', 'podiums', 'top5', 'top10', 'passes', 'fastestLaps', 'seasons',
 ])

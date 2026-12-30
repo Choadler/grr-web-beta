@@ -36,5 +36,10 @@ export type RaceEvent = {
   date?: string
   sessions: RaceSession[]
 }
-export type RaceEventsResult = { events: RaceEvent[]; season?: string; defaultEventIndex?: number }
+export type RaceEventsResult = {
+  events: RaceEvent[]
+  season?: string
+  defaultEventIndex?: number
+  classLabels?: ReadonlyMap<string, string>
+}
 export type RaceEventsLoader = (signal: AbortSignal) => Promise<RaceEventsResult>
