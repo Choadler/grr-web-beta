@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fixture } from './fixtures.mjs'
 
 export const origin = 'http://localhost:4173'
-const types = { '.js':'text/javascript', '.css':'text/css', '.html':'text/html', '.webp':'image/webp', '.png':'image/png', '.json':'application/json', '.ttf':'font/ttf' }
+const types = { '.js':'text/javascript', '.css':'text/css', '.html':'text/html', '.webp':'image/webp', '.png':'image/png', '.json':'application/json', '.ttf':'font/ttf', '.mp4':'video/mp4' }
 export async function serveReviewBuild(context, settings = {}, missingFixtures = new Set(), siteOrigin = origin) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())

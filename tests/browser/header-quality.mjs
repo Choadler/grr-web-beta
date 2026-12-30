@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { origin, serveReviewBuild } from './site.mjs'
 
@@ -105,6 +106,12 @@ try {
   const hero = page.locator('.hero video')
   const animation = () => page.locator('.sponsor-marquee__track').evaluate(el => getComputedStyle(el).animationName)
   assert.ok(await hero.evaluate(v => v.autoplay && v.loop && v.muted && v.hasAttribute('playsinline')))
+  const source = await hero.locator('source').getAttribute('src')
+  assert.equal(source, '/assets/home/grr-hero-silent.mp4')
+  // In each MP4 hdlr box, the handler type follows version/flags and pre_defined.
+  const mp4 = await readFile((process.env.REVIEW_DIST || 'dist') + source, 'latin1')
+  const handlers = Array.from(mp4.matchAll(/hdlr.{8}(.{4})/gs), match => match[1])
+  assert.ok(handlers.includes('vide') && !handlers.includes('soun'), 'The hero must have video and no audio track')
   assert.equal(await animation(),'sponsor-marquee-scroll')
   assert.equal(await page.locator('.sponsor-marquee button, .hero-actions button').count(),0)
   assert.equal(await page.locator('.hero-actions a').count(),3)
