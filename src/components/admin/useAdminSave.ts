@@ -13,7 +13,7 @@ export function useAdminSave() {
     try {
       await save()
     } catch (error) {
-      setSaveError(error instanceof Error && !(error instanceof TypeError) ? error.message :
+      setSaveError(error instanceof Error && !(error instanceof TypeError || error instanceof SyntaxError) ? error.message :
         'Could not confirm the save. Check your connection and try again.')
     } finally {
       pending.current = false

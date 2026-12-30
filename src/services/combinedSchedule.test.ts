@@ -129,3 +129,10 @@ test('creates league-specific and all-series bulk calendar filenames', () => {
   assert.equal(bulkCalendarFilename('indycar'), 'grr-indycar-schedule.ics')
   assert.equal(bulkCalendarFilename('gt'), 'grr-gt-schedule.ics')
 })
+
+test('calendar follows the Eastern race day near UTC midnight, including DST months', () => {
+  assert.equal(validMonth(null, new Date('2026-04-01T03:45:00Z')), '2026-03')
+  assert.equal(validMonth(null, new Date('2026-04-01T04:00:00Z')), '2026-04')
+  assert.equal(validMonth(null, new Date('2026-12-01T04:45:00Z')), '2026-11')
+  assert.equal(validMonth(null, new Date('2026-12-01T05:00:00Z')), '2026-12')
+})

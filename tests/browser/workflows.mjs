@@ -160,8 +160,8 @@ try {
     await go('/pages/cup-series-schedule')
     await page.getByRole('link',{name:/Race results/i}).filter({hasNotText:/Cup/}).last().click()
     await button('Stage 1').click()
-    assert.equal(await button('Stage 1').getAttribute('aria-pressed'),'true')
     await visible(page.getByRole('table',{name:/Stage 1/}))
+    assert.equal(await button('Stage 1').getAttribute('aria-pressed'),'true')
   })
   await run('Empty season, failed result request and retry', async () => {
     settings.empty = true

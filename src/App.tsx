@@ -1,69 +1,74 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import './styles/donate.css'
+import { DriverProfilePage } from './pages/DriverProfilePage'
 import { LeagueStatusProvider } from './components/LeagueStatusProvider'
 import { useLeagueStatus } from './services/leagueStatus'
 import { currentSiteAssets, externalLinks, navigation } from './config/site'
-
 import { useGtSeasonClasses } from './services/useGtSeasonClasses'
 import { LeagueCountdown } from './components/league/LeagueCountdown'
 import { ChampionshipLeaders } from './components/league/ChampionshipLeaders'
 import { cupSchedule, cupStandings, gtSchedule, gtStandings, indySchedule, indyStandings } from './services/dataSources'
 import { grrxSchedule, grrxStandings } from './services/grrxRally'
-import { AdminPage, IndycarAdminPage } from './pages/AdminPage'
 import { StewardingPage } from './components/league/GtDecisions'
-import { GtAdminPage } from './pages/GtAdminPage'
-import { CupAdminPage } from './pages/CupAdminPage'
-import { GalleryPage } from './pages/GalleryPage'
-import { PartnersPage } from './pages/PartnersPage'
-import { PartnersAdminPage } from './pages/PartnersAdminPage'
-import { GalleryAdminPage } from './pages/GalleryAdminPage'
-import { SponsorshipAdminPage } from './pages/SponsorshipAdminPage'
-import { DriverProfilePage } from './pages/DriverProfilePage'
-import { DriverComparisonPage } from './pages/DriverComparisonPage'
-import { SchedulePage } from './pages/SchedulePage'
 import { MemberPage, AccountPrivacyPage } from './pages/MemberPage'
-import { MemberAdminPage, MemberAdminSignIn } from './pages/MemberAdminPage'
 import { MemberNavigation } from './components/MemberNavigation'
 import { HomeWrapped, WrappedIndex, WrappedPersonal, WrappedPublic } from './pages/WrappedPage'
-import { WrappedAdminPage } from './pages/WrappedAdminPage'
-import { GrRxRallyAdminPage } from './pages/GrRxRallyAdminPage'
 import { GrRxRallyHomePage, GrRxRallyResultsPage, GrRxRallyRulesPage, GrRxRallySchedulePage, GrRxRallyStandingsPage } from './pages/GrRxRallyPages'
 import { useMemberProfile } from './services/useMemberProfile'
 import type { MemberProfile } from './services/memberAccount'
+import { PageBoundary } from './components/PageBoundary'
 import { Seo } from './components/Seo'
 import { HomeGallery } from './components/gallery/HomeGallery'
-import { loadGallery } from './services/gallery'
+import { loadHomeShowcase } from './services/gallery'
 import type { GalleryLeague, GalleryPhoto } from './types/gallery'
 import { selectAuthorBalancedPhotos } from './utils/gallerySelection'
 import { HomeStats } from './components/HomeStats'
 import { SimpaticoSplash } from './components/SimpaticoSplash'
 import { SponsorMarquee } from './components/SponsorMarquee'
 import { TurnstileWidget } from './components/gallery/TurnstileWidget'
-import {
-  CupBroadcastPage,
-  GtBroadcastPage,
-  CupLandingPage,
-  CupResultsPage,
-  CupSchedulePage,
-  CupSportingCodePage,
-  CupStandingsPage,
-  GtLandingPage,
-  GtResultsPage,
-  GtRulesPage,
-  GtSchedulePage,
-  GtStandingsPage,
-  GtStatsPage,
-  GtArchivePage,
-  CupStatsPage,
-  CupArchivePage,
-  IndyLandingPage,
-  IndyResultsPage,
-  IndySchedulePage,
-  IndySportingCodePage,
-  IndyStandingsPage,
-} from './pages/league/LeaguePages'
 
+const leaguePage = (name: keyof typeof import('./pages/league/LeaguePages')) =>
+  lazy(async () => ({ default: (await import('./pages/league/LeaguePages'))[name] }))
+
+const CupBroadcastPage = leaguePage('CupBroadcastPage')
+const GtBroadcastPage = leaguePage('GtBroadcastPage')
+const CupLandingPage = leaguePage('CupLandingPage')
+const CupResultsPage = leaguePage('CupResultsPage')
+const CupSchedulePage = leaguePage('CupSchedulePage')
+const CupSportingCodePage = leaguePage('CupSportingCodePage')
+const CupStandingsPage = leaguePage('CupStandingsPage')
+const GtLandingPage = leaguePage('GtLandingPage')
+const GtResultsPage = leaguePage('GtResultsPage')
+const GtRulesPage = leaguePage('GtRulesPage')
+const GtSchedulePage = leaguePage('GtSchedulePage')
+const GtStandingsPage = leaguePage('GtStandingsPage')
+const GtStatsPage = leaguePage('GtStatsPage')
+const GtArchivePage = leaguePage('GtArchivePage')
+const CupStatsPage = leaguePage('CupStatsPage')
+const CupArchivePage = leaguePage('CupArchivePage')
+const IndyLandingPage = leaguePage('IndyLandingPage')
+const IndyResultsPage = leaguePage('IndyResultsPage')
+const IndySchedulePage = leaguePage('IndySchedulePage')
+const IndySportingCodePage = leaguePage('IndySportingCodePage')
+const IndyStandingsPage = leaguePage('IndyStandingsPage')
+
+const AdminPage = lazy(() => import('./pages/AdminPage').then(module => ({ default: module.AdminPage })))
+const IndycarAdminPage = lazy(() => import('./pages/AdminPage').then(module => ({ default: module.IndycarAdminPage })))
+const GtAdminPage = lazy(() => import('./pages/GtAdminPage').then(module => ({ default: module.GtAdminPage })))
+const CupAdminPage = lazy(() => import('./pages/CupAdminPage').then(module => ({ default: module.CupAdminPage })))
+const PartnersAdminPage = lazy(() => import('./pages/PartnersAdminPage').then(module => ({ default: module.PartnersAdminPage })))
+const GalleryAdminPage = lazy(() => import('./pages/GalleryAdminPage').then(module => ({ default: module.GalleryAdminPage })))
+const SponsorshipAdminPage = lazy(() => import('./pages/SponsorshipAdminPage').then(module => ({ default: module.SponsorshipAdminPage })))
+const MemberAdminPage = lazy(() => import('./pages/MemberAdminPage').then(module => ({ default: module.MemberAdminPage })))
+const MemberAdminSignIn = lazy(() => import('./pages/MemberAdminPage').then(module => ({ default: module.MemberAdminSignIn })))
+const WrappedAdminPage = lazy(() => import('./pages/WrappedAdminPage').then(module => ({ default: module.WrappedAdminPage })))
+const GrRxRallyAdminPage = lazy(() => import('./pages/GrRxRallyAdminPage').then(module => ({ default: module.GrRxRallyAdminPage })))
+
+const DriverComparisonPage = lazy(() => import('./pages/DriverComparisonPage').then(module => ({ default: module.DriverComparisonPage })))
+const GalleryPage = lazy(() => import('./pages/GalleryPage').then(module => ({ default: module.GalleryPage })))
+const PartnersPage = lazy(() => import('./pages/PartnersPage').then(module => ({ default: module.PartnersPage })))
+const SchedulePage = lazy(() => import('./pages/SchedulePage').then(module => ({ default: module.SchedulePage })))
 const publicHostname = 'www.grassrootsracing.org'
 const adminHostname = 'grassrootsracing.org'
 
@@ -131,6 +136,16 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
   const [open, setOpen] = useState(false)
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null)
   const [dismissedGroup, setDismissedGroup] = useState<string | null>(null)
+  const header = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const element = header.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--header-height', element.offsetHeight + 'px')
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const drawer = useRef<HTMLElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const closeMenu = () => {
@@ -142,7 +157,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
     if (event.detail > 0) event.currentTarget.blur()
   }
   const groupIsActive = (href: string, items?: { href: string }[]) =>
-    location.pathname === href || items?.some((item) => location.pathname === item.href)
+    location.pathname === href || items?.some((item) => location.pathname === item.href || location.pathname.startsWith(item.href + '/'))
 
   useEffect(() => {
     if (!open) return
@@ -192,7 +207,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
     return () => document.body.classList.remove('mobile-nav-open')
   }, [open])
   return (
-    <header className="site-header">
+    <header ref={header} className="site-header">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -232,7 +247,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                     g.href === externalLinks.discord ? 'discord-button' : '',
                     groupIsActive(g.href, g.items) ? 'is-current-section' : '',
                   ].filter(Boolean).join(' ') || undefined}
-                  to={g.href}
+                  to={g.href} end
                   onClick={closeDesktopMenu}
                 >
                   {g.label}
@@ -242,7 +257,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                   <ul className="dropdown">
                     {g.items.map((i) => (
                       <li key={i.href}>
-                        <NavLink to={i.href} onClick={closeDesktopMenu}>
+                        <NavLink to={i.href} end={i.href === '/grrx-rally'} onClick={closeDesktopMenu}>
                           {i.label}
                         </NavLink>
                       </li>
@@ -260,7 +275,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                   <div className="mobile-nav-row">
                     <NavLink
                       className={group.href === externalLinks.discord ? 'discord-button' : groupIsActive(group.href, group.items) ? 'is-current-section' : undefined}
-                      to={group.href}
+                      to={group.href} end
                       onClick={closeMenu}
                     >
                       {group.label}
@@ -280,7 +295,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                     <ul className="mobile-nav-submenu">
                       {group.items.map((item) => (
                         <li key={`mobile-${item.href}`}>
-                          <NavLink to={item.href} onClick={closeMenu}>
+                          <NavLink to={item.href} end={item.href === '/grrx-rally'} onClick={closeMenu}>
                             {item.label}
                           </NavLink>
                         </li>
@@ -322,7 +337,10 @@ function Footer({ showAdmin }: { showAdmin: boolean }) {
         </div>
         <nav aria-label="Footer">
           <Link to="/">Home</Link>
+          <Link to="/schedule">Schedule</Link>
           <Link to="/gallery">Gallery</Link>
+          <Link to="/partners">Partners</Link>
+          <Link to="/privacy">Account Privacy</Link>
           <Link to="/driver-comparison">Driver Search</Link>
           <External href={externalLinks.discord} highlightDiscord={false}>Discord</External>
           <External href={externalLinks.twitch}>Cup on Twitch</External>
@@ -353,11 +371,12 @@ function League({
   leaders: React.ReactNode
   countdown: React.ReactNode
 }) {
+  const [imageFailed, setImageFailed] = useState(false)
   const [photo, setPhoto] = useState<GalleryPhoto | null>(null)
 
   useEffect(() => {
     let active = true
-    loadGallery(league, 100, true)
+    loadHomeShowcase(league)
       .then((photos) => {
         if (active) setPhoto(selectAuthorBalancedPhotos(photos, 1)[0] ?? null)
       })
@@ -371,26 +390,28 @@ function League({
 
   return (
     <article className="league-panel">
-      {photo?.imageUrl || image ? <img
+      {photo?.imageUrl || (image && !imageFailed) ? <img
         src={photo?.imageUrl || image}
         alt={photo ? `${alt} — photo by ${photo.photographer}` : alt}
         loading="lazy"
         onError={() => {
           if (photo) setPhoto(null)
+          else setImageFailed(true)
         }}
-      /> : <div className="league-panel__text-art" aria-label="GRRx Rally"><span>GRRx<br />Rally</span></div>}
+      /> : <div className="league-panel__text-art" aria-hidden="true" />}
       <div className="league-panel__content">
-        <h2>{title}</h2>
+        <h2><span>{title.split(' - ')[0]}</span> <small>{title.split(' - ')[1]}</small></h2>
         {leaders}
         {countdown}
         <Link className="button" to={href}>
-          Explore the league <span aria-hidden="true">→</span>
+          Explore the league<span className="sr-only"> {alt}</span><span aria-hidden="true">→</span>
         </Link>
       </div>
     </article>
   )
 }
 const cupLeaderSource = [{ loader: cupStandings }]
+const rallyLeaderSource = [{ loader: grrxStandings }]
 const indyLeaderSource = [{ loader: indyStandings }]
 
 function GtChampionshipLeaders() {
@@ -424,13 +445,13 @@ function Home({ member }: { member: boolean }) {
             <div className="hero__content">
               <div>
                 <p className="welcome">Welcome to Grassroots Racing</p>
-                <h1 id="home-title" tabIndex={-1}>Free-to-Enter iRacing Leagues by Sim Racers, For Sim Racers</h1>
+                <h1 id="home-title" tabIndex={-1}>Free-to-enter iRacing leagues <span>by sim racers, for sim racers</span></h1>
               </div>
               <HomeStats />
             </div>
             <div className="hero-actions">
               <External className="button" href={externalLinks.discord}>
-                Join our Discord!
+                Join our Discord
               </External>
               <External className="button button--outline" href={externalLinks.twitch}>
                 Watch Cup on Twitch
@@ -479,7 +500,7 @@ function Home({ member }: { member: boolean }) {
           title="GRRx Rally - Thursday Nights"
           href="/grrx-rally"
           alt="GRRx Rally"
-          leaders={<ChampionshipLeaders sources={[{ loader: grrxStandings }]} />}
+          leaders={<ChampionshipLeaders sources={rallyLeaderSource} />}
           countdown={<LeagueCountdown loader={grrxSchedule} leagueLabel="GRRx Rally" />}
         />}
       </section>
@@ -487,7 +508,7 @@ function Home({ member }: { member: boolean }) {
         <div className="container home-race-callout">
           <div>
             <p className="eyebrow">Join Grassroots Racing</p>
-            <h2>Wanna race? Register in our Discord for free!</h2>
+            <h2>Register to race for free in our Discord</h2>
           </div>
           <External className="button discord-button" href={externalLinks.discord}>
             GRR Discord
@@ -502,8 +523,8 @@ function Home({ member }: { member: boolean }) {
             <p className="eyebrow">Support the leagues</p>
             <h2>Support GRR!</h2>
             <p>
-              GRR is committed to being free for all to enjoy! Donations help fund our leagues
-              broadcast, hosting, and other expenses.
+              GRR is committed to being free for all to enjoy! Donations help fund league
+              broadcasts, hosting, and other expenses.
             </p>
             <p>
               Donations are OPTIONAL and not required in any way to enjoy GRR Leagues. All proceeds
@@ -544,6 +565,7 @@ function SponsorRaceForm() {
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (busy || !turnstileToken) return
     const formElement = event.currentTarget
     setBusy(true)
     setStatus('')
@@ -556,11 +578,12 @@ function SponsorRaceForm() {
       if (!response.ok) throw new Error(payload.error || 'Your sponsorship request could not be sent.')
       setStatus(payload.message || 'Thanks! Your sponsorship request has been sent to GRR.')
       formElement.reset()
+    } catch (reason) {
+      setError(reason instanceof TypeError ? 'Check your connection and try sending the request again.' :
+        reason instanceof Error ? reason.message : 'Your sponsorship request could not be sent.')
+    } finally {
       setTurnstileToken('')
       setChallengeVersion((current) => current + 1)
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Your sponsorship request could not be sent.')
-    } finally {
       setBusy(false)
     }
   }
@@ -713,6 +736,7 @@ function SiteApp() {
       <SponsorMarquee />
       <SimpaticoSplash />
       <main id="main-content" tabIndex={-1}>
+        <PageBoundary>
         <Routes>
           <Route index element={<Home member={Boolean(member)} />} />
           <Route path="wrapped" element={<WrappedIndex />} />
@@ -772,6 +796,7 @@ function SiteApp() {
           <Route path="admin/sponsorships" element={<SponsorshipAdminPage />} />
           <Route path="*" element={<Missing />} />
         </Routes>
+        </PageBoundary>
       </main>
       <Footer showAdmin={member?.admin === true} />
     </>

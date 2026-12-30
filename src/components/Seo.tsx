@@ -47,10 +47,11 @@ export function Seo() {
   const location = useLocation()
   const rallyActive = useLeagueStatus().isActive('grrx-rally')
   useEffect(() => {
+    const pathname = location.pathname.replace(/\/+$/, '') || '/'
     const admin = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
     const documentPath = /^\/pages\/gt-stewarding\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(location.pathname)
     const archive = documentPath && routes.find(item => item.path === '/pages/gt-stewarding')
-    const route = archive ? { ...archive, path: location.pathname, title: 'GT Stewarting Decision | Grassroots Racing', heading: 'GT Stewarting Decision' } : routes.find((item) => item.path === location.pathname)
+    const route = archive ? { ...archive, path: location.pathname, title: 'GT Stewarding Decision | Grassroots Racing', heading: 'GT Stewarding Decision' } : routes.find((item) => item.path === pathname)
     const pageMetadata = nonIndexedPages.get(location.pathname.replace(/\/+$/, ''))
     const wrappedYear = /^\/wrapped\/(20\d{2})(?:\/community|\/driver\/[\da-f-]{36})?\/?$/.exec(location.pathname)?.[1]
     const title = admin ? 'Grassroots Racing Administration' : pageMetadata?.title ?? route?.title ?? (wrappedYear ? wrappedYear + ' GRR Wrapped | Grassroots Racing' : 'Page Not Found | Grassroots Racing')
@@ -58,7 +59,7 @@ export function Seo() {
     const input = new URLSearchParams(location.search)
     const canonicalParams = new URLSearchParams()
     if (input.get('season')) canonicalParams.set('season', input.get('season')!)
-    if (route?.path === '/grrx-rally/results' && input.get('event')) canonicalParams.set('event', input.get('event')!)
+    if (['/grrx-rally/results', '/pages/cup-latest-race-results', '/pages/gt-race-results', '/pages/indycar-results'].includes(pathname) && input.get('event')) canonicalParams.set('event', input.get('event')!)
     if (route?.path === '/pages/gt-stats' && input.get('view') === 'records') canonicalParams.set('view', 'records')
     const canonicalSuffix = canonicalParams.size ? `?${canonicalParams}` : ''
     const canonical = route ? `${publicOrigin}${route.path}${canonicalSuffix}` : `${publicOrigin}${location.pathname}`

@@ -53,6 +53,10 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
   const [edition, setEdition] = useState<Edition>()
   const [config, setConfig] = useState<WrappedConfig>(() => defaults(year))
   const [busy, setBusy] = useState(false)
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [searched, setSearched] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [banner, setBanner] = useState(false)
@@ -68,11 +72,16 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
     let active = true
     void read<Edition>(suffix).then((data) => {
       if (!active) return
-      setEdition(data)
       setConfig(JSON.parse(data.config))
-    }).catch((failure: Error) => { if (active && failure.message !== 'Edition unavailable.') setError(failure.message) })
+      setEdition(data)
+      setReady(true)
+    }).catch((failure: Error) => {
+      if (!active) return
+      if (failure.message === 'Edition unavailable.') setReady(true)
+      else setError(failure instanceof SyntaxError || failure instanceof TypeError ? 'Could not load the edition. Check your admin session.' : failure.message)
+    })
     return () => { active = false }
-  }, [suffix])
+  }, [suffix, attempt])
 
   const settingsDirty = edition ? JSON.stringify(config) !== JSON.stringify(JSON.parse(edition.config)) : true
   const warnings: string[] = edition?.coverage ? JSON.parse(edition.coverage).warnings : []
@@ -80,7 +89,9 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
   const setField = <K extends keyof WrappedConfig>(key: K, value: WrappedConfig[K]) => setConfig((previous) => ({ ...previous, [key]: value }))
 
   async function mutate(action: string, input: object = {}) {
+    if (busy || !ready) return
     setBusy(true)
+    setConfirmation(undefined)
     setError('')
     setNotice('')
     try {
@@ -92,7 +103,7 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
         setEdition(saved)
       }
       if (action === 'save') setConfig(JSON.parse(saved.config))
-      if (generating) { setPreview(undefined); setDrivers([]); setSelectedDriver('') }
+      if (generating) { setPreview(undefined); setDrivers([]); setSelectedDriver(''); setSearched(false) }
       setNotice(generating ? 'Generation finished. Review the warnings and preview both recaps.' : 'Edition updated.')
       onSave(saved)
     } catch (failure) {
@@ -103,15 +114,21 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
   }
 
   async function loadPreview(id: string) {
+    if (previewBusy || busy) return
+    setPreviewBusy(true)
+    setPreview(undefined)
+    setSelectedDriver(id === 'community' ? '' : id)
     setError('')
     try { setPreview(await read<WrappedRecap>(suffix + '&' + new URLSearchParams({ version, preview: id }))) }
-    catch (failure) { setError((failure as Error).message) }
+    catch (failure) { setError((failure as Error).message); setSelectedDriver('') }
+    finally { setPreviewBusy(false) }
   }
 
+  if (!ready) return error ? <p role="alert">{error} <button className="button button--secondary" onClick={() => { setError(''); setAttempt(v => v + 1) }}>Try again</button></p> : <p role="status">Loading edition settings…</p>
   return <>
     {error && <p className="admin-notice admin-notice--error" role="alert">{error}</p>}
-    {notice && <p className="admin-notice" role="status">{notice}</p>}
-    <form className="admin-card wrapped-admin-card" onSubmit={(event) => {
+    {(busy || notice) && <p className="admin-notice" role="status">{busy ? 'Updating edition…' : notice}</p>}
+    <form className="admin-card wrapped-admin-card" inert={busy} onSubmit={(event) => {
       event.preventDefault()
       void mutate('save', { config: { ...config, enabled: config.categories } })
     }}>
@@ -126,8 +143,8 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
         <label>Starts required<input type="number" min="1" max="100" required value={config.minimum} onChange={(event) => setField('minimum', Number(event.target.value))} /></label>
         <label>Shared races for rivals<input type="number" min="5" max="100" required value={config.rivalMinimum} onChange={(event) => setField('rivalMinimum', Number(event.target.value))} /></label>
         <label>Starts for participation superlatives<input type="number" min="5" max="100" required value={config.personalityMinimum} onChange={(event) => setField('personalityMinimum', Number(event.target.value))} /></label>
-        <label>Homepage headline<input value={config.headline} maxLength={100} onChange={(event) => setField('headline', event.target.value)} /></label>
-        <label>Homepage description<textarea value={config.description} maxLength={320} onChange={(event) => setField('description', event.target.value)} /></label>
+        <label>Homepage headline<input value={config.headline ?? ''} maxLength={100} onChange={(event) => setField('headline', event.target.value)} /></label>
+        <label>Homepage description<textarea value={config.description ?? ''} maxLength={320} onChange={(event) => setField('description', event.target.value)} /></label>
       </div>
       <fieldset><legend>Optional slide categories</legend><div className="wrapped-admin-switches">
         {Object.entries(categories).map(([key, label]) => <label key={key}><input type="checkbox" checked={config.categories.includes(key)}
@@ -137,7 +154,7 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
         <button type="button" className="button button--secondary" onClick={() => setBanner(!banner)}>{banner ? 'Close banner preview' : 'Preview homepage banner'}</button></div>
     </form>
     {banner && <WrappedCampaignBanner edition={{ year, config, state: edition?.state === 'soon' ? 'soon' : 'live', banner: true }} preview />}
-    {edition && <section className="admin-card wrapped-admin-card" aria-busy={busy}>
+    {edition && <section className="admin-card wrapped-admin-card" aria-busy={busy} inert={previewBusy}>
       <h2>Generation and publication</h2>
       <div className="wrapped-admin-fields">
         <p>Campaign <strong>{edition.state === 'soon' ? 'Coming soon' : edition.state}</strong></p>
@@ -176,7 +193,7 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
         <h3>{confirmation === 'launch' ? 'Confirm launch' : 'Confirm corrected publication'}</h3>
         <p>{year} · {config.start} to {config.cutoff} ET · {edition.eligible} eligible · {edition.generated} generated.</p>
         <p>{warnings.length} generation warnings. Homepage banner {edition.banner ? 'enabled' : 'hidden'}. Community Wrapped generated.</p>
-        <div className="wrapped-controls"><button className="button" onClick={() => {
+        <div className="wrapped-controls"><button className="button" disabled={busy || !canLaunch} onClick={() => {
           const action = confirmation
           setConfirmation(undefined)
           void mutate(action, { version: edition.draft, confirm: true })
@@ -186,21 +203,31 @@ function EditionEditor({ year, onSave }: { year: number; onSave: (edition: Editi
     {edition?.draft && <section className="admin-card wrapped-admin-card">
       <h2>Preview a recap</h2>
       <div className="wrapped-controls">
-        <label>Snapshot <select value={version} onChange={(event) => { setVersion(event.target.value); setPreview(undefined); setDrivers([]) }}>
+        <label>Snapshot <select disabled={busy || previewBusy} value={version} onChange={(event) => { setVersion(event.target.value); setPreview(undefined); setDrivers([]); setSelectedDriver(''); setSearched(false) }}>
           <option value="draft">Draft</option>{edition.published && <option value="published">Published</option>}</select></label>
-        <button className="button button--secondary" onClick={() => void loadPreview('community')}>Preview Community Wrapped</button>
+        <button className="button button--secondary" disabled={busy || previewBusy} onClick={() => void loadPreview('community')}>Preview Community Wrapped</button>
       </div>
       <form className="wrapped-controls" onSubmit={(event) => {
         event.preventDefault()
+        if (busy || previewBusy) return
+        setError('')
+        setSearched(false)
+        setPreviewBusy(true)
+        setPreview(undefined)
+        setSelectedDriver('')
+        setDrivers([])
         void read<typeof drivers>(suffix + '&' + new URLSearchParams({ version, drivers: driverQuery }))
-          .then(setDrivers).catch((failure: Error) => setError(failure.message))
-      }}><label>Driver name<input value={driverQuery} onChange={(event) => setDriverQuery(event.target.value)} /></label>
-        <button className="button button--secondary">Find recaps</button></form>
-      {drivers.length > 0 && <div className="wrapped-controls"><label>Preview driver<select value={selectedDriver} onChange={(event) => {
-        setSelectedDriver(event.target.value); void loadPreview(event.target.value)
+          .then(items => { setDrivers(items); setSearched(true) }).catch((failure: Error) => setError(failure.message))
+          .finally(() => setPreviewBusy(false))
+      }}><label>Driver name<input disabled={busy || previewBusy} value={driverQuery} onChange={(event) => setDriverQuery(event.target.value)} /></label>
+        <button className="button button--secondary" disabled={busy || previewBusy}>Find recaps</button></form>
+      {previewBusy && <p role="status">Loading recaps…</p>}
+      {searched && !drivers.length && <p role="status">No driver recaps match this search.</p>}
+      {drivers.length > 0 && <div className="wrapped-controls"><label>Preview driver<select disabled={busy || previewBusy} value={selectedDriver} onChange={(event) => {
+        void loadPreview(event.target.value)
       }}>
         <option value="" disabled>Select driver</option>{drivers.map((driver) => <option value={driver.id} key={driver.id}>{driver.name}</option>)}</select></label>
-        {version === 'draft' && <button className="button button--secondary" disabled={busy || !selectedDriver || Boolean(edition.pending) || settingsDirty}
+        {version === 'draft' && <button className="button button--secondary" disabled={busy || previewBusy || !selectedDriver || Boolean(edition.pending) || settingsDirty}
           onClick={() => void mutate('regenerate_driver', { driver: selectedDriver })}>Regenerate selected driver</button>}</div>}
       {preview && <WrappedStory key={version + preview.name} recap={preview} target="preview" preview />}
     </section>}

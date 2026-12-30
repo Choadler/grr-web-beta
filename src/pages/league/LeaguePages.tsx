@@ -1,7 +1,7 @@
 import { useGtSeasonClasses } from '../../services/useGtSeasonClasses'
 import { DriverProfileLink } from '../../components/DriverProfileLink'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CupSchedule } from '../../components/league/CupSchedule'
 import { GtSchedule } from '../../components/league/GtSchedule'
 import { DataTable, EmptyTableRow } from '../../components/league/DataTable'
@@ -198,7 +198,7 @@ function GtArchiveSection() {
     <div className="gt-archive-grid">
       {seasons.map((season: GtSeasonSummary) => <article className="gt-archive-card" key={season.id}>
         <div className="gt-archive-card__heading"><span>Archived season</span><h3>{season.name}</h3></div>
-        <div className="gt-archive-champions" aria-label={`${season.name} champions`}>
+        <div className="gt-archive-champions" role="group" aria-label={`${season.name} champions`}>
           {season.champions?.map((champion) => <div key={champion.classKey}>
             <span>{champion.classLabel} Champion</span><strong><DriverProfileLink name={champion.driver} /></strong>
           </div>)}
@@ -375,7 +375,7 @@ function DataPage({
         >
           <EmptyTableRow
             columns={columns.length}
-            message="TODO(integration): Confirm the current public data endpoint before connecting this table."
+            message="This table is currently unavailable."
           />
         </DataTable>
       )}
@@ -410,6 +410,7 @@ function SeasonSelector({ seasons }: { seasons: SeasonSummary[] }) {
         if (event.target.value === active?.id) url.searchParams.delete('season')
         else url.searchParams.set('season', event.target.value)
         url.searchParams.delete('event')
+        url.searchParams.delete('session')
         window.location.assign(url.toString())
       }}>
         {seasons.map((season) => <option value={season.id} key={season.id}>
@@ -525,17 +526,22 @@ function CupCareerSearch() {
   const [drivers, setDrivers] = useState<Record<string, string | number | null>[]>([])
   const initialDriver = new URLSearchParams(window.location.search).get('driver') ?? ''
   const [query, setQuery] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState(initialDriver)
   const [profile, setProfile] = useState<Awaited<ReturnType<typeof cupCareer>> | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(initialDriver ? 'loading' : 'ready')
   useEffect(() => { const controller = new AbortController(); cupHistory(controller.signal).then((payload) => setDrivers(payload.stats)).catch(() => undefined); return () => controller.abort() }, [])
-  useEffect(() => { if (!selected) return; const controller = new AbortController(); cupCareer(selected, controller.signal).then((value) => { setProfile(value); setStatus('ready') }).catch(() => { if (!controller.signal.aborted) setStatus('error') }); return () => controller.abort() }, [selected])
+  useEffect(() => { if (!selected) return; const controller = new AbortController(); cupCareer(selected, controller.signal).then((value) => { if (!controller.signal.aborted) { setProfile(value); setStatus('ready') } }).catch(() => { if (!controller.signal.aborted) setStatus('error') }); return () => controller.abort() }, [attempt, selected])
   const matches = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     if (!needle) return []
     return drivers.filter((driver) => String(driver.driver).toLocaleLowerCase().includes(needle)).slice(0, 8)
   }, [drivers, query])
   const selectDriver = (driverKey: string) => {
+    if (selected === driverKey) {
+      if (status !== 'error') { setQuery(''); return }
+      setAttempt(n => n + 1)
+    }
     setStatus('loading')
     setProfile(null)
     setSelected(driverKey)
@@ -548,6 +554,7 @@ function CupCareerSearch() {
   return <section className="gt-career-search" aria-labelledby="cup-career-title"><div className="gt-career-search__heading"><p className="eyebrow">Driver lookup</p><h2 id="cup-career-title">GRR Cup Career Summary</h2><p>Search every driver with an imported Cup start.</p></div>
     <div className="gt-driver-lookup">
       <label><span>Search drivers</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Enter a driver name..." autoComplete="off" /></label>
+      {query.trim() && drivers.length > 0 && !matches.length && <p role="status">No matching drivers. Try a different name.</p>}
       {matches.length > 0 && <div className="gt-driver-matches">{matches.map((driver) => <button type="button" key={String(driver.driverKey)} onClick={() => selectDriver(String(driver.driverKey))}><strong>{driver.driver}</strong><span>{driver.starts} starts · {driver.wins} wins</span></button>)}</div>}
     </div>
     {status === 'loading' && <p className="data-note">Loading career summary...</p>}
@@ -633,9 +640,15 @@ const gtTeamStandingsColumns: LiveColumn[] = [
 
 export const GtStandingsPage = () => {
   const classes = useGtSeasonClasses()
-  const [mode, setMode] = useState<'driver' | 'team'>('driver')
-  const [activeClass, setActiveClass] = useState(0)
-  const selectedClass = classes?.[activeClass] ?? classes?.[0]
+  const [params, setParams] = useSearchParams()
+  const mode = params.get('mode') === 'team' ? 'team' : 'driver'
+  const activeClass = Math.max(0, classes?.findIndex(item => item.key === params.get('class')) ?? 0)
+  const selectedClass = classes?.[activeClass]
+  const choose = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    next.set(key, value)
+    setParams(next, { state: { preserveScroll: true } })
+  }
   const selectedClassKey = selectedClass?.key
   const isTeam = mode === 'team'
   const title = `GT League ${selectedClass?.label ?? ''} ${isTeam ? 'Team' : 'Driver'} Standings`
@@ -658,7 +671,7 @@ export const GtStandingsPage = () => {
           className={item === mode ? 'filter-button is-active' : 'filter-button'}
           type="button"
           key={item}
-          onClick={() => setMode(item)}
+          onClick={() => choose('mode', item)}
           aria-pressed={item === mode}
         >
           {item}
@@ -671,7 +684,7 @@ export const GtStandingsPage = () => {
           type="button"
           key={item.key}
           style={item.color ? { borderInlineStart: `4px solid ${item.color}` } : undefined}
-          onClick={() => setActiveClass(index)}
+          onClick={() => choose('class', item.key)}
           aria-pressed={index === activeClass}
         >
           {item.label}
@@ -735,6 +748,7 @@ function GtCareerSearch() {
   const initialDriver = new URLSearchParams(window.location.search).get('driver') ?? ''
   const [drivers, setDrivers] = useState<Record<string, string | number>[]>([])
   const [query, setQuery] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [selectedKey, setSelectedKey] = useState(initialDriver)
   const [profile, setProfile] = useState<GtCareerProfile | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(initialDriver ? 'loading' : 'ready')
@@ -748,16 +762,20 @@ function GtCareerSearch() {
     if (!selectedKey) return
     const controller = new AbortController()
     gtCareer(selectedKey, controller.signal)
-      .then((value) => { setProfile(value); setStatus('ready') })
+      .then((value) => { if (!controller.signal.aborted) { setProfile(value); setStatus('ready') } })
       .catch(() => { if (!controller.signal.aborted) setStatus('error') })
     return () => controller.abort()
-  }, [selectedKey])
+  }, [attempt, selectedKey])
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase()
     if (!needle) return []
     return drivers.filter((driver) => String(driver.driver).toLowerCase().includes(needle)).slice(0, 8)
   }, [drivers, query])
   const selectDriver = (driverKey: string) => {
+    if (selectedKey === driverKey) {
+      if (status !== 'error') { setQuery(''); return }
+      setAttempt(n => n + 1)
+    }
     setStatus('loading')
     setProfile(null)
     setSelectedKey(driverKey)
@@ -771,6 +789,7 @@ function GtCareerSearch() {
     <div className="gt-career-search__heading"><p className="eyebrow">Driver lookup</p><h2 id="gt-career-title">GRR GT League Career Summary</h2><p>Search any driver with a recorded GT League start.</p></div>
     <div className="gt-driver-lookup">
       <label><span>Search drivers</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Enter a driver name..." /></label>
+      {query.trim() && drivers.length > 0 && !matches.length && <p role="status">No matching drivers. Try a different name.</p>}
       {matches.length > 0 && <div className="gt-driver-matches">{matches.map((driver) => <button type="button" key={driver.driverKey} onClick={() => selectDriver(String(driver.driverKey))}><strong>{driver.driver}</strong><span>{driver.starts} starts · {driver.wins} wins</span></button>)}</div>}
     </div>
     {status === 'loading' && <p className="data-note">Loading career summary...</p>}
@@ -789,21 +808,19 @@ function GtCareerSearch() {
         <section><h4>Championship History</h4>{profile.seasons.map((item) => <div className="gt-career-row" key={item.key}><strong>{item.season} · {item.classLabel}</strong><span>P{item.championshipPosition} · {item.wins} wins · {item.points} pts</span></div>)}</section>
         <section><h4>Top Circuits</h4>{profile.tracks.map((item) => <div className="gt-career-row" key={item.track}><strong>{item.track}</strong><span>{item.starts} starts · {item.wins} wins · {item.podiums} podiums</span></div>)}</section>
       </div>
-      <div className="gt-career-actions"><button className="button" type="button" onClick={async () => { const result = await shareGtCareerImage(profile); setShareStatus(result === 'copied' ? 'Career image copied for Discord.' : 'Career image downloaded.') }}>Copy Discord Image</button><button className="button button--secondary" type="button" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setShareStatus('Career profile link copied.')).catch(() => setShareStatus('Could not copy the profile link.'))}>Copy Profile Link</button><span role="status">{shareStatus}</span></div>
+      <div className="gt-career-actions"><button className="button" type="button" onClick={async () => { try { const result = await shareGtCareerImage(profile); setShareStatus(result === 'copied' ? 'Career image copied for Discord.' : 'Career image downloaded.') } catch { setShareStatus('Could not create the career image. Try again.') } }}>Copy Discord Image</button><button className="button button--secondary" type="button" onClick={() => Promise.resolve().then(() => navigator.clipboard.writeText(window.location.href)).then(() => setShareStatus('Career profile link copied.')).catch(() => setShareStatus('Could not copy the profile link.'))}>Copy Profile Link</button><span role="status">{shareStatus}</span></div>
     </article>}
   </section>
 }
 
 export const GtStatsPage = () => {
-  const [view, setView] = useState<'stats' | 'records'>(() =>
-    new URLSearchParams(window.location.search).get('view') === 'records' ? 'records' : 'stats',
-  )
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view') === 'records' ? 'records' : 'stats'
   const selectView = (nextView: 'stats' | 'records') => {
-    setView(nextView)
-    const url = new URL(window.location.href)
-    if (nextView === 'records') url.searchParams.set('view', 'records')
-    else url.searchParams.delete('view')
-    window.history.replaceState({}, '', url)
+    const next = new URLSearchParams(window.location.search)
+    if (nextView === 'records') next.set('view', 'records')
+    else next.delete('view')
+    setParams(next, { state: { preserveScroll: true } })
   }
   return <PageShell league="gt" title="GT League Stats" eyebrow="Career statistics and class records" compact>
     <GtCareerSearch />

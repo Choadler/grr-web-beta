@@ -1,0 +1,23 @@
+import { Component, Suspense, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+
+class RouteError extends Component<{ children: ReactNode; retry: string }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <section className="container state-message" role="alert">
+      <h1>This page could not load</h1>
+      <p>Check your connection and try again.</p>
+      <a className="button" href={this.props.retry}>Try again</a>
+    </section>
+  }
+}
+
+export function PageBoundary({ children }: { children: ReactNode }) {
+  const { pathname, search } = useLocation()
+  return <RouteError key={pathname} retry={pathname.startsWith('/admin') ? '/admin' : pathname + search}>
+    <Suspense fallback={<p className="state-message" role="status">Loading page…</p>}>{children}</Suspense>
+  </RouteError>
+}

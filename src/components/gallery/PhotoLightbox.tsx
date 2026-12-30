@@ -1,3 +1,4 @@
+import { GalleryImage } from './GalleryImage'
 import { OverlayDialog } from '../OverlayDialog'
 import type { GalleryPhoto } from '../../types/gallery'
 
@@ -41,7 +42,7 @@ export function PhotoLightbox({
             <span aria-hidden="true">&#8249;</span>
           </button>
         )}
-        <img src={photo.imageUrl} alt={`Race photo by ${photo.photographer}`} />
+        <GalleryImage photo={photo} key={photo.id} full alt={`Race photo by ${photo.photographer}`} />
         {onNext && (
           <button
             className="photo-lightbox__arrow photo-lightbox__arrow--next"

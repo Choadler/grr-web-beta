@@ -1,3 +1,6 @@
+import { GalleryImage } from '../components/gallery/GalleryImage'
+import { Pagination } from '../components/Pagination'
+import { ErrorState, LoadingState } from '../components/league/States'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadGallery, submitGalleryPhoto } from '../services/gallery'
 import type { GalleryLeague, GalleryPhoto } from '../types/gallery'
@@ -23,7 +26,10 @@ type UploadItem = {
 }
 
 export function GalleryPage() {
-  const [photos, setPhotos] = useState<GalleryPhoto[]>([])
+  const [collection, setCollection] = useState<{ photos: GalleryPhoto[]; failed?: boolean }>()
+  const [attempt, setAttempt] = useState(0)
+  const photos = useMemo(() => collection?.photos ?? [], [collection])
+  const galleryStart = useRef<HTMLHeadingElement>(null)
   const [filter, setFilter] = useState<'all' | GalleryLeague>('all')
   const [authorFilter, setAuthorFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -48,22 +54,12 @@ export function GalleryPage() {
   )
 
   useEffect(() => {
-    let active = true
-    loadGallery(filter === 'all' ? undefined : filter, 100)
-      .then((items) => {
-        if (!active) return
-        setPhotos(items)
-        setError('')
-      })
-      .catch(() => {
-        if (!active) return
-        setPhotos([])
-        setError('The gallery is temporarily unavailable.')
-      })
-    return () => {
-      active = false
-    }
-  }, [filter])
+    const controller = new AbortController()
+    loadGallery(filter === 'all' ? undefined : filter, 100, false, controller.signal)
+      .then(items => { if (!controller.signal.aborted) setCollection({ photos: items }) })
+      .catch(() => { if (!controller.signal.aborted) setCollection({ photos: [], failed: true }) })
+    return () => controller.abort()
+  }, [filter, attempt])
 
   const authors = useMemo(
     () =>
@@ -93,7 +89,7 @@ export function GalleryPage() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const waiting = uploads.filter((item) => item.status === 'ready' || item.status === 'error')
-    if (!waiting.length) return
+    if (busy || !waiting.length) return
     if (!turnstileToken) {
       setError('Complete the security check before submitting photos.')
       return
@@ -152,6 +148,7 @@ export function GalleryPage() {
   const selectPhotos = (files: FileList | null) => {
     if (!files) return
     const available = Math.max(0, 10 - uploads.length)
+    setError(files.length > available ? 'Only 10 photos can be queued at once. Extra files were skipped.' : '')
     const selected = Array.from(files)
       .slice(0, available)
       .map((file) => ({
@@ -192,14 +189,14 @@ export function GalleryPage() {
                 required
                 minLength={2}
                 maxLength={80}
-                value={photographer}
+                disabled={busy} value={photographer}
                 onChange={(event) => setPhotographer(event.target.value)}
               />
             </label>
             <label>
               League
               <select
-                value={league}
+                disabled={busy} value={league}
                 onChange={(event) => setLeague(event.target.value as GalleryLeague)}
               >
                 {Object.entries(labels).map(([key, label]) => (
@@ -212,7 +209,7 @@ export function GalleryPage() {
             <label className="gallery-file-picker">
               Add photos
               <input
-                id="gallery-photo"
+                id="gallery-photo" disabled={busy}
                 type="file"
                 multiple
                 accept="image/jpeg,image/png,image/webp"
@@ -244,7 +241,7 @@ export function GalleryPage() {
                     {item.status !== 'uploading' && (
                       <button
                         type="button"
-                        onClick={() => removeUpload(item.id)}
+                        disabled={busy} onClick={() => removeUpload(item.id)}
                         aria-label={`Remove ${item.file.name}`}
                       >
                         ×
@@ -287,13 +284,14 @@ export function GalleryPage() {
         </aside>
         <div className="gallery-collection">
           <div className="gallery-toolbar">
-            <h2>Community Photos</h2>
+            <h2 tabIndex={-1} ref={galleryStart}>Community Photos</h2>
             <div className="gallery-filters">
               <label>
                 <span>League</span>
                 <select
                   value={filter}
                   onChange={(event) => {
+                    setCollection(undefined)
                     setFilter(event.target.value as typeof filter)
                     setAuthorFilter('all')
                     setPage(1)
@@ -311,6 +309,7 @@ export function GalleryPage() {
               <label>
                 <span>Photographer</span>
                 <select
+                  disabled={!photos.length}
                   value={authorFilter}
                   onChange={(event) => {
                     setAuthorFilter(event.target.value)
@@ -328,7 +327,9 @@ export function GalleryPage() {
               </label>
             </div>
           </div>
-          {filteredPhotos.length ? (
+          {!collection ? <LoadingState label="Loading community photos…" /> : collection.failed ?
+            <ErrorState message="The gallery is temporarily unavailable." onRetry={() => { setCollection(undefined); setAttempt(n => n + 1) }} />
+            : filteredPhotos.length ? (
             <>
               <div className="gallery-grid">
                 {visiblePhotos.map((item) => (
@@ -339,11 +340,7 @@ export function GalleryPage() {
                       onClick={() => setSelected(item)}
                       aria-label={`Enlarge photo by ${item.photographer}`}
                     >
-                      <img
-                        src={item.thumbnailUrl || item.imageUrl}
-                        alt={`${labels[item.league]} race submitted by ${item.photographer}`}
-                        loading="lazy"
-                      />
+                      <GalleryImage photo={item} alt={`${labels[item.league]} race submitted by ${item.photographer}`} />
                     </button>
                     <figcaption>
                       <strong>{labels[item.league]}</strong>
@@ -352,42 +349,20 @@ export function GalleryPage() {
                   </figure>
                 ))}
               </div>
-              {pageCount > 1 && (
-                <nav className="gallery-pagination" aria-label="Gallery pages">
-                  <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>
-                    Previous
-                  </button>
-                  <div>
-                    {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
-                      <button
-                        type="button"
-                        key={number}
-                        className={number === page ? 'is-current' : undefined}
-                        aria-current={number === page ? 'page' : undefined}
-                        aria-label={`Page ${number}`}
-                        onClick={() => setPage(number)}
-                      >
-                        {number}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={page === pageCount}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    Next
-                  </button>
-                </nav>
-              )}
+              <p className="gallery-range" role="status">{(page - 1) * photosPerPage + 1}–{Math.min(page * photosPerPage, filteredPhotos.length)} of {filteredPhotos.length} photos</p>
+              <Pagination label="Gallery pages" page={page} count={pageCount} onChange={next => {
+                setPage(next)
+                galleryStart.current?.focus({ preventScroll: true })
+                galleryStart.current?.scrollIntoView({ block: 'start' })
+              }} />
             </>
-          ) : !error ? (
+          ) : (
             <p className="gallery-empty">
               {photos.length
                 ? 'No approved photos match these filters.'
                 : 'No approved photos have been added yet.'}
             </p>
-          ) : null}
+          )}
         </div>
       </div>
       <PhotoLightbox

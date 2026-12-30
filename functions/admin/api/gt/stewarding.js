@@ -71,7 +71,7 @@ function announcement(db, body, event, doc, status, count) {
   const embed = {
     color: 0x83cc16,
     thumbnail: { url: origin + '/assets/branding/grr-logo.webp' },
-    title: doc ? 'GT Stewarting · Ticket ' + doc.ticket : 'GT race classification',
+    title: doc ? 'GT Stewarding · Ticket ' + doc.ticket : 'GT race classification',
     url,
     description: doc
       ? [

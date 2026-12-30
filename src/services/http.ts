@@ -90,10 +90,10 @@ async function requestJson(url: string, timeout: number, forceFresh: boolean, ca
   }
 }
 
-function waitForRequest(request: Promise<unknown>, signal: AbortSignal) {
+export function waitForRequest<T>(request: Promise<T>, signal: AbortSignal) {
   if (signal.aborted) return Promise.reject(signal.reason)
 
-  return new Promise<unknown>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason)
     signal.addEventListener('abort', onAbort, { once: true })
     request.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))

@@ -11,7 +11,7 @@ async function payload(response: Response) {
   return body
 }
 
-export async function loadGallery(league?: GalleryLeague, limit = 60, showcaseOnly = false) {
+export async function loadGallery(league?: GalleryLeague, limit = 60, showcaseOnly = false, signal?: AbortSignal) {
   if (import.meta.env.DEV) {
     return devPhotos
       .filter(
@@ -25,8 +25,19 @@ export async function loadGallery(league?: GalleryLeague, limit = 60, showcaseOn
   const query = new URLSearchParams({ limit: String(limit) })
   if (league) query.set('league', league)
   if (showcaseOnly) query.set('showcase', '1')
-  const response = await fetch(`/api/gallery?${query}`, { headers: { Accept: 'application/json' } })
+  const response = await fetch(`/api/gallery?${query}`, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000), headers: { Accept: 'application/json' } })
   return (await payload(response)).photos ?? []
+}
+
+// The home panel and gallery mount together. Share only the pending public
+// request so a later visit still sees moderation and showcase changes.
+const showcase = new Map<GalleryLeague, Promise<GalleryPhoto[]>>()
+export function loadHomeShowcase(league: GalleryLeague) {
+  const pending = showcase.get(league)
+  if (pending) return pending
+  const request = loadGallery(league, 100, true).finally(() => showcase.delete(league))
+  showcase.set(league, request)
+  return request
 }
 
 export async function submitGalleryPhoto(input: {

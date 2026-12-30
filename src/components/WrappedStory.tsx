@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
+import { WrappedPeriod } from './WrappedPeriod'
 import { Link } from 'react-router-dom'
 import { reportWrapped, wrappedSignIn, wrappedSlideValue } from '../services/wrapped'
 import type { WrappedRecap } from '../services/wrapped'
@@ -52,6 +53,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
   const [photos, setPhotos] = useState<Partial<Record<GalleryLeague, GalleryPhoto[]>>>({})
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const completed = useRef(false)
+  const shareToggle = useRef<HTMLButtonElement>(null)
   const deck = useMemo<WrappedFrame[]>(() => {
     const slides = recap.slides.flatMap<WrappedFrame>((slide) => {
       const rows = slide.rows
@@ -79,9 +81,11 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
   const lastSlide = index === last
   const backgrounds = slideLeagues(current, recap)
 
+  // The personal recap object also changes when privacy settings are toggled.
+  const galleryKey = [...new Set(recap.slides.flatMap((slide) => slideLeagues(slide, recap)))].join(',')
   useEffect(() => {
     let active = true
-    const leagues = [...new Set(recap.slides.flatMap((slide) => slideLeagues(slide, recap)))]
+    const leagues = galleryKey.split(',').filter(supportedLeague)
     void Promise.allSettled(leagues.map(async (league) => {
       const showcase = await loadGallery(league, 30, true)
       return showcase.length ? showcase : loadGallery(league, 30)
@@ -91,7 +95,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
         group.status === 'fulfilled' ? [[leagues[index], authorBalancedGalleryOrder(group.value)]] : [])))
     })
     return () => { active = false }
-  }, [recap])
+  }, [galleryKey])
 
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -113,6 +117,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
 
   function go(change: number) {
     setPlay(false)
+    setMessage('')
     setIndex((value) => Math.max(0, Math.min(last, value + change)))
   }
 
@@ -144,7 +149,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
       }
       if (!preview) reportWrapped(recap.year, mode === 'download' || mode === 'copy-image' ? 'export' : 'share', target)
     } catch (error) {
-      setMessage(error instanceof Error && error.name === 'AbortError' ? 'Sharing canceled.' : 'Could not share this way. Download the PNG or select and copy the link.')
+      setMessage(error instanceof Error && error.name === 'AbortError' ? 'Sharing canceled.' : url ? 'Sharing failed. Try downloading the PNG or copying the link.' : 'Sharing failed. Try downloading the PNG again.')
     } finally { setExporting(false) }
   }
 
@@ -158,6 +163,11 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
 
   return <section tabIndex={0} className={'wrapped-story wrapped-theme-' + recap.config.theme} aria-label={recap.year + ' GRR Wrapped'}
     onKeyDown={(event) => {
+      if (event.key === 'Escape' && showShare) {
+        setShowShare(false)
+        shareToggle.current?.focus()
+        return
+      }
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault()
@@ -166,7 +176,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
     }}>
     <div className="wrapped-story-top">
       <p className="eyebrow">{preview ? 'Admin preview · ' : ''}{recap.year} GRR Wrapped</p>
-      <span>{recap.config.start} to {recap.config.cutoff} ET</span>
+      <WrappedPeriod config={recap.config} />
     </div>
     <progress value={index + 1} max={last + 1} aria-label="Recap progress" />
     <div className={'wrapped-stage wrapped-stage--' + (current?.league ?? 'community') + (intro ? ' wrapped-stage--intro' : '')} onPointerDown={(event) => {
@@ -213,10 +223,14 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
       {lastSlide ? <button className="button" onClick={() => { setPlay(false); setIndex(0) }}>Replay</button> :
         <button className="button" onClick={() => go(1)}>{intro ? 'Start recap' : 'Next'}</button>}
       {motion && <button className="button button--secondary" disabled={lastSlide} onClick={() => setPlay(!play)}>{play ? 'Pause' : 'Autoplay'}</button>}
-      {!preview && <button className="button button--secondary" aria-expanded={showShare} onClick={() => setShowShare(!showShare)}>Share and export</button>}
+      {!preview && <button ref={shareToggle} className="button button--secondary" aria-expanded={showShare} onClick={() => {
+        setPlay(false)
+        setMessage('')
+        setShowShare(!showShare)
+      }}>Share and export</button>}
     </div>
     {showShare && <div className="wrapped-share">
-      <label>Image size <select value={format} onChange={(event) => setFormat(event.target.value as WrappedFormat)}>
+      <label>Image size <select disabled={exporting} value={format} onChange={(event) => setFormat(event.target.value as WrappedFormat)}>
         <option value="9:16">9:16 Story</option><option value="1:1">1:1 Square</option><option value="16:9">16:9 Landscape</option>
       </select></label>
       <div className="wrapped-controls">
@@ -228,7 +242,7 @@ export default function WrappedStory({ recap, publicLink, target, preview = fals
           {typeof navigator.share === 'function' && <button className="button button--secondary" disabled={exporting} onClick={() => void share('native')}>Share link</button>}</>}
       </div>
       {publicLink && <input readOnly aria-label="Public Wrapped link" value={new URL(publicLink, location.origin).href} onFocus={(event) => event.target.select()} />}
-      {message && <p role="status">{message}</p>}
+      {(exporting || message) && <p role="status">{exporting ? 'Preparing to share…' : message}</p>}
     </div>}
     {!preview && <Link className="wrapped-all-link" to="/wrapped">Browse GRR Wrapped editions</Link>}
   </section>

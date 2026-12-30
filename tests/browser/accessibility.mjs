@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { recapRoute } from './fixtures.mjs'
 import { origin, serveReviewBuild } from './site.mjs'
 const require = createRequire(import.meta.url)
@@ -11,8 +11,10 @@ try {
   const context = await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'})
   await serveReviewBuild(context,{classCount:5})
   const page = await context.newPage()
-  for (const route of ['/','/schedule','/pages/cupstandings','/pages/cup-series-schedule','/pages/gt-standings','/pages/gt-race-results',
-    '/gallery','/driver-profile?name=Alexandra','/my-grr','/my-grr/settings',recapRoute,'/admin','/admin/gt/seasons','/admin/wrapped']) {
+  const matrix = process.env.REVIEW_MATRIX && JSON.parse(await readFile(process.env.REVIEW_MATRIX,'utf8'))
+  const routes = matrix ? [...new Set(matrix.results.map(item => item.route === '/driver-profile' ? '/driver-profile?name=Alexandra' : item.route))] : ['/','/schedule','/pages/cupstandings','/pages/cup-series-schedule','/pages/gt-standings','/pages/gt-race-results',
+    '/gallery','/driver-profile?name=Alexandra','/my-grr','/my-grr/settings',recapRoute,'/admin','/admin/gt/seasons','/admin/wrapped']
+  for (const route of routes) {
     await page.goto(origin+route,{waitUntil:'networkidle'})
     await page.addScriptTag({path:axe})
     const found = await page.evaluate(async()=> (await window.axe.run(document,{

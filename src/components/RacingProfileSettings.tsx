@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { hometownLabel, racingCountries } from '../services/driverLocation'
 import { accountMessage, accountRequest, type Hometown, type RacingProfile } from '../services/memberAccount'
 import { DriverLocation } from './DriverLocation'
@@ -17,8 +17,21 @@ export function RacingProfileSettings({ profile = emptyProfile }: { profile?: Ra
   const changed = draft.hometown?.id !== saved.hometown?.id || draft.countryCode !== saved.countryCode ||
     draft.showHometown !== saved.showHometown || draft.showFlag !== saved.showFlag
 
+  useEffect(() => {
+    if (!changed) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+
+  function edit(next: RacingProfile) {
+    setFeedback(undefined)
+    setDraft(next)
+  }
+
   async function search(event: FormEvent) {
     event.preventDefault()
+    if (pending || name.trim().length < 2) return
     setPending('search')
     setSearchError('')
     setPlaces(undefined)
@@ -32,6 +45,7 @@ export function RacingProfileSettings({ profile = emptyProfile }: { profile?: Ra
 
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (pending || !changed) return
     setPending('save')
     setFeedback(undefined)
     try {
@@ -52,7 +66,7 @@ export function RacingProfileSettings({ profile = emptyProfile }: { profile?: Ra
     <div className="racing-profile-fields">
       <div className="racing-profile-field">
         <h3>Hometown</h3>
-        <p>Choose your city or town with its state or region.</p>
+        <p>Enter at least two characters, then select your city or town and region.</p>
         <form onSubmit={(event) => void search(event)} className="racing-profile-search">
           <label>City or town<input required minLength={2} maxLength={100} value={name} disabled={Boolean(pending)}
             onChange={(event) => { setName(event.target.value); setPlaces(undefined); setSearchError('') }} /></label>
@@ -70,21 +84,21 @@ export function RacingProfileSettings({ profile = emptyProfile }: { profile?: Ra
           <legend>Matching places</legend>
           {places.map((place) => <label key={place.id}>
             <input type="radio" name="hometown" checked={draft.hometown?.id === place.id}
-              onChange={() => setDraft({ ...draft, hometown: place })} />
+              onChange={() => edit({ ...draft, hometown: place })} />
             {hometownLabel(place)}
           </label>)}
         </fieldset> : <p role="status">No matching places. Try a different spelling or country.</p>)}
         {draft.hometown && <div className="racing-profile-selection">
           <span><strong>Selected</strong> {hometownLabel(draft.hometown)}</span>
           <button type="button" className="button button--secondary" disabled={Boolean(pending)}
-            onClick={() => setDraft({ ...draft, hometown: null, showHometown: false })}>Remove</button>
+            onClick={() => edit({ ...draft, hometown: null, showHometown: false })}>Remove hometown</button>
         </div>}
         <p className="racing-profile-credit">Place data by <a href="https://www.geonames.org/">GeoNames</a>.</p>
       </div>
       <form className="racing-profile-field" onSubmit={(event) => void save(event)}>
         <h3>Racing Flag</h3>
         <label>Country you race under<select value={draft.countryCode ?? ''} disabled={Boolean(pending)}
-          onChange={(event) => setDraft({
+          onChange={(event) => edit({
             ...draft, countryCode: event.target.value || null, showFlag: Boolean(event.target.value && draft.showFlag),
           })}>
           <option value="">No flag selected</option>
@@ -94,13 +108,18 @@ export function RacingProfileSettings({ profile = emptyProfile }: { profile?: Ra
         <fieldset className="racing-profile-visibility" disabled={Boolean(pending)}>
           <legend>Show on my public driver profile</legend>
           <label><input type="checkbox" checked={draft.showHometown} disabled={!draft.hometown}
-            onChange={(event) => setDraft({ ...draft, showHometown: event.target.checked })} /> Hometown</label>
+            onChange={(event) => edit({ ...draft, showHometown: event.target.checked })} /> Hometown</label>
           <label><input type="checkbox" checked={draft.showFlag} disabled={!draft.countryCode}
-            onChange={(event) => setDraft({ ...draft, showFlag: event.target.checked })} /> Racing flag</label>
+            onChange={(event) => edit({ ...draft, showFlag: event.target.checked })} /> Racing flag</label>
         </fieldset>
-        <button type="submit" className="button" disabled={!changed || Boolean(pending)}>
-          {pending === 'save' ? 'Saving…' : 'Save Racing Profile'}
-        </button>
+        {changed && !feedback && <p role="status">{pending === 'save' ? 'Saving your racing profile…' : 'You have unsaved changes.'}</p>}
+        <div className="member-actions">
+          <button type="submit" className="button" disabled={!changed || Boolean(pending)}>
+            {pending === 'save' ? 'Saving…' : 'Save Racing Profile'}
+          </button>
+          {changed && <button type="button" className="button button--secondary" disabled={Boolean(pending)}
+            onClick={() => edit(saved)}>Undo changes</button>}
+        </div>
         {feedback && <p className="member-message" role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
       </form>
     </div>

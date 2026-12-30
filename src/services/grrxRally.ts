@@ -1,3 +1,4 @@
+import { waitForRequest } from './http'
 import { adminFetch } from './adminSession'
 import {
   calculateAdvancement as calculateAdvancementEngine,
@@ -396,10 +397,24 @@ export async function loadGrRxSportingCode(signal: AbortSignal): Promise<string>
   return typeof payload.sportingCode === 'string' ? payload.sportingCode : ''
 }
 
+// The home countdown and leaders read the same public season. Share only
+// concurrent loads and allow either panel to unmount without cancelling its peer.
+const pendingSummaries = new Map<string, Promise<GrRxPublicState>>()
+function loadRallySummary(signal: AbortSignal, seasonId?: string) {
+  const key = seasonId ?? ''
+  let request = pendingSummaries.get(key)
+  if (!request) {
+    request = loadGrRxRally(AbortSignal.timeout(15_000), seasonId)
+      .finally(() => pendingSummaries.delete(key))
+    pendingSummaries.set(key, request)
+  }
+  return waitForRequest(request, signal)
+}
+
 export const grrxStandings: DataLoader = async (signal) => {
   const seasonId = typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('season') ?? undefined
   let payload: GrRxPublicState
-  try { payload = await loadGrRxRally(signal, seasonId) }
+  try { payload = await loadRallySummary(signal, seasonId) }
   catch (error) {
     if (error instanceof Error && error.message === 'GRRx Rally has no public season yet.') return { rows: [], label: 'GRRx Rally', emptyMessage: 'A Rally season has not been published yet.' }
     throw error
@@ -417,7 +432,7 @@ export const grrxStandings: DataLoader = async (signal) => {
 export const grrxSchedule: DataLoader = async (signal) => {
   const seasonId = typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('season') ?? undefined
   let payload: GrRxPublicState
-  try { payload = await loadGrRxRally(signal, seasonId) }
+  try { payload = await loadRallySummary(signal, seasonId) }
   catch (error) {
     if (error instanceof Error && error.message === 'GRRx Rally has no public season yet.') return { label: 'GRRx Rally', emptyMessage: 'A Rally season has not been published yet.', rows: [] }
     throw error

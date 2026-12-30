@@ -3,6 +3,7 @@ import { safePartnerWebsite, type Partner } from '../services/partners'
 
 export function PartnerTile({ partner }: { partner: Partner }) {
   const [copyState, setCopyState] = useState('')
+  const [failedLogo, setFailedLogo] = useState('')
   const website = safePartnerWebsite(partner.website)
   async function copy() {
     try {
@@ -13,7 +14,7 @@ export function PartnerTile({ partner }: { partner: Partner }) {
   return (
     <article className="partner-tile">
       <div className="partner-logo">
-        {partner.logo ? <img src={partner.logo} alt={partner.name + ' logo'} /> : <span>Logo preview</span>}
+        {partner.logo && partner.logo !== failedLogo ? <img src={partner.logo} onError={() => setFailedLogo(partner.logo)} alt={partner.name + ' logo'} /> : <span>{partner.name || 'Logo preview'}</span>}
       </div>
       <div className="partner-details">
         <h2>{partner.name || 'Partner name'}</h2>

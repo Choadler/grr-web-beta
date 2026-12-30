@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import type { RaceEvent, RaceEventsLoader } from '../../types/league'
 import { GtDecisions } from './GtDecisions'
@@ -62,9 +63,10 @@ export function RaceResultsExplorer({
   league: CertificateLeague
 }) {
   const [events, setEvents] = useState<RaceEvent[]>()
-  const [eventIndex, setEventIndex] = useState(0)
+  const [params, setParams] = useSearchParams()
+  const [defaultIndex, setDefaultIndex] = useState(0)
   const [originalRace,setOriginalRace]=useState('')
-  const [sessionIndex, setSessionIndex] = useState(0)
+  const [preparing, setPreparing] = useState(false)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [season, setSeason] = useState('')
@@ -78,17 +80,7 @@ export function RaceResultsExplorer({
         if (controller.signal.aborted) return
         setEvents(result.events)
         setSeason(result.season ?? '')
-        const requestedEvent = new URLSearchParams(window.location.search).get('event')
-        const requestedIndex = requestedEvent
-          ? result.events.findIndex((event) =>
-              event.sourceEventId === requestedEvent || String(event.id) === requestedEvent,
-            )
-          : -1
-        const nextEventIndex = requestedIndex >= 0
-          ? requestedIndex
-          : (result.defaultEventIndex ?? Math.max(0, result.events.length - 1))
-        setEventIndex(nextEventIndex)
-        setSessionIndex(defaultRaceSessionIndex(result.events[nextEventIndex]))
+        setDefaultIndex(result.defaultEventIndex ?? Math.max(0, result.events.length - 1))
         setError('')
       })
       .catch(() => {
@@ -97,7 +89,27 @@ export function RaceResultsExplorer({
     return () => controller.abort()
   }, [loader, retry])
 
+  const requestedEvent = params.get('event')
+  const requestedIndex = requestedEvent
+    ? events?.findIndex(item => (item.sourceEventId || String(item.id)) === requestedEvent) ?? -1
+    : -1
+  const legacyIndex = requestedEvent && requestedIndex < 0
+    ? events?.findIndex(item => String(item.id) === requestedEvent) ?? -1 : -1
+  const eventIndex = requestedIndex >= 0 ? requestedIndex : legacyIndex >= 0 ? legacyIndex : defaultIndex
   const event = events?.[eventIndex]
+  const requestedSession = params.get('session')
+  const matchedSession = event?.sessions.findIndex(item => item.label === requestedSession) ?? -1
+  const sessionIndex = matchedSession >= 0 ? matchedSession : defaultRaceSessionIndex(event)
+  function selectRace(next: RaceEvent, sessionLabel?: string) {
+    const query = new URLSearchParams(params)
+    query.set('event', next.sourceEventId || String(next.id))
+    if (sessionLabel) query.set('session', sessionLabel)
+    else query.delete('session')
+    setParams(query, { state: { preserveScroll: true } })
+    setOriginalRace('')
+    setCertificateStatus('')
+    setShowCertificateClassPicker(false)
+  }
   const session = event?.sessions[sessionIndex] ?? event?.sessions[0]
   const overallSession = session ? isOverallSession(session.label) : false
   const tableLoader = useMemo(
@@ -112,8 +124,9 @@ export function RaceResultsExplorer({
 
   const downloadCertificate = (className?: string) => {
     setShowCertificateClassPicker(false)
-    setCertificateStatus('Preparing certificate PDF...')
-    if (!session) return
+    if (!session || preparing) return
+    setPreparing(true)
+    setCertificateStatus('Preparing certificate PDF…')
     downloadRaceWinnerCertificates({ league, season, event, session, className })
       .then(() => setCertificateStatus('Winner certificate PDF downloaded.'))
       .catch((reason: unknown) =>
@@ -121,21 +134,21 @@ export function RaceResultsExplorer({
           reason instanceof Error ? reason.message : 'The certificate could not be created.',
         ),
       )
+      .finally(() => setPreparing(false))
   }
 
   return (
     <>
+      {requestedEvent && requestedIndex < 0 && legacyIndex < 0 &&
+        <p className="data-note" role="status">That race is unavailable. Showing {event.label}.</p>}
+      {requestedSession && matchedSession < 0 && session &&
+        <p className="data-note" role="status">That session is unavailable. Showing {session.label}.</p>}
       <div className="results-controls">
         <label>
           <span>Select race</span>
           <select
             value={eventIndex}
-            onChange={(change) => {
-              const nextEventIndex = Number(change.target.value)
-              setEventIndex(nextEventIndex)
-              setSessionIndex(defaultRaceSessionIndex(events[nextEventIndex]))
-              setShowCertificateClassPicker(false)
-            }}
+            onChange={change => selectRace(events[Number(change.target.value)])}
           >
             {events.map((item, index) => (
               <option value={index} key={item.id}>
@@ -147,18 +160,14 @@ export function RaceResultsExplorer({
         <button
           className="button button--compact"
           type="button"
-          onClick={() => {
-            const nextEventIndex = events.length - 1
-            setEventIndex(nextEventIndex)
-            setSessionIndex(defaultRaceSessionIndex(events[nextEventIndex]))
-            setShowCertificateClassPicker(false)
-          }}
+          onClick={() => selectRace(events[events.length - 1])}
         >
           Latest Race
         </button>
         {winners.length > 0 && (
           <button
             className="button button--compact button--secondary"
+            disabled={preparing}
             type="button"
             onClick={() => {
               if (requiresCertificateClass) {
@@ -227,10 +236,7 @@ export function RaceResultsExplorer({
                   type="button"
                   aria-pressed={sessionIndex === index}
                   key={`${event.id}-${item.label}-${item.id}`}
-                  onClick={() => {
-                    setSessionIndex(index)
-                    setShowCertificateClassPicker(false)
-                  }}
+                  onClick={() => selectRace(event, item.label)}
                 >
                   {item.label}
                 </button>

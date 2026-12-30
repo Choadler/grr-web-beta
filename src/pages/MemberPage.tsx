@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { externalLinks } from '../config/site'
 import { accountMessage, accountRequest, adminPanel, driverHistory, leagueNames } from '../services/memberAccount'
 import type { Dashboard } from '../services/memberAccount'
+import { DriverAvatar } from '../components/DriverAvatar'
 import { DriverLocation } from '../components/DriverLocation'
 import { MemberDriverStats } from '../components/MemberDriverStats'
 import { RacingProfileSettings } from '../components/RacingProfileSettings'
@@ -24,7 +25,8 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
   const [error, setError] = useState(initial)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState('')
+  const busy = Boolean(pending)
   const [confirmDeletion, setConfirmDeletion] = useState(false)
 
   const refresh = useCallback(() => {
@@ -48,7 +50,8 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
   }, [accountSettings, refresh, wrappedYear])
 
   async function action(path: string, input: object, success: string) {
-    setBusy(true)
+    if (busy) return
+    setPending(path)
     setError('')
     setNotice('')
     try {
@@ -68,7 +71,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
         window.dispatchEvent(new Event('grr-session-change'))
       }
       setError(code)
-    } finally { setBusy(false) }
+    } finally { setPending('') }
   }
 
   if (!accountSettings && location.hash === '#account-settings') return <Navigate to="/my-grr/settings" replace />
@@ -95,7 +98,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
         Automatic matching hasn’t finished. Refresh your Discord membership in <a href="/my-grr/settings">Account Settings</a> to try again.
       </p>}
       {dashboard.claims.length > 0 && <section className="driver-group"><h3>Claim status</h3><ul className="driver-rows">{dashboard.claims.map((claim) =>
-        <li key={claim.id}><div><strong>{claim.name}</strong><span>{leagueNames[claim.league]}{claim.dispute ? ' · Dispute' : ''}</span>{claim.reason && <p>{claim.reason}</p>}</div><div className="driver-claim-actions"><span className="driver-status" data-status={claim.status}>{claim.status}</span>{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')}>Withdraw</button>}</div></li>)}</ul></section>}
+        <li key={claim.id}><div><strong>{claim.name}</strong><span>{leagueNames[claim.league]}{claim.dispute ? ' · Dispute' : ''}</span>{claim.reason && <p>{claim.reason}</p>}</div><div className="driver-claim-actions"><span className="driver-status" data-status={claim.status}>{claim.status}</span>{claim.status === 'pending' && <button className="button button--secondary" disabled={busy} onClick={() => void action('/withdraw', { id: claim.id }, 'Claim withdrawn.')} aria-label={`Withdraw claim for ${claim.name} in ${leagueNames[claim.league]}`}>Withdraw</button>}</div></li>)}</ul></section>}
     </div>
 
   return <section className="admin-dashboard member-page my-grr" aria-labelledby="my-grr-title">
@@ -133,20 +136,20 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
             <h2 id="membership-settings-title">Discord &amp; Session</h2>
             <p>Signed in as {dashboard.name}.</p>
             <div className="member-actions">
-              <button className="button button--secondary" disabled={busy} onClick={() => void action('/sync', {}, 'Discord membership refreshed.')}>Refresh Discord Membership</button>
-              <button className="button button--secondary" disabled={busy} onClick={() => void action('/sign-out', {}, 'Signed out.')}>Sign Out</button>
+              <button className="button button--secondary" disabled={busy} onClick={() => void action('/sync', {}, 'Discord membership refreshed.')}>{pending === '/sync' ? 'Refreshing membership…' : 'Refresh Discord Membership'}</button>
+              <button className="button button--secondary" disabled={busy} onClick={() => void action('/sign-out', {}, 'Signed out.')}>{pending === '/sign-out' ? 'Signing out…' : 'Sign Out'}</button>
             </div>
           </section>
           <section className="member-panel" aria-labelledby="privacy-settings-title">
             <h2 id="privacy-settings-title">Privacy &amp; Account Data</h2>
             <p><a href="/privacy">Account Data and Privacy</a></p>
-            {confirmDeletion ? <><p>Submitting this request signs you out and disables account access. Your racing records remain available.</p><div className="member-actions"><button className="button button--danger" disabled={busy} onClick={() => void action('/delete', { confirm: true }, 'Account deletion requested.')}>{busy ? 'Submitting request…' : 'Confirm Deletion Request'}</button><button className="button button--secondary" onClick={() => setConfirmDeletion(false)}>Cancel</button></div></> :
-              <button className="button button--secondary" onClick={() => setConfirmDeletion(true)}>Request Account Deletion</button>}
+            {confirmDeletion ? <><p>Submitting this request signs you out and disables account access. Your racing records remain available.</p><div className="member-actions"><button className="button button--danger" disabled={busy} onClick={() => void action('/delete', { confirm: true }, 'Account deletion requested.')}>{pending === '/delete' ? 'Submitting request…' : 'Confirm Deletion Request'}</button><button className="button button--secondary" disabled={busy} onClick={() => setConfirmDeletion(false)}>Cancel</button></div></> :
+              <button className="button button--secondary" disabled={busy} onClick={() => setConfirmDeletion(true)}>Request Account Deletion</button>}
           </section>
         </> : <>
           <div className="member-panel my-grr-profile">
             <div className="member-identity">
-              {dashboard.avatar && <img src={dashboard.avatar} alt="" width="80" height="80" referrerPolicy="no-referrer" />}
+              <DriverAvatar name={dashboard.name} avatar={dashboard.avatar} />
               <div>
                 <h2>{dashboard.name}</h2>
                 <p>GRR Discord member · {dashboard.claims.some((claim) => claim.status === 'pending') ? 'Driver claim pending' : 'Driver identity unverified'}</p>
@@ -173,7 +176,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
 }
 
 export function AccountPrivacyPage() {
-  return <section className="admin-dashboard member-page"><div className="container"><h1>GRR Account Privacy</h1>
+  return <section className="admin-dashboard member-page my-grr account-privacy"><div className="container"><h1>GRR Account Privacy</h1>
     <div className="member-panel"><p>GRR receives your Discord ID, username, display name, server nickname, avatar and GRR server roles. We use this information to authenticate you, verify membership and help you link existing driver records.</p>
       <p>Discord authorization is stored encrypted on the server. Website session IDs are stored as hashes and expire after up to 30 days. Account details and claim explanations are accessible to you and authorized staff as needed to operate the service.</p>
       <p>You can request deletion in My GRR. Access is disabled immediately. Staff can remove your Discord profile details and claim explanations. GRR retains a restricted account identifier and security records to enforce suspensions, prevent duplicate ownership and preserve the history of administrative decisions. Racing records retain their existing visibility.</p>

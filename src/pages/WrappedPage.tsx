@@ -1,20 +1,33 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { WrappedPeriod } from '../components/WrappedPeriod'
+import { accountMessage } from '../services/memberAccount'
 import WrappedStory from '../components/WrappedStory'
 import { reportWrapped, sharedPath, wrappedApi, wrappedClaim, wrappedPath, wrappedRequest, wrappedSignIn, wrappedSlideValue } from '../services/wrapped'
 import type { WrappedCampaign, WrappedMine, WrappedRecap } from '../services/wrapped'
 import '../styles/wrapped.css'
 
+function wrappedMessage(error: Error) {
+  if (/^[a-z_]+$/.test(error.message)) return accountMessage(error.message)
+  if (['Wrapped is unavailable.', 'Edition unavailable.', 'A verified driver claim and eligible recap are required.',
+    'Confirm the public visibility setting before unlocking.'].includes(error.message)) return error.message
+  return 'GRR Wrapped is temporarily unavailable. Please try again.'
+}
+
 function useWrappedData<T>(path: string | null) {
   const [result, setResult] = useState<{ path: string; value?: T; error?: string }>()
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!path) return
     let current = true
     wrappedRequest<T>(path).then((value) => { if (current) setResult({ path, value }) })
-      .catch((error: Error) => { if (current) setResult({ path, error: error.message }) })
+      .catch((error: Error) => { if (current) setResult({ path, error: wrappedMessage(error) }) })
     return () => { current = false }
-  }, [path])
-  return result?.path === path ? result : undefined
+  }, [path, attempt])
+  return result?.path === path ? { ...result, retry: () => {
+    setResult(undefined)
+    setAttempt((count) => count + 1)
+  } } : undefined
 }
 
 function callToAction(year: number, status: WrappedMine['status'], member: boolean, teaser = false) {
@@ -39,7 +52,8 @@ export function WrappedCampaignBanner({ edition, status = 'guest', preview = fal
     return () => clearInterval(timer)
   }, [config.release, teaser])
   const dateParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' })
-  const offset = config.release && dateParts.formatToParts(new Date(config.release + 'T12:00:00Z')).find((part) => part.type === 'timeZoneName')?.value.slice(3)
+  const date = new Date(config.release + 'T12:00:00Z')
+  const offset = Number.isFinite(date.getTime()) && dateParts.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value.slice(3)
   const release = config.release && offset ? Date.parse(config.release + 'T00:00:00' + offset) : NaN
   const days = Math.ceil((release - now) / 86_400_000)
   return <section className={'wrapped-banner wrapped-theme-' + config.theme + (homepage || preview ? ' wrapped-banner--home' : '')}>
@@ -82,6 +96,7 @@ export function MyWrapped() {
     <p className="eyebrow">Annual recaps</p><h2>{active.year} GRR Wrapped</h2>
     {mine?.value && callToAction(active.year, current.some((row) => row.recap) ? 'unlocked' : current.length ? 'eligible' :
       ['claim','pending'].includes(mine.value.status) ? mine.value.status : 'ineligible', true)}
+    {mine?.error && <p role="alert">{mine.error} <button type="button" className="button button--secondary" onClick={mine.retry}>Try again</button></p>}
     <ul>{rows.filter((row) => row.recap || row.year !== active.year).map((row) => <li key={row.year + row.driver}>
       <Link to={wrappedPath(row.year)}>{row.year} Wrapped</Link>
       {row.recap && <> · {row.recap.slides.filter(wrappedSlideValue).slice(0, 2).map((slide) => slide.title + ' ' + wrappedSlideValue(slide)).join(' · ')}
@@ -95,10 +110,10 @@ export function MyWrapped() {
                 const current = result.editions.find((value) => value.driver === row.driver)
                 if (current) setUpdates((previous) => ({ ...previous, [row.year + row.driver]: current.visible }))
                 setNotice('Wrapped visibility updated.')
-              }).catch((failure: Error) => setNotice(failure.message)).finally(() => setSaving(false))
+              }).catch((failure: Error) => setNotice(wrappedMessage(failure))).finally(() => setSaving(false))
           }} /> Public Wrapped</label></div></>}
     </li>)}</ul>
-    {notice && <p role="status">{notice}</p>}
+    {(saving || notice) && <p role="status">{saving ? 'Updating visibility…' : notice}</p>}
     <Link to="/wrapped">All editions</Link>
   </section>
 }
@@ -106,14 +121,11 @@ export function MyWrapped() {
 export function WrappedIndex() {
   const campaigns = useWrappedData<WrappedCampaign[]>(wrappedApi + '/catalog')
   const [featured, ...archive] = campaigns?.value ?? []
-  const formatDate = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-  })
   return <section className="container wrapped-page">
     <div className="wrapped-launch">
       <div className="wrapped-launch-content">
         <p className="eyebrow">{featured
-          ? formatDate(featured.config.start) + ' – ' + formatDate(featured.config.cutoff)
+          ? <WrappedPeriod config={featured.config} />
           : 'Grassroots Racing'}</p>
         <h1>{featured && <span>{featured.year}</span>} GRR Wrapped</h1>
         {featured ? <>
@@ -127,6 +139,7 @@ export function WrappedIndex() {
         </> : <p role={campaigns?.error ? 'alert' : 'status'}>
           {campaigns?.error ?? (campaigns ? 'No editions have been released.' : 'Loading editions…')}
         </p>}
+        {campaigns?.error && <button className="button button--secondary" onClick={campaigns.retry}>Try again</button>}
       </div>
     </div>
     {archive.length > 0 && <section className="wrapped-archive">
@@ -181,21 +194,23 @@ function PersonalEdition({ year }: { year: number }) {
   }, [viewing, year])
 
   async function update(input: object) {
-    if (!path || !row) return
+    if (busy || !path || !row) return
     setBusy(true)
     setError('')
     try { setUpdated(await wrappedRequest<WrappedMine>(path, { driver: row.driver, ...input })) }
-    catch (failure) { setError((failure as Error).message) }
+    catch (failure) { setError(wrappedMessage(failure as Error)) }
     finally { setBusy(false) }
   }
 
   if (!edition) return <section className="container wrapped-page"><h1>GRR Wrapped</h1>
-    <p>{campaigns ? campaigns.error ?? 'This edition is unavailable.' : 'Loading edition…'}</p><Link to="/wrapped">Browse editions</Link></section>
+    <p role={campaigns?.error ? 'alert' : 'status'}>{campaigns ? campaigns.error ?? 'This edition is unavailable.' : 'Loading edition…'}</p>
+    {campaigns?.error && <button className="button button--secondary" onClick={campaigns.retry}>Try again</button>}
+    <Link to="/wrapped">Browse editions</Link></section>
   if (mine?.status === 'guest') return <WrappedSignIn edition={edition} />
-  if (edition.state === 'soon') return <div className="container wrapped-page"><WrappedCampaignBanner edition={edition} status={mine?.status} /></div>
+  if (edition.state === 'soon') return <div className="container wrapped-page"><h1 className="sr-only">{year} GRR Wrapped</h1><WrappedCampaignBanner edition={edition} status={mine?.status} /></div>
   return <div className={'container wrapped-page wrapped-theme-' + edition.config.theme}>
-    {mine && mine.editions.length > 1 && <label>Driver recap <select value={row?.driver} onChange={(event) => {
-      setConfirm(false); setDriver(event.target.value)
+    {mine && mine.editions.length > 1 && <label>Driver recap <select disabled={busy} value={row?.driver} onChange={(event) => {
+      setConfirm(false); setError(''); setDriver(event.target.value)
     }}>{mine.editions.map((entry) => <option key={entry.driver} value={entry.driver}>{entry.recap?.name ?? (entry.driver.startsWith('cup:') ? 'Cup Series' : 'GT and IndyCar')}</option>)}</select></label>}
     {row?.recap ? <>
       <WrappedStory key={row.driver} recap={{ ...row.recap, avatar: row.avatar ?? undefined }} target="personal"
@@ -204,16 +219,18 @@ function PersonalEdition({ year }: { year: number }) {
         onChange={(event) => void update({ action: 'visibility', visible: event.target.checked })} /> Make this Wrapped public</label>
         <p>Downloaded graphics and previews already cached by other services may remain available.</p></div>
     </> : <>
-      <h1>{year} GRR Wrapped</h1><p>{edition.config.start} to {edition.config.cutoff} ET</p>
+      <h1>{year} GRR Wrapped</h1><p><WrappedPeriod config={edition.config} /></p>
       {row ? <div className="member-panel"><h2>Unlock your Wrapped</h2>
-        <label><input type="checkbox" checked={confirm} onChange={(event) => setConfirm(event.target.checked)} /> I understand my recap and racing profile picture can be shared publicly when I unlock it.</label>
+        <label><input type="checkbox" checked={confirm} disabled={busy} onChange={(event) => setConfirm(event.target.checked)} /> I understand my recap and racing profile picture can be shared publicly when I unlock it.</label>
         <p>You can make it private any time and still revisit and export it.</p>
-        <button className="button" disabled={busy || !confirm} onClick={() => void update({ action: 'unlock', confirm })}>Unlock my Wrapped</button>
+        <button className="button" disabled={busy || !confirm} onClick={() => void update({ action: 'unlock', confirm })}>{busy ? 'Unlocking…' : 'Unlock my Wrapped'}</button>
       </div> : mine ? <div className="wrapped-controls">{callToAction(year, mine.status, false)}
         {mine.status === 'pending' && <p>Your recap becomes available once your driver profile is verified.</p>}
         {mine.status !== 'ineligible' && <Link to={wrappedPath(year) + '/community'}>View Community Wrapped</Link>}
-      </div> : <p>{loaded?.error ?? 'Checking recap availability…'}</p>}
+      </div> : <p role={loaded?.error ? 'alert' : 'status'}>{loaded?.error ?? 'Checking recap availability…'}
+        {loaded?.error && <button className="button button--secondary" onClick={loaded.retry}>Try again</button>}</p>}
     </>}
+    {row?.recap && (busy || updated) && <p role="status">{busy ? 'Updating visibility…' : row.visible ? 'This Wrapped is public.' : 'This Wrapped is private.'}</p>}
     {error && <p role="alert">{error}</p>}
   </div>
 }
@@ -239,7 +256,11 @@ export function WrappedPublic({ community = false }: { community?: boolean }) {
           if (selected) location.assign(sharedPath(selected.year, selected.slug))
         }}>{result.value.history?.map((row) => <option key={row.year} value={row.slug}>{row.year}</option>)}</select>
       </label>}
-    </> : <><h1>GRR Wrapped</h1><p role="status">{result?.error ?? 'Loading recap…'}</p><Link to="/wrapped">Browse editions</Link></>}
+    </> : <><h1>GRR Wrapped</h1><p role={result?.error ? 'alert' : 'status'}>{result?.error ?? 'Loading recap…'}</p>
+      <div className="wrapped-controls">
+        {result?.error && <button className="button button--secondary" onClick={result.retry}>Try again</button>}
+        <Link to="/wrapped">Browse editions</Link>
+      </div></>}
   </div>
 }
 

@@ -1,3 +1,4 @@
+import routes from '../seo-routes.json' with { type: 'json' }
 import { adminSession, oauthOrigin } from './_shared/member-auth.js'
 import { AccountError, json, privateHeaders, redirect, sameOrigin } from './_shared/member-security.js'
 import { wrappedSocial } from './_shared/wrapped-social.js'
@@ -13,15 +14,7 @@ const legacyRedirects = new Map([
   ['/pages/gt-team-standings', '/pages/gt-standings'],
   ['/pages/gt-records', '/pages/gt-stats?view=records'],
 ])
-const publicPagePaths = new Set([
-  '/', '/gallery', '/partners', '/driver-history', '/driver-profile', '/schedule',
-  '/pages/grr-cup-series', '/pages/cup-series-sporting-code', '/pages/cupstandings',
-  '/pages/cup-series-schedule', '/pages/cup-latest-race-results', '/pages/cup-stats',
-  '/pages/cup-archive', '/pages/broadcast', '/pages/gt-league', '/pages/gt-rules',
-  '/pages/gt-stewarding', '/pages/gt-schedule', '/pages/gt-standings', '/pages/gt-race-results', '/pages/gt-stats',
-  '/pages/gt-archive', '/pages/gt-broadcast', '/pages/indycar', '/pages/indycar-sporting-code',
-  '/pages/indycar-standings', '/pages/indycar-schedule', '/pages/indycar-results',
-])
+const publicPagePaths = new Set([...routes.map(route => route.path), '/driver-profile'])
 
 export async function onRequest(context) {
   const url = new URL(context.request.url)
@@ -30,6 +23,9 @@ export async function onRequest(context) {
   const legacyTarget = legacyRedirects.get(url.pathname)
   if (legacyTarget) {
     const target = new URL(legacyTarget, `https://${publicHostname}`)
+    for (const key of ['season', 'driver', 'series', 'class', 'mode']) {
+      if (url.searchParams.has(key)) target.searchParams.set(key, url.searchParams.get(key))
+    }
     return Response.redirect(target.toString(), 308)
   }
 
@@ -72,7 +68,7 @@ export async function onRequest(context) {
     return response
   }
 
-  const pagePath = url.pathname.replace(/\/+$/, '')
+  const pagePath = url.pathname.replace(/\/+$/, '') || '/'
   if (pagePath === '/my-grr' || pagePath === '/my-grr/settings' || pagePath === '/privacy' || adminPath) {
     const headers = new Headers(response.headers)
     for (const [key, value] of Object.entries(privateHeaders)) headers.set(key, value)
@@ -85,7 +81,7 @@ export async function onRequest(context) {
   }
 
   const acceptsHtml = context.request.method === 'GET' && (context.request.headers.get('Accept') ?? '').includes('text/html')
-  if (acceptsHtml && !publicPagePaths.has(url.pathname) && !/^\/pages\/gt-stewarding\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pagePath) && !/^\/wrapped(?:\/20\d{2}(?:\/community)?)?$/.test(pagePath) && response.status === 200) {
+  if (acceptsHtml && !publicPagePaths.has(pagePath) && !/^\/pages\/gt-stewarding\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pagePath) && !/^\/wrapped(?:\/20\d{2}(?:\/community)?)?$/.test(pagePath) && response.status === 200) {
     return new Response(response.body, { status: 404, statusText: 'Not Found', headers: response.headers })
   }
   return response

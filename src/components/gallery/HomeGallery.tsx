@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { GalleryImage } from './GalleryImage'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLeagueStatus } from '../../services/leagueStatus'
-import { loadGallery } from '../../services/gallery'
+import { loadHomeShowcase } from '../../services/gallery'
 import type { GalleryLeague, GalleryPhoto } from '../../types/gallery'
 import { galleryAuthorKey, selectAuthorBalancedPhotos } from '../../utils/gallerySelection'
 import { PhotoLightbox } from './PhotoLightbox'
@@ -16,15 +17,30 @@ const labels: Record<GalleryLeague, string> = {
 
 export function HomeGallery() {
   const { isActive } = useLeagueStatus()
-  const activeLeagueCount = leagues.filter(isActive).length
+  const activeLeagues = leagues.filter(isActive).join(',')
   const [photos, setPhotos] = useState<GalleryPhoto[]>([])
   const [selected, setSelected] = useState<GalleryPhoto | null>(null)
 
+  // The first league-status response may enable another series after the
+  // initial photos arrive. Keep existing groups only while they remain active.
+  const groupsByLeague = useRef(new Map<GalleryLeague, Promise<GalleryPhoto[]>>())
   useEffect(() => {
-    if (!activeLeagueCount) return
-    const photosPerLeague = Math.ceil(6 / activeLeagueCount)
+    const groups = groupsByLeague.current
+    const current = activeLeagues ? activeLeagues.split(',') as GalleryLeague[] : []
+    for (const league of groups.keys()) if (!current.includes(league)) groups.delete(league)
+    if (!current.length) return
+    const photosPerLeague = Math.ceil(6 / current.length)
     let active = true
-    Promise.all(leagues.map((league) => loadGallery(league, 30, true)))
+    Promise.all(current.map(league => {
+      const previous = groups.get(league)
+      if (previous) return previous
+      const request = loadHomeShowcase(league).then(items => items.slice(0, 30)).catch(() => {
+        if (groups.get(league) === request) groups.delete(league)
+        return []
+      })
+      groups.set(league, request)
+      return request
+    }))
       .then((groups) => {
         if (!active) return
         const usedAuthors = new Set<string>()
@@ -41,7 +57,7 @@ export function HomeGallery() {
     return () => {
       active = false
     }
-  }, [activeLeagueCount])
+  }, [activeLeagues])
 
   const visiblePhotos = photos.filter((photo) => isActive(photo.league))
   if (!visiblePhotos.length) return null
@@ -67,12 +83,7 @@ export function HomeGallery() {
                 onClick={() => setSelected(photo)}
                 aria-label={`Enlarge photo by ${photo.photographer}`}
               >
-                <img
-                  src={photo.thumbnailUrl || photo.imageUrl}
-                  alt={`${labels[photo.league]} race submitted by ${photo.photographer}`}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <GalleryImage photo={photo} alt={`${labels[photo.league]} race submitted by ${photo.photographer}`} />
               </button>
               <figcaption>
                 <strong>{labels[photo.league]}</strong>

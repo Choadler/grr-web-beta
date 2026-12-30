@@ -1,3 +1,4 @@
+import { Pagination } from '../components/Pagination'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountMessage, accountRequest, leagueNames } from '../services/memberAccount'
 import type { Claim, DriverRecord } from '../services/memberAccount'
@@ -59,6 +60,7 @@ export function MemberAdminPage() {
   const [before, setBefore] = useState(0)
   const [subject, setSubject] = useState(selectedAccount)
   const [reason, setReason] = useState('')
+  const [associationReason, setAssociationReason] = useState('')
   const [league, setLeague] = useState('cup')
   const [driver, setDriver] = useState('')
   const [mappings, setMappings] = useState<string>()
@@ -112,6 +114,7 @@ export function MemberAdminPage() {
   }, [permissionDeadline])
 
   async function run(action: string, values: object = {}) {
+    if (busy || loading) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -119,7 +122,10 @@ export function MemberAdminPage() {
     setReviewError(undefined)
     const reviewId = (action === 'approve' || action === 'deny') && 'id' in values && typeof values.id === 'string' ? values.id : undefined
     try {
-      await accountRequest(api, { subject, reason, ...values, action })
+      const association = action === 'link' || action === 'unlink'
+      await accountRequest(api, { subject, reason: association ? associationReason : reason, ...values, action })
+      if (association) { setAssociationReason(''); setDriver('') }
+      if (reviewId) setReason('')
       if (reviewId) setReviewNotice(action === 'approve' ? 'Driver claim approved.' : 'Driver claim denied.')
       else setNotice('Account action recorded.')
       await latestReload.current()
@@ -145,6 +151,7 @@ export function MemberAdminPage() {
   const user = detailsSubject === subject
     ? data?.accounts.find((item) => item.id === subject) ?? (data?.selected?.id === subject ? data.selected : undefined)
     : undefined
+  const canManage = user && user.id !== reviewerId && (user.permission === 'user' || permission === 'super')
   const pageCount = Math.max(1, Math.ceil((data?.accountTotal ?? 0) / limit))
   return <section className="admin-dashboard member-page"><div className="container">
     <p className="eyebrow">Grassroots Racing Administration</p><h1>Member Accounts</h1>
@@ -152,7 +159,7 @@ export function MemberAdminPage() {
       <a href={renewSession(subject)}>{data ? 'Renew Discord Session' : 'Sign In with Discord'}</a>
     </div>
     {error && <p role="alert">{accountMessage(error)} {error === 'super_reauth_required' && <a href={renewSession(subject)}>Sign in again</a>}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {(busy || notice) && <p role="status">{busy ? 'Updating account…' : notice}</p>}
     {loading && !data && <p role="status">Loading member accounts…</p>}
     {data && <>
       <section className="member-panel member-directory" aria-labelledby="member-directory-title" aria-busy={loading}><h2 id="member-directory-title">User Management</h2>
@@ -170,7 +177,7 @@ export function MemberAdminPage() {
         {data.accounts.length ? (
           <div className="comparison-race-table member-directory-table" role="region" aria-label="Member accounts" tabIndex={0}>
             <table>
-              <thead><tr><th scope="col">Account</th><th scope="col">Status</th><th scope="col">Membership</th><th scope="col">Role</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th scope="col">Account</th><th scope="col">Status</th><th scope="col">Membership</th><th scope="col">Role</th><th scope="col">Actions</th></tr></thead>
               <tbody>{data.accounts.map((item) => {
                 const name = item.nickname || item.display_name || item.username
                 const selected = item.id === subject
@@ -180,7 +187,7 @@ export function MemberAdminPage() {
                   <td>{item.membership === 'member' ? 'Discord member' : 'Former member'}</td>
                   <td><span className={item.permission !== 'user' ? 'member-directory-staff' : undefined}>{item.permission === 'super' ? 'Super Admin' : item.permission === 'admin' ? 'Admin' : 'Member'}</span></td>
                   <td className="member-directory-action">
-                    <button type="button" className="button button--secondary" disabled={loading || busy} aria-label={`${selected ? 'Close' : 'View'} account for ${name}`} aria-expanded={selected && Boolean(user)} aria-controls={selected && user ? 'member-account-details' : undefined} onClick={() => setSubject(selected ? '' : item.id)}>
+                    <button type="button" className="button button--secondary" disabled={loading || busy} aria-label={`${selected ? 'Close' : 'View'} account for ${name}`} aria-expanded={selected && Boolean(user)} aria-controls={selected && user ? 'member-account-details' : undefined} onClick={() => { setAssociationReason(''); setDriver(''); setSubject(selected ? '' : item.id) }}>
                       {selected ? 'Close' : 'View'}
                     </button>
                   </td>
@@ -192,51 +199,52 @@ export function MemberAdminPage() {
         <div className="member-directory-pagination">
           <p role="status">{loading ? 'Updating accounts…' : data.accountTotal ? `${offset + 1}–${Math.min(offset + limit, data.accountTotal)} of ${data.accountTotal} accounts` : '0 accounts'}</p>
           <label>Rows per page<select value={directory.limit} onChange={(event) => changeDirectory({ limit: event.target.value })}><option>10</option><option>25</option><option>50</option></select></label>
-          <nav className="member-directory-page-controls" aria-label="Account pages">
-            <button type="button" className="button button--secondary" disabled={loading || page <= 1} onClick={() => goToPage(1)}>First</button>
-            <button type="button" className="button button--secondary" disabled={loading || page <= 1} onClick={() => goToPage(page - 1)}>Previous</button>
-            <span>Page {page} of {pageCount}</span>
-            <button type="button" className="button button--secondary" disabled={loading || page >= pageCount} onClick={() => goToPage(page + 1)}>Next</button>
-            <button type="button" className="button button--secondary" disabled={loading || page >= pageCount} onClick={() => goToPage(pageCount)}>Last</button>
-          </nav>
+          <Pagination label="Account pages" page={page} count={pageCount} busy={loading} onChange={goToPage} />
         </div>
         {user && <div id="member-account-details" className="member-directory-details">
           <h3>{user.username}</h3><p>Discord ID {user.discord_id} · {user.nickname || user.display_name || user.username}</p>
           <p>Created {date(user.created_at)} · Last Discord verification {date(user.verified_at)}{data.lastSignIn && ' · Last sign-in ' + date(data.lastSignIn)}</p>
           <p>Discord roles {JSON.parse(user.roles).join(', ') || 'None'}</p>
           <p>Mapped memberships {Object.entries(data.config.mappings).filter(([, ids]) => ids.some((id) => JSON.parse(user.roles).includes(id))).map(([key]) => leagueNames[key]).join(', ') || 'None'}</p>
-          <div className="member-actions">
-            <button className="button" disabled={busy} onClick={() => void run('refresh')}>Refresh Discord</button>
-            <button className="button button--secondary" disabled={busy} onClick={() => void run(user.status === 'suspended' ? 'reinstate' : 'suspend')}>{user.status === 'suspended' ? 'Reinstate' : 'Suspend'}</button>
-            <button className="button button--secondary" disabled={busy} onClick={() => void run('revoke_sessions')}>Revoke Sessions</button>
+          {!canManage && <p>{user.id === reviewerId ? 'You cannot manage your own account here.' : 'A Super Admin is required to manage this account.'}</p>}
+          {canManage && <div className="member-actions">
+            <button className="button" disabled={loading || busy} onClick={() => void run('refresh')}>Refresh Discord</button>
+            <button className="button button--secondary" disabled={loading || busy} onClick={() => {
+              if (user.status === 'suspended' || window.confirm('Suspend ' + user.username + ' and end their sessions?')) void run(user.status === 'suspended' ? 'reinstate' : 'suspend')
+            }}>{user.status === 'suspended' ? 'Reinstate' : 'Suspend'}</button>
+            <button className="button button--secondary" disabled={loading || busy} onClick={() => { if (window.confirm('End all sessions for ' + user.username + '?')) void run('revoke_sessions') }}>Revoke Sessions</button>
             {permission === 'super' && user.id !== reviewerId && <label>Administrative access<select value={user.permission}
-              disabled={busy || !permissionDeadline} onChange={(event) => void run('permission', { permission: event.target.value })}>
+              disabled={loading || busy || !permissionDeadline} onChange={(event) => {
+                if (window.confirm('Change administrative access for ' + user.username + ' to ' + event.target.selectedOptions[0].text + ' and end their sessions?')) void run('permission', { permission: event.target.value })
+              }}>
               <option value="user">User</option><option value="admin">Admin</option><option value="super">Super Admin</option>
             </select></label>}
-            {permission === 'super' && !!user.deletion_requested && <button className="button button--secondary" disabled={busy} onClick={() => { if (window.confirm('Remove private profile data for this account?')) void run('complete_deletion') }}>Complete Deletion</button>}
-          </div>
+            {permission === 'super' && !!user.deletion_requested && <button className="button button--secondary" disabled={loading || busy} onClick={() => { if (window.confirm('Remove private profile data for this account?')) void run('complete_deletion') }}>Complete Deletion</button>}
+          </div>}
           {permission === 'super' && user.id !== reviewerId && !permissionDeadline && <p>
             <a href={renewSession(subject)}>Sign in again to change permissions</a>. You’ll return to this account.
           </p>}
           <h3>Driver associations</h3>
-          <ul>{data.links.map((link) => <li key={link.league}>{link.name} · {leagueNames[link.league]} · {link.driver_key}{' '}<button className="button button--secondary" disabled={busy} onClick={() => void run('unlink', link)}>Revoke Association</button></li>)}</ul>
-          <form className="member-actions" onSubmit={(event) => { event.preventDefault(); void run('link', { league, driver_key: driver }) }}>
-            <label>League<select value={league} onChange={(event) => setLeague(event.target.value)}><option value="cup">Cup Series</option><option value="gt">GT League</option><option value="indycar">IndyCar</option></select></label>
+          {canManage && <label>Reason for association change (required)<textarea maxLength={500} value={associationReason} disabled={loading || busy} onChange={event => setAssociationReason(event.target.value)} /></label>}
+          {!data.links.length && <p>No linked driver records.</p>}
+          <ul>{data.links.map((link) => <li key={link.league}>{link.name} · {leagueNames[link.league]} · {link.driver_key}{' '}{canManage && <button className="button button--secondary" disabled={loading || busy || !associationReason.trim()} onClick={() => { if (window.confirm('Revoke the ' + leagueNames[link.league] + ' association for ' + user.username + '?')) void run('unlink', link) }}>Revoke Association</button>}</li>)}</ul>
+          {canManage && <form className="member-actions" onSubmit={(event) => { event.preventDefault(); void run('link', { league, driver_key: driver }) }}>
+            <label>League<select value={league} onChange={(event) => setLeague(event.target.value)}><option value="cup">Cup Series</option><option value="gt">GT League</option><option value="indycar">IndyCar</option><option value="grrx-rally">GRRx Rally</option></select></label>
             <label>Driver record ID<input required value={driver} onChange={(event) => setDriver(event.target.value)} /></label>
-            <button className="button" disabled={busy}>Link Driver Record</button>
-          </form>
-          <h3>Claim history</h3><ul>{data.history.map((claim) => <li key={claim.id}>{claim.name} · {claim.status}{claim.reason && ' · ' + claim.reason}</li>)}</ul>
+            <button className="button" disabled={loading || busy || !associationReason.trim()}>Link Driver Record</button>
+          </form>}
+          <h3>Claim history</h3>{!data.history.length && <p>No prior claims.</p>}<ul>{data.history.map((claim) => <li key={claim.id}>{claim.name} · {claim.status}{claim.reason && ' · ' + claim.reason}</li>)}</ul>
         </div>}
       </section>
       <section className="member-panel"><h2>Driver Verification</h2>
         {reviewNotice && <p role="status">{reviewNotice}</p>}
-        <label>Reason for denial or association change<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
+        <label>Reason for denial (required to deny a claim)<textarea disabled={loading || busy} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
         {data.claims.length ? <ul>{data.claims.map((claim) => <li key={claim.id}><p>{claim.nickname || claim.username} · {claim.name} · {leagueNames[claim.league]} · {claim.driver_key}{claim.dispute ? ' · Disputed ownership' : ''}</p>
           {claim.explanation && <p>{claim.explanation}</p>}
           {reviewError?.id === claim.id && <p role="alert">{accountMessage(reviewError.code)}</p>}
           {claim.account_id === reviewerId ? <p>{accountMessage('claim_self_review')}</p> :
-          <div className="member-actions"><button className="button" disabled={busy} onClick={() => void run('approve', { id: claim.id })}>Approve</button>
-            <button className="button button--secondary" disabled={busy} onClick={() => void run('deny', { id: claim.id })}>Deny</button></div>}</li>)}</ul> : <p>No claims awaiting review.</p>}
+          <div className="member-actions"><button className="button" disabled={loading || busy} onClick={() => void run('approve', { id: claim.id })}>Approve</button>
+            <button className="button button--secondary" disabled={loading || busy || !reason.trim()} onClick={() => void run('deny', { id: claim.id })}>Deny</button></div>}</li>)}</ul> : <p>No claims awaiting review.</p>}
         <div className="member-actions"><button className="button button--secondary" disabled={loading || claimOffset === 0} onClick={() => setClaimOffset(claimOffset - 25)}>Previous Claims</button>
           <button className="button button--secondary" disabled={loading || !data.moreClaims} onClick={() => setClaimOffset(claimOffset + 25)}>Next Claims</button></div>
       </section>
@@ -248,16 +256,17 @@ export function MemberAdminPage() {
         }}>
           <label>Role mappings (JSON)<textarea rows={6} value={mappings ?? JSON.stringify(data.config.mappings, null, 2)} onChange={(event) => setMappings(event.target.value)} /></label>
           <label><input type="checkbox" checked={automatic ?? data.config.automatic} onChange={(event) => setAutomatic(event.target.checked)} /> Automatic approval with trusted server nicknames</label>
-          <button className="button" disabled={busy}>Save Configuration</button>
+          <button className="button" disabled={loading || busy}>Save Configuration</button>
         </form>
-        <button className="button button--secondary" disabled={busy} onClick={() => void run('index')}>Normalize Next Driver Search Batch</button>
+        <button className="button button--secondary" disabled={loading || busy} onClick={() => void run('index')}>Normalize Next Driver Search Batch</button>
       </section>}
       <section className="member-panel"><h2>Account Audit Log</h2>
-        <div className="comparison-race-table"><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Account</th><th>Details</th></tr></thead><tbody>
+        <div className="comparison-race-table" role="region" aria-label="Account audit log" tabIndex={0}><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Account</th><th>Details</th></tr></thead><tbody>
+          {!data.logs.length && <tr><td colSpan={5}>No account activity to display.</td></tr>}
           {data.logs.map((log) => <tr key={log.id}><td>{date(log.created_at)}</td><td>{log.action.replaceAll('_', ' ')}</td><td>{log.actor_id || 'System'}</td><td>{log.subject_id || '—'}</td><td>{log.detail || '—'}</td></tr>)}
         </tbody></table></div>
-        <div className="member-actions"><button className="button button--secondary" disabled={!before} onClick={() => setBefore(0)}>Newest Events</button>
-          <button className="button button--secondary" disabled={!data.nextLog} onClick={() => setBefore(data.nextLog ?? 0)}>Older Events</button></div>
+        <div className="member-actions"><button className="button button--secondary" disabled={loading || !before} onClick={() => setBefore(0)}>Newest Events</button>
+          <button className="button button--secondary" disabled={loading || !data.nextLog} onClick={() => setBefore(data.nextLog ?? 0)}>Older Events</button></div>
       </section>
     </>}
   </div></section>

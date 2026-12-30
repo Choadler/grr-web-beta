@@ -40,8 +40,20 @@ export function LeagueCountdown({ schedule, loader, leagueLabel, variant = 'card
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(interval)
+    let interval: number | undefined
+    const sync = () => {
+      window.clearInterval(interval)
+      if (!document.hidden) {
+        setNow(Date.now())
+        interval = window.setInterval(() => setNow(Date.now()), 1000)
+      }
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', sync)
+    }
   }, [])
 
   useEffect(() => {
@@ -49,6 +61,7 @@ export function LeagueCountdown({ schedule, loader, leagueLabel, variant = 'card
     const controller = new AbortController()
     loader(controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return
         setLoadedRaces(rowsToRaces(result.rows))
         setStatus('ready')
       })

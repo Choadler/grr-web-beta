@@ -32,13 +32,73 @@ function longCareer(count) {
   return {...history, races, results:races.map(event => ({...history.results[0],eventId:event.id}))}
 }
 
+function rallyFixture(url, selected, empty, gridSize) {
+  const q = url.searchParams
+  const seasons = [season, previous].map(s => ({...s, isComplete:s.status === 'archived'}))
+  const sportingCode = empty ? '' : 'Rally review fixture\n\nSection for testing paragraph layout.'
+  if (q.has('list')) return {seasons}
+  if (q.get('view') === 'rules') return {sportingCode}
+  const roster = Array.from({length:empty ? 0 : gridSize}, (_, i) => ({
+    id:String(41+i), seasonId:selected.id, driverName:rows[i]?.driver ?? 'Review Driver ' + i,
+    driverKey:String(41+i), customerId:41+i, active:true,
+  }))
+  const sessions = ['heat','feature'].map((role,i) => ({
+    key:role, role, name:i ? 'Feature' : 'Heat 1', order:i+1, maxGridSize:Math.max(16,gridSize),
+    scoringMode:i ? 'championship' : 'progression', primaryEvent:Boolean(i), laps:10,
+  }))
+  const format = {raceType:'heat', sessions, advancementRules:[{
+    id:'rule1', sourceSessionKeys:['heat'], destinationSessionKey:'feature', criteria:'finish-position', gridMethod:'source-finish',
+  }]}
+  const scoring = {eventStrategy:'cumulative', tables:{}, bonuses:[]}
+  const eventPoints = roster.map(({driverKey,driverName},i) => ({
+    driverKey, driverName, driver:driverName, totalPoints:10-i, sessions:{
+      heat:{progressionPoints:10-i, championshipPoints:0, bonusPoints:0, manualAdjustment:0},
+      feature:{progressionPoints:0, championshipPoints:10-i, bonusPoints:0, manualAdjustment:0},
+    },
+  }))
+  const schedule = empty ? [] : ['official','provisional','scheduled'].map((status,i) => ({
+    id:'rally'+i, eventId:'rally'+i, seasonId:selected.id, round:i+1, status,
+    name:'Review Rally Round ' + (i+1), track:race.track, trackConfig:'Review circuit',
+    date:['2026-10-25','2026-11-01','2027-03-14'][i], time:season.raceTime, timezone:season.timezone,
+    raceType:format.raceType, format, winner:i === 2 ? '—' : driver, winners:i === 2 ? [] : [{session:'Feature',driver}],
+    resultsUrl:'/grrx-rally/results?event=rally'+i+'&season='+selected.id,
+  }))
+  const state = {season:seasons.find(s => s.id === selected.id), seasons, sportingCode}
+  if (url.pathname.startsWith('/admin/')) {
+    const event = schedule.find(e => e.id === q.get('event'))
+    const entries = sessions.flatMap(({key}) => roster.map((r,i) => ({...r,sessionKey:key,startingPosition:i+1,assignmentSource:'manual'})))
+    const finished = event && event.status !== 'scheduled'
+    return {...state, events:schedule, roster,
+      formatTemplates:[{id:'review-format',name:'Review heats',config:format,archived:false,raceType:format.raceType}],
+      scoringTemplates:[{id:'review-points',name:'Review points',config:scoring,archived:false}],
+      selectedEvent:event ? {...event, scoring, entries, eventPoints:finished ? eventPoints : [],
+        sessions:sessions.map(s => ({...s,status:finished ? 'complete' : 'scheduled'})),
+        results:finished ? entries.map(r => ({...r, startPosition:r.startingPosition, finishPosition:r.startingPosition,
+          lapsCompleted:10, fastestLap:r.startingPosition===1, status:'finished'})) : [],
+      } : null,
+    }
+  }
+  const events = schedule.slice(0,2).map(event => ({...event,sourceEventId:event.id,scoringStrategy:scoring.eventStrategy,eventPoints,
+    sessions:sessions.map(s => ({...s,id:s.key,label:s.name,status:'complete',
+      rows:eventPoints.map((r,i) => ({driver:r.driver,driverKey:r.driverKey,position:i+1,start:i+1,laps:10,
+        fastestLap:i === 0,status:'finished',...r.sessions[s.key],adjustment:0,total:r.sessions[s.key].championshipPoints,
+        advancementStatus:s.primaryEvent ? null : 'advancing',advancesTo:s.primaryEvent ? [] : ['Feature']})),
+    })),
+  }))
+  const standings = eventPoints.map((r,i) => ({...r,rank:i+1,points:2*r.totalPoints,eventsEntered:2,featureStarts:2,
+    featureWins:i ? 0 : 2, heatWins:i ? 0 : 2, podiums:i<3 ? 2 : 0, poles:0, fastestLaps:i ? 0 : 4}))
+  return {...state, schedule, standings, events}
+}
+
 export function fixture(url, { raceCount = 1, gridSize = 3, leagueStatus, classCount = 3, sponsor = false, guest = false, empty = false, fail = '', partial = false } = {}) {
   const path = url.pathname, q = url.searchParams
   if (path === fail) return undefined
   const activeClasses = q.get('season') === 'archive' ? [{ key: 'gt3-am', label: 'Historic GT3 AM' }] : classes.slice(0, classCount)
   const selected = q.get('season') === 'archive' ? previous : season
+  if (path === '/api/grrx-rally' || path === '/admin/api/grrx-rally') return rallyFixture(url, selected, empty, gridSize)
   if (path.endsWith('/league-status')) return leagueStatus ?? { cup: true, gt: true, indycar: false }
   if (path.endsWith('/sponsor-popup')) return { enabled: sponsor }
+  if (path === '/api/partners' || path === '/admin/api/partners') return { revision: 1, partners: [] }
   if (path === '/api/grr-stats') return { uniqueDrivers: 35, races: 14, totalLaps: 1250 }
   if (path === '/api/gallery' || path === '/admin/api/gallery') return { photos: photos.filter(p => !q.get('league') || q.get('league') === p.league) }
   if (path === '/api/driver-profile') return { name: driver, claimed: false, avatar: null, records: linkedRecords }

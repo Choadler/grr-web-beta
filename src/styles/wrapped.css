@@ -1,4 +1,40 @@
-.wrapped-page { padding-block: clamp(1.4rem, 4vw, 4rem); }
+.wrapped-page { padding-block: clamp(1.4rem, 4vw, 4rem); overflow-wrap: anywhere; }
+.wrapped-period { font-variant-numeric: tabular-nums; }
+.wrapped-period time { display: inline-block; }
+.wrapped-page > h1 { margin: 0 0 .65rem; text-transform: uppercase; font-size: clamp(2.1rem, 5.4vw, 4rem); line-height: 1; }
+.wrapped-page > .member-panel, .wrapped-privacy, .wrapped-share {
+  padding: clamp(.9rem, 2.5vw, 1.6rem);
+  margin-block: 1rem;
+  border: 1px solid var(--border-strong);
+  border-inline-start: 3px solid var(--wrapped-accent, var(--green));
+  background: var(--surface-2);
+}
+.wrapped-page > .member-panel h2 { margin-top: 0; }
+.wrapped-page :is(.member-panel, .wrapped-privacy) label, .member-page .wrapped-controls label {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+:is(.wrapped-page, .wrapped-member) input[type="checkbox"] { margin: 0; width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--green); }
+.wrapped-page :is(select, input[readonly]) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .55rem .65rem;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  font: inherit;
+}
+.wrapped-page > label, .wrapped-share label { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-bottom: .8rem; }
+.wrapped-controls .button { max-width: 100%; text-align: center; }
+.wrapped-controls > a:not(.button), .wrapped-all-link { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: .2em; }
+.wrapped-story .wrapped-controls { margin-bottom: .4rem; }
+.wrapped-story .wrapped-share .wrapped-controls { margin-bottom: 1rem; }
+.wrapped-page :is([role="alert"], [role="status"]) .button { margin-inline-start: .5rem; }
+.wrapped-page > .wrapped-controls { margin-bottom: 0; }
 .wrapped-launch {
   display: grid;
   align-items: end;
@@ -90,7 +126,7 @@
 .wrapped-story-top span { color: #d0d5c8; font-size: .86rem; }
 .wrapped-story:focus-visible { outline: 2px solid var(--wrapped-accent); outline-offset: 2px; }
 .wrapped-story progress, .wrapped-admin-card progress { width: 100%; height: 6px; display: block; margin-block: .8rem; accent-color: var(--wrapped-accent, #baf73a); }
-.wrapped-stage { --wrapped-photo: url('/assets/home/cup-series.webp'); min-height: clamp(190px, calc(100svh - 180px), 620px); position: relative; display: flex; align-items: end; isolation: isolate; overflow: hidden; touch-action: pan-y; border-bottom: 1px solid #707a63; }
+.wrapped-stage { --wrapped-photo: url('/assets/home/cup-series.webp'); min-height: clamp(190px, calc(100svh - 255px), 620px); position: relative; display: flex; align-items: end; isolation: isolate; overflow: hidden; touch-action: pan-y pinch-zoom; border-bottom: 1px solid #707a63; }
 .wrapped-stage--gt { --wrapped-photo: url('/assets/home/gt-league.webp'); }
 .wrapped-stage--indycar { --wrapped-photo: url('/assets/home/indycar.webp'); }
 .wrapped-stage-photos { display: flex; position: absolute; inset: 0; z-index: -2; opacity: .6; }
@@ -118,7 +154,7 @@
 .wrapped-portrait img.is-loaded { opacity: 1; }
 .wrapped-stage--intro .wrapped-portrait { inline-size: clamp(2.75rem, 5vw, 4.5rem); }
 .wrapped-stage--intro .wrapped-stage-photos { opacity: .9; }
-.wrapped-stage--intro::after { background: linear-gradient(16deg, #141a10 6%, #141a10d9 33%, #141a100d 80%); }
+.wrapped-stage--intro::after { background: linear-gradient(16deg, #141a10 6%, #141a10e6 34%, #141a1026 80%); }
 .wrapped-stage.wrapped-stage--intro h1 {
   font-size: clamp(2.65rem, 7.5vw, 6.75rem);
   line-height: .92;
@@ -135,7 +171,7 @@
 .wrapped-breakdown small { grid-column: 2; color: #e2e6db; font-size: .9rem; }
 .wrapped-stage p { margin: .75rem 0 0; max-width: 60ch; }
 .wrapped-controls { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin-block: 1rem; }
-.wrapped-controls > span { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.wrapped-controls > span { max-width: 100%; font-variant-numeric: tabular-nums; }
 .wrapped-controls button, .wrapped-controls .button { min-height: 44px; }
 .wrapped-bars { max-width: 38rem; margin-top: 1rem; }
 .wrapped-bars > div { display: grid; grid-template-columns: minmax(4rem, auto) 1fr max-content; gap: .6rem; align-items: center; }
@@ -152,7 +188,6 @@
 .wrapped-summary strong { display: block; color: var(--wrapped-accent); font-size: clamp(1.2rem, 3vw, 2.4rem); }
 .wrapped-summary--frame { max-width: 58rem; margin-block: .85rem .4rem; gap: .35rem 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wrapped-summary--frame strong { line-height: 1.08; margin-block: .2rem; }
-.wrapped-share, .wrapped-privacy { background: #252e20; padding: 1rem; margin-bottom: 1rem; }
 .wrapped-share input { width: min(100%, 40rem); }
 .wrapped-history { display: inline-flex; align-items: center; gap: .6rem; }
 .wrapped-admin-fields { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
@@ -173,10 +208,18 @@
     min-height: 0;
     background-image: linear-gradient(90deg, #151b12f7 0%, #151b12c4 100%), url('/assets/home/cup-series.webp');
   }
-  .wrapped-stage { min-height: clamp(190px, calc(100svh - 205px), 620px); }
+  .wrapped-stage { min-height: clamp(190px, 52svh, 510px); }
+  .wrapped-story > .wrapped-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; }
+  .wrapped-story > .wrapped-controls .button { padding-inline: .35rem; }
+  .wrapped-story > .wrapped-controls .button:nth-child(n + 4) { grid-column: 1 / -1; }
+  .wrapped-launch .wrapped-controls .button, .wrapped-share .button, .wrapped-page > .wrapped-controls .button { width: 100%; }
+  .wrapped-driver { flex-wrap: wrap; gap: .5rem; }
+  .wrapped-driver .wrapped-portrait + span { flex: 1 1 7rem; }
+  .wrapped-stage.wrapped-stage--intro h1 { font-size: clamp(1.9rem, 8.5vw, 3.25rem); }
+  .wrapped-launch h1 { font-size: clamp(2.1rem, 10vw, 3.75rem); }
   .wrapped-stage .wrapped-breakdown li { padding-block: .45rem; gap: .15rem .55rem; grid-template-columns: minmax(4.25rem, 1fr) minmax(0, 2fr); }
   .wrapped-summary--frame { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wrapped-banner .wrapped-controls .button { width: 100%; text-align: center; }
+  .wrapped-banner .wrapped-controls .button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wrapped-reveal { animation: none; }

@@ -11,6 +11,7 @@ import { loadDriverComparisonData } from '../services/driverComparison'
 import type {
   ComparisonDataset,
   ComparisonSeries,
+  DriverComparison,
   DriverOption,
   DriverStats,
 } from '../types/driverComparison'
@@ -25,7 +26,7 @@ const comparisonLeagueLabels = {
   'grrx-rally': 'GRRx Rally comparison',
 } as const
 const fmt = (value: number | null) => (value === null ? '—' : value.toFixed(1).replace(/\.0$/, ''))
-const place = (value: number) => `P${value}`
+const place = (value?: number) => value && value > 0 ? `P${value}` : '—'
 const raceWinnerName = (race: ComparisonDataset['races'][number]) =>
   race.results.find((result) =>
     race.series === 'gt' ? result.overallFinish === 1 : result.finish === 1,
@@ -60,6 +61,9 @@ function DriverSearch({
   const expanded = suggestions.length > 0
   const activeIndex = suggestions.findIndex((driver) => driver.key === activeKey)
   const listId = `${id}-suggestions`
+  useEffect(() => {
+    if (activeIndex >= 0) document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex, listId])
   const dismiss = () => {
     setOpen(false)
     setActiveKey(undefined)
@@ -100,6 +104,7 @@ function DriverSearch({
             if (event.nativeEvent.isComposing) return
             if (event.key === 'Escape' && open) {
               event.preventDefault()
+              setDraft(undefined)
               dismiss()
             } else if (expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
               event.preventDefault()
@@ -126,6 +131,42 @@ function DriverSearch({
       </div>
     </div>
   )
+}
+
+function ShareActions({ comparison, label }: { comparison?: DriverComparison; label: string }) {
+  const [message, setMessage] = useState('')
+  const [manual, setManual] = useState(false)
+  const [pending, setPending] = useState<'image' | 'link'>()
+  async function share(mode: 'image' | 'link') {
+    if (pending) return
+    setPending(mode)
+    setManual(false)
+    setMessage('')
+    try {
+      if (mode === 'image' && comparison) {
+        const result = await shareDriverComparisonImage(comparison, label)
+        setMessage(result === 'copied' ? 'Image copied for Discord.' : 'Image downloaded.')
+      } else {
+        await navigator.clipboard.writeText(window.location.href)
+        setMessage(comparison ? 'Comparison link copied.' : 'Driver Search link copied.')
+      }
+    } catch {
+      if (mode === 'image') setMessage('The image could not be created. Try again or copy the link.')
+      else setManual(true)
+    } finally {
+      setPending(undefined)
+    }
+  }
+  return <div className="comparison-actions">
+    {comparison && <button className="button" type="button" disabled={Boolean(pending)} onClick={() => void share('image')}>
+      {pending === 'image' ? 'Preparing image…' : 'Share Comparison'}
+    </button>}
+    <button className="button button--secondary" type="button" disabled={Boolean(pending)} onClick={() => void share('link')}>
+      {pending === 'link' ? 'Copying…' : 'Copy Link'}
+    </button>
+    <span role="status">{manual ? 'Select and copy the link below.' : message}</span>
+    {manual && <input readOnly aria-label="Driver Search link" value={window.location.href} onFocus={(event) => event.currentTarget.select()} />}
+  </div>
 }
 
 function StatRows({ left, right, cup }: { left: DriverStats; right: DriverStats; cup: boolean }) {
@@ -194,9 +235,21 @@ function DriverHistoryView({ history, cup, rally = false }: { history: ReturnTyp
   const filteredHistory = { ...history, races: history.races.filter(selected.matches) }
   return <>
     <section className="comparison-panel driver-history-profile">
-      <div className="comparison-panel__heading"><div><p className="eyebrow">Driver record</p><h2><DriverProfileLink name={history.driver.name} /></h2></div><strong>{history.stats.starts} starts</strong></div>
-      <p className="driver-history-stat-help">Click a stat to see the races behind it.</p>
-      <div className="driver-history-stat-grid">{statFilters.map((item) => <button type="button" className={selected.key === item.key ? 'is-active' : ''} aria-pressed={selected.key === item.key} key={item.key} onClick={() => { setActiveStat(item.key); requestAnimationFrame(() => document.getElementById('driver-race-history')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })) }}><strong>{item.value}</strong><span>{item.label}</span><small>View races</small></button>)}</div>
+      <div className="comparison-panel__heading"><div><p className="eyebrow">Driver record</p><h2><DriverProfileLink name={history.driver.name} /></h2></div><strong>{history.stats.starts} {history.stats.starts === 1 ? 'start' : 'starts'}</strong></div>
+      <p className="driver-history-stat-help">Select a statistic to see the races behind it.</p>
+      <div className="driver-history-stat-grid">{statFilters.map((item) => (
+        <button type="button" className={selected.key === item.key ? 'is-active' : ''} aria-pressed={selected.key === item.key}
+          key={item.key} onClick={() => {
+            setActiveStat(item.key)
+            requestAnimationFrame(() => {
+              const section = document.getElementById('driver-race-history')
+              section?.focus({ preventScroll: true })
+              section?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' })
+            })
+          }}>
+          <strong>{item.value}</strong><span>{item.label}</span><small>View races</small>
+        </button>
+      ))}</div>
     </section>
     <DriverRaceHistory histories={[filteredHistory]} heading={selected.key === 'starts' ? 'All Races' : `${selected.label} Races`} onClear={selected.key === 'starts' ? undefined : () => setActiveStat('starts')} />
   </>
@@ -210,9 +263,59 @@ function DriverRaceHistory({ histories, heading = 'Race History', onClear }: { h
     raceMap.set(race.key, item)
   }))
   const rows = [...raceMap.values()].sort((a, b) => b.race.date.localeCompare(a.race.date) || (b.race.round ?? 0) - (a.race.round ?? 0))
-  return <section className="comparison-panel" id="driver-race-history">
-    <div className="comparison-panel__heading"><div><p className="eyebrow">Complete record</p><h2>{heading}</h2></div><div className="driver-history-result-count"><strong>{rows.length}</strong>{onClear && <button type="button" onClick={onClear}>Show all races</button>}</div></div>
-    <div className="comparison-race-table driver-history-table"><table><thead><tr><th>Date</th><th>Series</th><th className="table-name-cell">Season / Track</th>{histories.map((history) => <th key={history.driver.key}><DriverProfileLink name={history.driver.name} /></th>)}<th /></tr></thead><tbody>{rows.map(({ race, results }) => <tr key={race.key}><td>{race.displayDate ?? race.date}</td><td><span className="comparison-series-tag">{seriesLabels[race.series]}</span></td><td className="table-name-cell"><small>{race.seasonName} · Round {race.round ?? '—'}</small><Link className="comparison-race-link" to={race.resultsUrl}>{race.eventName || race.displayTrack || race.track}</Link></td>{histories.map((history) => { const result = results.get(history.driver.key); return <td key={history.driver.key}>{result ? <><strong>{place(result.finish)}</strong><small>Start {result.start ? place(result.start) : '—'} · {result.points ?? '—'} pts</small></> : <span className="driver-history-dns">Did not start</span>}</td> })}<td><details><summary>Details</summary><div className="comparison-race-detail">{histories.map((history) => { const result = results.get(history.driver.key); return result ? <div key={history.driver.key}><strong><DriverProfileLink name={history.driver.name} /></strong><span>Finish {place(result.finish)} · Start {result.start ? place(result.start) : '—'}</span><span>Points {result.points ?? '—'} · Laps led {result.lapsLed ?? 0}</span>{race.series === 'cup' && <span>Stage points {result.stagePoints ?? 0} · Stage wins {result.stageWins ?? 0}</span>}<span>{result.pole ? 'Pole · ' : ''}{result.fastestLap ? 'Fastest lap · ' : ''}{result.status || 'Status unavailable'}</span></div> : null })}<Link to={race.resultsUrl}>View Full Race Results</Link></div></details></td></tr>)}</tbody></table></div>
+  return <section className="comparison-panel" id="driver-race-history" aria-labelledby="history-title" tabIndex={-1}>
+    <div className="comparison-panel__heading">
+      <div><p className="eyebrow">Complete record</p><h2 id="history-title">{heading}</h2></div>
+      <div className="driver-history-result-count">
+        <strong>{rows.length} {rows.length === 1 ? 'race' : 'races'}</strong>
+        {onClear && <button type="button" onClick={onClear}>Show all races</button>}
+      </div>
+    </div>
+    {!rows.length ? <p role="status">{onClear
+      ? 'No races match this statistic. Select Show all races to clear it.'
+      : 'No races match this selection. Try another series or season.'}</p> :
+      <div className="comparison-race-table driver-history-table" tabIndex={0} role="region" aria-label="Race history, scrollable">
+        <table aria-labelledby="history-title">
+          <thead><tr>
+            <th scope="col">Date</th><th scope="col">Series</th><th scope="col" className="table-name-cell">Season / Track</th>
+            {histories.map(({ driver }) => <th scope="col" key={driver.key}><DriverProfileLink name={driver.name} /></th>)}
+            <th scope="col">Results</th>
+          </tr></thead>
+          <tbody>{rows.map(({ race, results }) => {
+            const title = race.eventName || race.displayTrack || race.track || 'Race results'
+            return <tr key={race.key}>
+              <td>{race.displayDate || race.date || 'TBD'}</td>
+              <td><span className="comparison-series-tag">{seriesLabels[race.series]}</span></td>
+              <td className="table-name-cell">
+                <small>{race.seasonName} · Round {race.round || '—'}</small>
+                <Link className="comparison-race-link" to={race.resultsUrl}>{title}</Link>
+              </td>
+              {histories.map(({ driver }) => {
+                const result = results.get(driver.key)
+                return <td key={driver.key}>{result ? <>
+                  <strong>{place(result.finish)}</strong><small>Start {place(result.start)} · {result.points ?? '—'} pts</small>
+                </> : <span className="driver-history-dns">Did not start</span>}</td>
+              })}
+              <td><details>
+                <summary aria-label={`Details for ${title}, ${race.seasonName}`}>Details</summary>
+                <div className="comparison-race-detail">
+                  {histories.map(({ driver }) => {
+                    const result = results.get(driver.key)
+                    return result ? <div key={driver.key}>
+                      <strong><DriverProfileLink name={driver.name} /></strong>
+                      <span>Finish {place(result.finish)} · Start {place(result.start)}</span>
+                      <span>Points {result.points ?? '—'} · Laps led {result.lapsLed ?? 0}</span>
+                      {race.series === 'cup' && <span>Stage points {result.stagePoints ?? 0} · Stage wins {result.stageWins ?? 0}</span>}
+                      <span>{result.pole ? 'Pole · ' : ''}{result.fastestLap ? 'Fastest lap · ' : ''}{result.status || 'Status unavailable'}</span>
+                    </div> : null
+                  })}
+                  <Link to={race.resultsUrl}>View Full Race Results</Link>
+                </div>
+              </details></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>}
   </section>
 }
 
@@ -222,28 +325,45 @@ function MultiDriverComparison({ dataset, drivers, series, season }: { dataset: 
   const cup = series === 'cup' || histories.some((history) => history.stats.stageWins > 0)
   return <>
     <section className="comparison-panel multi-comparison-overview"><p className="eyebrow">Career / filtered statistics</p><h2>{drivers.length}-Driver Comparison</h2><div className="multi-driver-grid">{histories.map((history) => <article key={history.driver.key}><h3><DriverProfileLink name={history.driver.name} /></h3>{historyStats(history.stats, cup, series === 'grrx-rally').map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</article>)}</div></section>
-    <section className="comparison-panel"><p className="eyebrow">Every pairing</p><h2>Head-to-Head Matchups</h2><div className="multi-pair-grid">{pairs.map((pair) => <article key={`${pair.driverA.key}-${pair.driverB.key}`}><div><strong><DriverProfileLink name={pair.driverA.name} /></strong><b>{pair.driverAWins}</b></div><span>{pair.sharedRaces.length} together{pair.ties ? ` · ${pair.ties} ties` : ''}</span><div><b>{pair.driverBWins}</b><strong><DriverProfileLink name={pair.driverB.name} /></strong></div><dl className="multi-pair-stats"><div><dt>Avg finish</dt><dd>{fmt(pair.sharedA.averageFinish)} / {fmt(pair.sharedB.averageFinish)}</dd></div><div><dt>Top 5s</dt><dd>{pair.sharedA.top5} / {pair.sharedB.top5}</dd></div><div><dt>Poles</dt><dd>{pair.sharedA.poles} / {pair.sharedB.poles}</dd></div><div><dt>Fastest laps</dt><dd>{pair.sharedA.fastestLaps} / {pair.sharedB.fastestLaps}</dd></div><div><dt>Laps led</dt><dd>{pair.sharedA.lapsLed} / {pair.sharedB.lapsLed}</dd></div></dl></article>)}</div></section>
+    <section className="comparison-panel">
+      <p className="eyebrow">Every pairing</p>
+      <h2>Head-to-Head Matchups</h2>
+      <div className="multi-pair-grid">{pairs.map((pair) => (
+        <article key={`${pair.driverA.key}-${pair.driverB.key}`}>
+          <span>
+            {pair.sharedRaces.length} {pair.sharedRaces.length === 1 ? 'race' : 'races'} together
+            {pair.ties > 0 && ` · ${pair.ties} ${pair.ties === 1 ? 'tie' : 'ties'}`}
+          </span>
+          <div><strong><DriverProfileLink name={pair.driverA.name} /></strong><b>{pair.driverAWins}</b></div>
+          <div><strong><DriverProfileLink name={pair.driverB.name} /></strong><b>{pair.driverBWins}</b></div>
+          <dl className="multi-pair-stats">
+            <div><dt>Avg. finish</dt><dd>{fmt(pair.sharedA.averageFinish)} / {fmt(pair.sharedB.averageFinish)}</dd></div>
+            <div><dt>Top 5s</dt><dd>{pair.sharedA.top5} / {pair.sharedB.top5}</dd></div>
+            <div><dt>Poles</dt><dd>{pair.sharedA.poles} / {pair.sharedB.poles}</dd></div>
+            <div><dt>Fastest laps</dt><dd>{pair.sharedA.fastestLaps} / {pair.sharedB.fastestLaps}</dd></div>
+            <div><dt>Laps led</dt><dd>{pair.sharedA.lapsLed} / {pair.sharedB.lapsLed}</dd></div>
+          </dl>
+        </article>
+      ))}</div>
+    </section>
     <DriverRaceHistory histories={histories} />
   </>
 }
 
 export function DriverComparisonPage() {
   const [params, setParams] = useSearchParams()
-  const [driverSlots, setDriverSlots] = useState(() => Math.max(1, ...[1, 2, 3, 4].filter((index) => params.has(`driver${index}`))))
+  const [slots, setDriverSlots] = useState(1)
+  const driverSlots = Math.max(slots, ...[1, 2, 3, 4].filter((index) => params.has(`driver${index}`)))
   const [data, setData] = useState<ComparisonDataset | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [trackSort, setTrackSort] = useState('races')
-  const [shareStatus, setShareStatus] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     loadDriverComparisonData(controller.signal)
-      .then(setData)
-      .catch((reason) => {
-        if (!controller.signal.aborted)
-          setError(
-            reason instanceof Error ? reason.message : 'Comparison data could not be loaded.',
-          )
+      .then((payload) => { if (!controller.signal.aborted) setData(payload) })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Driver Search is temporarily unavailable. Please try again.')
       })
     return () => controller.abort()
   }, [retry])
@@ -270,7 +390,6 @@ export function DriverComparisonPage() {
   const series = (
     ['cup', 'gt', 'indycar', 'grrx-rally'].includes(params.get('series') ?? '') ? params.get('series') : 'all'
   ) as 'all' | ComparisonSeries
-  const season = params.get('season') ?? 'all'
   const update = (values: Record<string, string | undefined>) =>
     setParams(
       (current) => {
@@ -280,12 +399,8 @@ export function DriverComparisonPage() {
         )
         return next
       },
-      { replace: true },
+      { state: { preserveScroll: true } },
     )
-  const comparison =
-    data && driverA && driverB
-      ? calculateDriverComparison(data, driverA, driverB, { series, season })
-      : null
   const seasons = (() => {
     if (!data) return []
     if (series === 'all')
@@ -297,6 +412,12 @@ export function DriverComparisonPage() {
       .filter((item) => item.series === series)
       .map((item) => ({ key: item.key, name: item.name }))
   })()
+  const requestedSeason = params.get('season') || 'all'
+  const season = seasons.some(({ key }) => key === requestedSeason) ? requestedSeason : 'all'
+  const comparison = data && selectedDrivers.length === 2
+    ? calculateDriverComparison(data, driverA, driverB, { series, season }) : undefined
+  const history = data && selectedDrivers.length === 1
+    ? calculateDriverHistory(data, driverA, { series, season }) : undefined
   const tracks = comparison
     ? [...comparison.byTrack].sort((a, b) =>
         trackSort === 'name'
@@ -310,7 +431,7 @@ export function DriverComparisonPage() {
     : []
   if (error)
     return (
-      <main className="comparison-page container">
+      <div className="comparison-page container">
         <ErrorState
           message={error}
           onRetry={() => {
@@ -318,21 +439,26 @@ export function DriverComparisonPage() {
             setRetry((value) => value + 1)
           }}
         />
-      </main>
+      </div>
     )
   if (!data)
     return (
-      <main className="comparison-page container">
+      <div className="comparison-page container">
         <LoadingState label="Loading Driver Search…" />
-      </main>
+      </div>
     )
+  const share = <ShareActions key={params.toString()} comparison={comparison}
+    label={`${comparisonLeagueLabels[series]} • ${seasons.find((item) => item.key === season)?.name ?? 'All Seasons'}`} />
+  const recent = comparison?.recentForm ?? []
+  const wins = recent.filter((mark) => mark === 'W').length
+  const losses = recent.filter((mark) => mark === 'L').length
   const summary = comparison
     ? comparison.sharedRaces.length
-      ? `${comparison.driverAWins === comparison.driverBWins ? 'The matchup is tied' : `${comparison.driverAWins > comparison.driverBWins ? driverA!.name : driverB!.name} leads the matchup`} ${comparison.driverAWins}–${comparison.driverBWins} across ${comparison.sharedRaces.length} races together${comparison.ties ? ` with ${comparison.ties} tied result${comparison.ties === 1 ? '' : 's'}` : ''}.`
+      ? `${comparison.driverAWins === comparison.driverBWins ? 'The matchup is tied' : `${comparison.driverAWins > comparison.driverBWins ? driverA!.name : driverB!.name} leads the matchup`} ${Math.max(comparison.driverAWins, comparison.driverBWins)}–${Math.min(comparison.driverAWins, comparison.driverBWins)} across ${comparison.sharedRaces.length} shared ${comparison.sharedRaces.length === 1 ? 'race' : 'races'}${comparison.ties ? ` with ${comparison.ties} tied result${comparison.ties === 1 ? '' : 's'}` : ''}.`
       : 'These drivers have not competed in the same GRR race under the selected filters.'
     : ''
   return (
-    <main className="comparison-page">
+    <div className="comparison-page">
       <header className="comparison-hero">
         <div className="container">
           <p className="eyebrow">Grassroots Racing statistics</p>
@@ -342,8 +468,30 @@ export function DriverComparisonPage() {
       </header>
       <div className="container comparison-content">
         <section className="comparison-controls driver-history-controls" aria-label="Driver Search controls">
-          <div className="driver-history-searches">{Array.from({ length: driverSlots }, (_, offset) => { const index = offset + 1; const value = findDriver(params.get(`driver${index}`)); return <div className="driver-history-search-row" key={index}><DriverSearch label={index === 1 ? 'Find a driver' : `Driver ${index}`} value={value} options={options} disabledKeys={selectedDrivers.filter((driver) => driver.key !== value?.key).map((driver) => driver.key)} onChange={(driver) => update({ [`driver${index}`]: driver?.key })} />{index > 1 && <button className="driver-history-remove" type="button" aria-label={`Remove driver ${index}`} onClick={() => { const values: Record<string, string | undefined> = {}; for (let move = index; move < driverSlots; move += 1) values[`driver${move}`] = params.get(`driver${move + 1}`) ?? undefined; values[`driver${driverSlots}`] = undefined; update(values); setDriverSlots((count) => Math.max(1, count - 1)) }}>Remove</button>}</div> })}</div>
-          {driverSlots < 4 && <button className="button button--secondary driver-history-add" type="button" onClick={() => setDriverSlots((count) => Math.min(4, count + 1))}>+ Add Driver</button>}
+          <div className="driver-history-searches">{Array.from({ length: driverSlots }, (_, offset) => {
+            const index = offset + 1
+            const value = findDriver(params.get(`driver${index}`))
+            return <div className="driver-history-search-row" key={index}>
+              <DriverSearch label={index === 1 ? 'Find a driver' : `Driver ${index}`} value={value} options={options}
+                disabledKeys={selectedDrivers.filter((driver) => driver.key !== value?.key).map((driver) => driver.key)}
+                onChange={(driver) => {
+                  setDriverSlots(driverSlots)
+                  update({ [`driver${index}`]: driver?.key })
+                }} />
+              {index > 1 && <button className="driver-history-remove" type="button" aria-label={`Remove driver ${index}`} onClick={() => {
+                const values: Record<string, string | undefined> = {}
+                for (let move = index; move < driverSlots; move += 1) values[`driver${move}`] = params.get(`driver${move + 1}`) ?? undefined
+                values[`driver${driverSlots}`] = undefined
+                update(values)
+                setDriverSlots(driverSlots - 1)
+                requestAnimationFrame(() => document.querySelectorAll<HTMLInputElement>('.driver-history-search-row input')[index - 2]?.focus())
+              }}>Remove</button>}
+            </div>
+          })}</div>
+          {driverSlots < 4 && <button className="button button--secondary driver-history-add" type="button" onClick={() => {
+            setDriverSlots(driverSlots + 1)
+            requestAnimationFrame(() => document.querySelectorAll<HTMLInputElement>('.driver-history-search-row input')[driverSlots]?.focus())
+          }}>+ Add Driver</button>}
           {selectedDrivers.length > 1 && <span className="driver-history-mode">Comparing {selectedDrivers.length} drivers</span>}
         </section>
         <div className="comparison-filterbar">
@@ -372,14 +520,16 @@ export function DriverComparisonPage() {
             </select>
           </label>
         </div>
-        {selectedDrivers.length > 0 && selectedDrivers.length !== 2 && <div className="comparison-actions driver-history-actions"><button className="button button--secondary" type="button" onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setShareStatus('Driver Search link copied.'))}>Copy Link</button><span role="status">{shareStatus}</span></div>}
+        {season !== requestedSeason && <p role="status">This season is unavailable. Showing all seasons for the selected series.</p>}
+        {selectedDrivers.length > 0 && !comparison && share}
         {!selectedDrivers.length ? (
           <section className="comparison-empty">
             <h2>Search the GRR record book</h2>
             <p>Select one driver for their complete history. Add more drivers whenever you want to compare.</p>
           </section>
-        ) : selectedDrivers.length === 1 ? (
-          <DriverHistoryView history={calculateDriverHistory(data, selectedDrivers[0], { series, season })} cup={series === 'cup' || calculateDriverHistory(data, selectedDrivers[0], { series, season }).stats.stageWins > 0} rally={series === 'grrx-rally'} />
+        ) : history ? (
+          <DriverHistoryView key={JSON.stringify([driverA.key, series, season])} history={history}
+            cup={series === 'cup' || history.stats.stageWins > 0} rally={series === 'grrx-rally'} />
         ) : selectedDrivers.length > 2 ? (
           <MultiDriverComparison dataset={data} drivers={selectedDrivers} series={series} season={season} />
         ) : (
@@ -394,7 +544,7 @@ export function DriverComparisonPage() {
                   <strong>{comparison.driverAWins}</strong>
                   <span>—</span>
                   <strong>{comparison.driverBWins}</strong>
-                  <small>{comparison.sharedRaces.length} races together</small>
+                  <small>{comparison.sharedRaces.length} {comparison.sharedRaces.length === 1 ? 'race' : 'races'} together</small>
                 </div>
                 <div>
                   <small>Driver 2</small>
@@ -403,35 +553,7 @@ export function DriverComparisonPage() {
                 <p>{summary}</p>
                 <span className="comparison-score__league">{comparisonLeagueLabels[series]}</span>
               </section>
-              <div className="comparison-actions">
-                <button
-                  className="button"
-                  type="button"
-                  onClick={async () => {
-                    const status = await shareDriverComparisonImage(
-                      comparison,
-                      `${comparisonLeagueLabels[series]} • ${season === 'all' ? 'All Seasons' : (seasons.find((item) => item.key === season)?.name ?? season)}`,
-                    )
-                    setShareStatus(
-                      status === 'copied' ? 'Image copied for Discord.' : 'Image downloaded.',
-                    )
-                  }}
-                >
-                  Share Comparison
-                </button>
-                <button
-                  className="button button--secondary"
-                  type="button"
-                  onClick={() =>
-                    navigator.clipboard
-                      .writeText(window.location.href)
-                      .then(() => setShareStatus('Comparison link copied.'))
-                  }
-                >
-                  Copy Link
-                </button>
-                <span role="status">{shareStatus}</span>
-              </div>
+              {share}
               <section className="comparison-panel">
                 <p className="eyebrow">Career / filtered statistics</p>
                 <div className="comparison-names">
@@ -480,34 +602,24 @@ export function DriverComparisonPage() {
                         <span>
                           {driverA.name} {item.driverAWins} — {item.driverBWins} {driverB.name}
                         </span>
-                        <small>{item.races} races</small>
+                        <small>{item.races} {item.races === 1 ? 'race' : 'races'}</small>
                       </button>
                     ))}
                   </div>
                 </section>
               )}
-              <section className="comparison-panel comparison-form">
-                <p className="eyebrow">Last 5 races together</p>
+              {recent.length > 0 && <section className="comparison-panel comparison-form">
+                <p className="eyebrow">Last {recent.length} {recent.length === 1 ? 'matchup' : 'matchups'} · {driverA.name}</p>
                 <div className="comparison-form__marks">
-                  {comparison.recentForm.length ? (
-                    comparison.recentForm.map((mark, index) => (
-                      <span className={`is-${mark.toLowerCase()}`} key={index}>
-                        {mark}
-                      </span>
-                    ))
-                  ) : (
-                    <span>—</span>
-                  )}
+                  {recent.map((mark, index) => (
+                    <span className={`is-${mark.toLowerCase()}`} key={index} role="img"
+                      aria-label={mark === 'W' ? 'Win' : mark === 'L' ? 'Loss' : 'Tie'}>{mark}</span>
+                  ))}
                 </div>
-                <strong>
-                  {comparison.recentForm.filter((mark) => mark === 'W').length ===
-                  comparison.recentForm.filter((mark) => mark === 'L').length
-                    ? 'Last five are tied'
-                    : `${comparison.recentForm.filter((mark) => mark === 'W').length > comparison.recentForm.filter((mark) => mark === 'L').length ? driverA.name : driverB.name} leads the last five`}{' '}
-                  {comparison.recentForm.filter((mark) => mark === 'W').length}–
-                  {comparison.recentForm.filter((mark) => mark === 'L').length}
+                <strong>{wins === losses ? 'Tied' : `${wins > losses ? driverA.name : driverB.name} leads`}{' '}
+                  {Math.max(wins, losses)}–{Math.min(wins, losses)}
                 </strong>
-              </section>
+              </section>}
               {comparison.sharedRaces.length > 0 && (
                 <section className="comparison-panel">
                   <p className="eyebrow">Rivalry records</p>
@@ -575,23 +687,23 @@ export function DriverComparisonPage() {
                   <p>No shared races found for this series or season.</p>
                 ) : (
                   <>
-                    <div className="comparison-race-table">
-                      <table>
+                    <div className="comparison-race-table" tabIndex={0} role="region" aria-label="Races together, scrollable">
+                      <table aria-label="Races together">
                         <thead>
                           <tr>
-                            <th>Date</th>
-                            <th>Series</th>
-                            <th className="table-name-cell">Track</th>
-                            <th><DriverProfileLink name={driverA.name} /></th>
-                            <th><DriverProfileLink name={driverB.name} /></th>
-                            <th>Winner</th>
-                            <th />
+                            <th scope="col">Date</th>
+                            <th scope="col">Series</th>
+                            <th className="table-name-cell" scope="col">Track</th>
+                            <th scope="col"><DriverProfileLink name={driverA.name} /></th>
+                            <th scope="col"><DriverProfileLink name={driverB.name} /></th>
+                            <th scope="col">Winner</th>
+                            <th scope="col">Results</th>
                           </tr>
                         </thead>
                         <tbody>
                           {comparison.sharedRaces.map((item) => (
                             <tr key={item.race.key}>
-                              <td>{item.race.date}</td>
+                              <td>{item.race.displayDate || item.race.date || 'TBD'}</td>
                               <td>{seriesLabels[item.race.series]}</td>
                               <td className="table-name-cell"><Link className="comparison-race-link" to={item.race.resultsUrl}>{item.race.eventName || item.race.displayTrack || item.race.track}</Link></td>
                               <td className={item.winner === 'a' ? 'is-winner' : item.winner === 'b' ? 'is-loser' : ''}>
@@ -609,14 +721,13 @@ export function DriverComparisonPage() {
                               </td>
                               <td>
                                 <details>
-                                  <summary>Details</summary>
+                                  <summary aria-label={`Details for ${item.race.eventName || item.race.track}, ${item.race.seasonName}`}>Details</summary>
                                   <div className="comparison-race-detail">
                                     <span>
                                       Round {item.race.round ?? '—'} • {item.race.seasonName}
                                     </span>
                                     <span>
-                                      Starts: P{item.driverA.start || '—'} / P
-                                      {item.driverB.start || '—'}
+                                      Starts: {place(item.driverA.start)} / {place(item.driverB.start)}
                                     </span>
                                     <span>
                                       Points: {item.driverA.points ?? '—'} /{' '}
@@ -625,7 +736,7 @@ export function DriverComparisonPage() {
                                     {raceWinnerName(item.race) && (
                                       <span>Race winner: {raceWinnerName(item.race)}</span>
                                     )}
-                                    <span>Position difference: {item.margin} positions</span>
+                                    <span>Position difference: {item.margin} {item.margin === 1 ? 'position' : 'positions'}</span>
                                     <span>
                                       Laps led: {item.driverA.lapsLed ?? 0} /{' '}
                                       {item.driverB.lapsLed ?? 0}
@@ -679,7 +790,7 @@ export function DriverComparisonPage() {
                           <summary>
                             <strong><Link className="comparison-race-link" to={item.race.resultsUrl}>{item.race.eventName || item.race.displayTrack || item.race.track}</Link></strong>
                             <span>
-                              {seriesLabels[item.race.series]} • {item.race.date}
+                              {seriesLabels[item.race.series]} • {item.race.displayDate || item.race.date || 'TBD'}
                             </span>
                             <span className={item.winner === 'a' ? 'is-winner' : item.winner === 'b' ? 'is-loser' : ''}>
                               {driverA.name} <b>{place(item.finishA)}</b>
@@ -690,7 +801,7 @@ export function DriverComparisonPage() {
                             <small>
                               {item.winner === 'tie'
                                 ? 'Tied finish'
-                                : `${item.winner === 'a' ? driverA.name : driverB.name} +${item.margin} positions`}
+                                : `${item.winner === 'a' ? driverA.name : driverB.name} +${item.margin} ${item.margin === 1 ? 'position' : 'positions'}`}
                             </small>
                           </summary>
                           <div>
@@ -698,7 +809,7 @@ export function DriverComparisonPage() {
                               Round {item.race.round ?? '—'} • {item.race.seasonName}
                             </p>
                             <p>
-                              Starts: P{item.driverA.start || '—'} / P{item.driverB.start || '—'}
+                              Starts: {place(item.driverA.start)} / {place(item.driverB.start)}
                             </p>
                             <p>
                               Points: {item.driverA.points ?? '—'} / {item.driverB.points ?? '—'}
@@ -706,7 +817,7 @@ export function DriverComparisonPage() {
                             {raceWinnerName(item.race) && (
                               <p>Race winner: {raceWinnerName(item.race)}</p>
                             )}
-                            <p>Position difference: {item.margin} positions</p>
+                            <p>Position difference: {item.margin} {item.margin === 1 ? 'position' : 'positions'}</p>
                             <p>
                               Laps led: {item.driverA.lapsLed ?? 0} / {item.driverB.lapsLed ?? 0}
                             </p>
@@ -792,6 +903,6 @@ export function DriverComparisonPage() {
           )
         )}
       </div>
-    </main>
+    </div>
   )
 }

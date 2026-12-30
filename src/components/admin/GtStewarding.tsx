@@ -38,7 +38,7 @@ function Classification({
   const baseline = byKey(original),
     before = byKey(current)
   return (
-    <div className="admin-table-wrap">
+    <div className="admin-table-wrap" role="region" aria-label="Classification changes" tabIndex={0}>
       <table className="admin-table">
         <thead>
           <tr>
@@ -52,7 +52,7 @@ function Classification({
               'Championship deduction',
               'Net points',
             ].map((v) => (
-              <th key={v}>{v}</th>
+              <th scope="col" key={v}>{v}</th>
             ))}
           </tr>
         </thead>
@@ -1003,6 +1003,8 @@ function SeasonDecisions({
     kind: DecisionFields['kind']
     driver: string
   }
+  const [opened, setOpened] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [filters, setFilters] = useState<Record<string, string>>({}),
     [page, setPage] = useState(0),
     [list, setList] = useState<{ rows: Entry[]; more: boolean }>(),
@@ -1013,24 +1015,34 @@ function SeasonDecisions({
     archive: '1',
     page: String(page),
   }).toString()
+
   useEffect(() => {
+    if (!opened) return
     const c = new AbortController()
-    stewardRequest<NonNullable<typeof list>>(api + '?' + query, undefined, c.signal)
-      .then((v) => {
-        setList(v)
-        setError('')
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message)
-      })
-    return () => c.abort()
-  }, [query])
+    const timer = window.setTimeout(() => {
+      stewardRequest<NonNullable<typeof list>>(api + '?' + query, undefined, c.signal)
+        .then((v) => {
+          if (c.signal.aborted) return
+          if (!v.rows.length && page > 0) setPage(0)
+          else setList(v)
+        })
+        .catch((e) => {
+          if (!c.signal.aborted) setError(e.message)
+        })
+    }, 250)
+    return () => { window.clearTimeout(timer); c.abort() }
+  }, [query, opened, page, attempt])
+  const goToPage = (value: number) => {
+    setList(undefined)
+    setError('')
+    setPage(value)
+  }
   const update = (key: string, value: string) => {
     setFilters({ ...filters, [key]: value })
-    setPage(0)
+    goToPage(0)
   }
   return (
-    <details className="admin-card">
+    <details className="admin-card" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
       <summary>Season decisions and drafts</summary>
       <div className="steward-form">
         {['ticket', 'driver', 'class'].map((k) => (
@@ -1082,7 +1094,9 @@ function SeasonDecisions({
           </select>
         </label>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {Object.values(filters).some(Boolean) && <button onClick={() => { setFilters({}); goToPage(0) }}>Clear filters</button>}
+      {error && <p role="alert">{error} <button onClick={() => { setError(''); setAttempt(value => value + 1) }}>Try again</button></p>}
+      {opened && !list && !error && <p role="status">Loading season decisions…</p>}
       <ul className="gt-tickets">
         {list?.rows.map((e) => (
           <GtDecisionTile key={e.id} document={e} status={e.status} showEvent>
@@ -1097,14 +1111,15 @@ function SeasonDecisions({
       </ul>
       {list && !list.rows.length && <p>No matching decisions.</p>}
       {(page > 0 || list?.more) && (
-        <div className="steward-actions">
-          <button disabled={!page} onClick={() => setPage(page - 1)}>
+        <nav className="steward-actions" aria-label="Season decision pages">
+          <button disabled={!list || !page} onClick={() => goToPage(page - 1)}>
             Previous
           </button>
-          <button disabled={!list?.more} onClick={() => setPage(page + 1)}>
+          <span aria-current="page">Page {page + 1}</span>
+          <button disabled={!list?.more} onClick={() => goToPage(page + 1)}>
             Next
           </button>
-        </div>
+        </nav>
       )}
     </details>
   )
@@ -1116,11 +1131,13 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
     [published, setPublished] = useState({ raceId: '', message: '' }),
     [version, setVersion] = useState(0),
     [status, setStatus] = useState(''),
+    [raceError, setRaceError] = useState(''),
     [error, setError] = useState('')
   useEffect(() => {
     const c = new AbortController()
     stewardRequest<Overview>(api + '?season=' + encodeURIComponent(seasonId), undefined, c.signal)
       .then((data) => {
+        if (c.signal.aborted) return
         setOverview(data)
         setError('')
       })
@@ -1134,15 +1151,29 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
     const c = new AbortController()
     stewardRequest<RaceReview>(api + '?event=' + encodeURIComponent(selected), undefined, c.signal)
       .then((data) => {
+        if (c.signal.aborted) return
         setRace(data)
-        setError('')
+        setRaceError('')
       })
       .catch((e) => {
-        if (!c.signal.aborted) setError(e.message)
+        if (!c.signal.aborted) setRaceError(e.message)
       })
     return () => c.abort()
   }, [selected, version])
-  const refresh = () => setVersion((v) => v + 1)
+  const refresh = () => { setError(''); setRaceError(''); setVersion((v) => v + 1) }
+  const chooseRace = (id: string) => {
+    setRace(undefined)
+    setRaceError('')
+    setSelected(id)
+    if (id === selected) refresh()
+  }
+  const visible = overview?.races.filter(r => {
+    if (!status) return true
+    if (status === 'draft') return r.drafts > 0
+    if (status === 'reopened') return !!r.reopened
+    if (status === 'appeals') return r.pendingAppeals > 0
+    return String(r.official) === status
+  }) ?? []
   return (
     <div className="steward-admin">
       {error && (
@@ -1150,6 +1181,7 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
           {error} <button onClick={refresh}>Reload</button>
         </p>
       )}
+      {!overview && !error && <p role="status">Loading classifications…</p>}
       {overview && (
         <>
           <section className="admin-card">
@@ -1165,7 +1197,7 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
                 <option value="appeals">Pending appeals</option>
               </select>
             </label>
-            <div className="admin-table-wrap">
+            <div className="admin-table-wrap" role="region" aria-label="Race classifications" tabIndex={0}>
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -1177,32 +1209,18 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
                       'Pending appeals',
                       'Penalized drivers',
                     ].map((x) => (
-                      <th key={x}>{x}</th>
+                      <th scope="col" key={x}>{x}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {overview.races
-                    .filter(
-                      (r) =>
-                        !status ||
-                        (status === 'draft'
-                          ? r.drafts > 0
-                          : status === 'reopened'
-                            ? !!r.reopened
-                            : status === 'appeals'
-                              ? r.pendingAppeals > 0
-                              : String(r.official) === status),
-                    )
+                  {visible
                     .map((r) => (
                       <tr key={r.id}>
                         <td>
                           <button
-                            onClick={() => {
-                              setRace(undefined)
-                              setSelected(r.id)
-                              if (selected === r.id) refresh()
-                            }}
+                            aria-pressed={selected === r.id}
+                            onClick={() => chooseRace(r.id)}
                           >
                             R{r.round} · {r.track}
                           </button>
@@ -1217,14 +1235,16 @@ export function GtStewarding({ seasonId }: { seasonId: string }) {
                 </tbody>
               </table>
             </div>
-            {!overview.races.length && <p>No imported races in this season.</p>}
+            {!visible.length && <p role="status">{overview.races.length ? 'No races match this status.' : 'No imported races in this season.'}</p>}
           </section>
           <SeasonDecisions
             key={seasonId + version}
             seasonId={seasonId}
             races={overview.races}
-            select={setSelected}
+            select={chooseRace}
           />
+          {raceError && <p role="alert">{raceError} <button onClick={refresh}>Reload race</button></p>}
+          {selected && !raceError && !race && <p role="status">Loading selected race…</p>}
           {race && race.event.id === selected && (
             <Review
               key={selected + '-' + race.event.version}

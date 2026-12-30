@@ -1,3 +1,4 @@
+import { GalleryImage } from '../gallery/GalleryImage'
 import { useEffect, useState } from 'react'
 import { PhotoLightbox } from '../gallery/PhotoLightbox'
 import { loadGallery } from '../../services/gallery'
@@ -11,19 +12,27 @@ export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    loadGallery(league, 30, true)
-      .then((items) => {
-        if (!controller.signal.aborted) setPhotos(authorBalancedGalleryOrder(items))
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPhotos([])
-      })
-    return () => controller.abort()
+    const desktop = matchMedia('(min-width: 1560px)')
+    function load() {
+      if (!desktop.matches) return
+      desktop.removeEventListener('change', load)
+      loadGallery(league, 30, true, controller.signal)
+        .then(items => {
+          if (!controller.signal.aborted) setPhotos(authorBalancedGalleryOrder(items))
+        })
+        .catch(() => { if (!controller.signal.aborted) setPhotos([]) })
+    }
+    desktop.addEventListener('change', load)
+    load()
+    return () => {
+      desktop.removeEventListener('change', load)
+      controller.abort()
+    }
   }, [league])
 
   useEffect(() => {
     const updateCapacity = () => {
-      const contentWidth = 1180
+      const contentWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--content'))
       const gutterWidth = Math.max(0, (window.innerWidth - contentWidth) / 2 - 32)
       const railWidth = Math.min(300, gutterWidth, Math.max(150, (window.innerHeight - 384) * 0.53))
       const tileHeight = railWidth * (10 / 16)
@@ -59,12 +68,7 @@ export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
                   onClick={() => setSelected(photo)}
                   aria-label={`Enlarge photo by ${photo.photographer}`}
                 >
-                  <img
-                    src={photo.thumbnailUrl || photo.imageUrl}
-                    alt={`${league} race submitted by ${photo.photographer}`}
-                    loading="lazy"
-                    decoding="async"
-                  />
+                  <GalleryImage photo={photo} alt={`${league} race submitted by ${photo.photographer}`} />
                 </button>
                 <figcaption>Photo by {photo.photographer}</figcaption>
               </figure>

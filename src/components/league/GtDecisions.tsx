@@ -3,6 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { decisionLabels, type Decision, type DecisionVersion } from '../../types/gtStewarding'
 import { docHref, raceHref, stewardRequest } from '../../services/gtStewarding'
 import { GtDecisionTile } from './GtDecisionTile'
+import { LeagueNav } from './LeagueNav'
+import { leagueNavigation } from '../../config/site'
+import { useLeagueStatus } from '../../services/leagueStatus'
 import { StewardDocument } from './StewardDocument'
 
 type Original = {
@@ -49,6 +52,7 @@ export function GtDecisions({
   const [catalog, setCatalog] = useState<{ seasons: Option[]; races: Option[]; classes: Option[] }>(
     { seasons: [], races: [], classes: [] },
   )
+  const [attempt, setAttempt] = useState(0)
   const selectedSeason = filters.season ?? ''
   useEffect(() => {
     if (eventId) return
@@ -58,12 +62,12 @@ export function GtDecisions({
       undefined,
       c.signal,
     )
-      .then(setCatalog)
+      .then(data => { if (!c.signal.aborted) setCatalog(data) })
       .catch((e) => {
         if (!c.signal.aborted) setError(e.message)
       })
     return () => c.abort()
-  }, [eventId, selectedSeason])
+  }, [attempt, eventId, selectedSeason])
   const query = new URLSearchParams({
     ...filters,
     page: String(page),
@@ -72,16 +76,20 @@ export function GtDecisions({
   }).toString()
   useEffect(() => {
     const controller = new AbortController()
-    stewardRequest<Listing>('/api/gt-stewarding?' + query, undefined, controller.signal)
-      .then((data) => {
-        setListing(data)
-        setError('')
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message)
-      })
-    return () => controller.abort()
-  }, [query])
+    // Wait for typing to settle before reading the decision archive.
+    const timer = window.setTimeout(() => {
+      stewardRequest<Listing>('/api/gt-stewarding?' + query, undefined, controller.signal)
+        .then((data) => {
+          if (controller.signal.aborted) return
+          setListing(data)
+          setError('')
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) setError(e.message)
+        })
+    }, filters.driver || filters.ticket ? 300 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [attempt, query, filters.driver, filters.ticket])
   const update = (key: string, value: string) => {
     setFilters({
       ...filters,
@@ -90,6 +98,7 @@ export function GtDecisions({
       [key]: value,
     })
     setPage(0)
+    setError('')
     setListing(undefined)
   }
   if (original)
@@ -101,7 +110,7 @@ export function GtDecisions({
         ) : !listing ? (
           <p>Loading original results…</p>
         ) : (
-          <div className="admin-table-wrap">
+          <div className="admin-table-wrap" role="region" tabIndex={0} aria-label="Original imported results">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -114,7 +123,7 @@ export function GtDecisions({
                     'Race points',
                     'Status',
                   ].map((v) => (
-                    <th key={v}>{v}</th>
+                    <th key={v} scope="col">{v}</th>
                   ))}
                 </tr>
               </thead>
@@ -138,7 +147,7 @@ export function GtDecisions({
     )
   return (
     <section className="steward-section" id="stewards-decisions">
-      {eventId ? <h2>GT Stewarting decisions</h2> : <h1>GT Stewarting</h1>}
+      {eventId ? <h2>GT Stewarding decisions</h2> : <h1>GT Stewarding</h1>}
       {!eventId && (
         <div className="steward-form">
           {(
@@ -178,7 +187,7 @@ export function GtDecisions({
           ))}
           <label>
             Decision type
-            <select onChange={(e) => update('kind', e.target.value)}>
+            <select value={filters.kind ?? ''} onChange={(e) => update('kind', e.target.value)}>
               <option value="">All decisions</option>
               {Object.entries(decisionLabels).map(([v, l]) => (
                 <option key={v} value={v}>
@@ -189,7 +198,7 @@ export function GtDecisions({
           </label>
           <label>
             Status
-            <select onChange={(e) => update('status', e.target.value)}>
+            <select value={filters.status ?? ''} onChange={(e) => update('status', e.target.value)}>
               <option value="">All statuses</option>
               {['published', 'amended', 'rescinded'].map((s) => (
                 <option key={s}>{s}</option>
@@ -198,15 +207,22 @@ export function GtDecisions({
           </label>
           <label>
             Order
-            <select onChange={(e) => update('sort', e.target.value)}>
+            <select value={filters.sort ?? ''} onChange={(e) => update('sort', e.target.value)}>
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
             </select>
           </label>
+          <button type="button" className="filter-button" onClick={() => {
+            setFilters({})
+            setPage(0)
+            setListing(undefined)
+            setError('')
+            setAttempt(n => n + 1)
+          }}>Reset filters</button>
         </div>
       )}
       {error ? (
-        <p role="alert">{error}</p>
+        <p role="alert">{error} <button type="button" onClick={() => setAttempt(n => n + 1)}>Try again</button></p>
       ) : listing ? (
         <DecisionList rows={listing.rows} showEvent={!eventId} />
       ) : (
@@ -214,10 +230,11 @@ export function GtDecisions({
       )}
       {(page > 0 || listing?.more) && (
         <div className="steward-actions">
-          <button disabled={!page} onClick={() => setPage(page - 1)}>
+          <span role="status">Page {page + 1}</span>
+          <button disabled={!page || !listing} onClick={() => { setListing(undefined); setPage(page - 1) }}>
             Previous
           </button>
-          <button disabled={!listing?.more} onClick={() => setPage(page + 1)}>
+          <button disabled={!listing?.more} onClick={() => { setListing(undefined); setPage(page + 1) }}>
             Next
           </button>
         </div>
@@ -227,7 +244,11 @@ export function GtDecisions({
 }
 export function StewardingPage() {
   const { id } = useParams()
-  return <StewardingView key={id ?? 'archive'} id={id} />
+  const { isActive } = useLeagueStatus()
+  return <>
+    {isActive('gt') && <LeagueNav label="GT League" items={leagueNavigation.gt} />}
+    <StewardingView key={id ?? 'archive'} id={id} />
+  </>
 }
 
 function StewardingView({ id }: { id?: string }) {
@@ -260,14 +281,14 @@ function StewardingView({ id }: { id?: string }) {
     <section className="container steward-page">
       {id ? (
         <>
-          <Link to="/pages/gt-stewarding">GT Stewarting archive</Link>
+          <Link to="/pages/gt-stewarding">GT Stewarding archive</Link>
           {error ? (
             <p role="alert">{error}</p>
           ) : !d || !version || !result ? (
             <p>{result ? 'This decision version is unavailable.' : 'Loading decision…'}</p>
           ) : (
             <>
-              <h1>GT Stewarting decision · {d.ticket}</h1>
+              <h1>GT Stewarding decision · {d.ticket}</h1>
               <div className="steward-actions">
                 <Link to={raceHref(d.seasonId, d.eventId)}>Race results</Link>
                 {d.driverKey.startsWith('id:') && (
@@ -315,6 +336,7 @@ function StewardingView({ id }: { id?: string }) {
   )
 }
 export function MemberStewarding() {
+  const [saving, setSaving] = useState(false)
   const [activity, setActivity] = useState<
     {
       id: string
@@ -341,6 +363,7 @@ export function MemberStewarding() {
       c.signal,
     )
       .then((data) => {
+        if (c.signal.aborted) return
         setRows(data.rows)
         setMore(data.more)
         setActivity(data.activity)
@@ -352,7 +375,7 @@ export function MemberStewarding() {
   }, [version, page])
   return (
     <section className="member-panel">
-      <h2>GT Stewarting</h2>
+      <h2>GT Stewarding</h2>
       {activity.length > 0 && (
         <details>
           <summary>Recent notifications ({activity.length})</summary>
@@ -389,9 +412,11 @@ export function MemberStewarding() {
                 !!d.canAppeal && (
                   <button
                     className="button button--compact"
+                    disabled={saving}
                     onClick={async () => {
                       const statement = prompt('Grounds for appeal')
-                      if (!statement) return
+                      if (saving || !statement?.trim()) return
+                      setSaving(true)
                       try {
                         await stewardRequest('/api/account/stewarding', {
                           id: d.id,
@@ -402,7 +427,7 @@ export function MemberStewarding() {
                         setMessage('Appeal submitted.')
                       } catch (e) {
                         setMessage((e as Error).message)
-                      }
+                      } finally { setSaving(false) }
                     }}
                   >
                     Submit appeal
@@ -417,6 +442,7 @@ export function MemberStewarding() {
       )}
       {(more || page > 0) && (
         <div className="steward-actions">
+          <span role="status">Page {page + 1}</span>
           <button disabled={!page} onClick={() => setPage(page - 1)}>
             Previous
           </button>

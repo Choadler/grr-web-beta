@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GalleryImage } from '../components/gallery/GalleryImage'
 import { Link } from 'react-router-dom'
 import {
   approveAllGalleryPhotos,
@@ -8,13 +9,16 @@ import {
 import type { GalleryLeague, GalleryPhoto, GalleryStatus } from '../types/gallery'
 import { PhotoLightbox } from '../components/gallery/PhotoLightbox'
 
-const labels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally Pictures' }
+const labels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally' }
 
 export function GalleryAdminPage() {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([])
   const [filter, setFilter] = useState<'all' | GalleryStatus>('pending')
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
+  const [notice, setNotice] = useState('')
   const [selected, setSelected] = useState<GalleryPhoto | null>(null)
   const [authorDrafts, setAuthorDrafts] = useState<Record<string, string>>({})
 
@@ -31,16 +35,18 @@ export function GalleryAdminPage() {
         if (active)
           setError(reason instanceof Error ? reason.message : 'Could not load gallery moderation.')
       })
-    return () => {
-      active = false
-    }
-  }, [])
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [attempt])
 
   const moderate = async (photo: GalleryPhoto, action: 'approve' | 'reject' | 'delete') => {
     if (action === 'delete' && !confirm('Permanently delete this submitted photo?')) return
     setBusyId(photo.id)
+    setError('')
+    setNotice('')
     try {
       setPhotos(await moderateGalleryPhoto(photo.id, action))
+      setNotice(action === 'delete' ? 'Photo deleted.' : action === 'approve' ? 'Photo approved.' : 'Photo rejected.')
       setError('')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The gallery update failed.')
@@ -54,6 +60,8 @@ export function GalleryAdminPage() {
     updates: { photographer?: string; league?: GalleryLeague; showcaseEnabled?: boolean },
   ) => {
     setBusyId(photo.id)
+    setError('')
+    setNotice('')
     try {
       const photographer = (
         updates.photographer ??
@@ -66,6 +74,7 @@ export function GalleryAdminPage() {
         showcaseEnabled: updates.showcaseEnabled ?? photo.showcaseEnabled !== false,
       })
       setPhotos(updated)
+      setNotice('Photo details saved.')
       setAuthorDrafts((current) => ({ ...current, [photo.id]: photographer }))
       setError('')
     } catch (reason) {
@@ -77,14 +86,18 @@ export function GalleryAdminPage() {
 
   const approveGalleryOnly = async (photo: GalleryPhoto) => {
     setBusyId(photo.id)
+    setError('')
+    setNotice('')
     try {
       const photographer = (authorDrafts[photo.id] ?? photo.photographer).trim()
-      await moderateGalleryPhoto(photo.id, 'update', {
+      const updated = await moderateGalleryPhoto(photo.id, 'update', {
         photographer,
         league: photo.league,
         showcaseEnabled: false,
       })
+      setPhotos(updated)
       setPhotos(await moderateGalleryPhoto(photo.id, 'approve'))
+      setNotice('Photo approved for the gallery only.')
       setError('')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The gallery update failed.')
@@ -97,8 +110,11 @@ export function GalleryAdminPage() {
     const waiting = photos.filter((photo) => photo.status === 'pending')
     if (!waiting.length || !confirm(`Approve all ${waiting.length} pending photos?`)) return
     setBusyId('all')
+    setError('')
+    setNotice('')
     try {
       setPhotos(await approveAllGalleryPhotos())
+      setNotice('Pending photos approved.')
       setError('')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Bulk approval failed.')
@@ -116,9 +132,7 @@ export function GalleryAdminPage() {
           <div>
             <p className="eyebrow">Community photos</p>
             <h1>Manage Gallery</h1>
-            <p>
-              {pending} photo{pending === 1 ? '' : 's'} awaiting review.
-            </p>
+            {!loading && (!error || photos.length > 0) && <p>{pending} photo{pending === 1 ? '' : 's'} awaiting review.</p>}
           </div>
           <Link className="button button--secondary" to="/admin">
             Dashboard
@@ -129,6 +143,7 @@ export function GalleryAdminPage() {
             {error}
           </p>
         )}
+        {(busyId || notice) && <p className={busyId ? 'admin-notice' : 'admin-notice admin-notice--success'} role="status">{busyId ? 'Updating gallery…' : notice}</p>}
         <div className="gallery-admin__filters" role="group" aria-label="Moderation status">
           {(['pending', 'approved', 'rejected', 'all'] as const).map((value) => (
             <button
@@ -147,10 +162,14 @@ export function GalleryAdminPage() {
             disabled={!pending || Boolean(busyId)}
             onClick={() => void approveAll()}
           >
-            {busyId === 'all' ? 'Approving...' : `Approve all (${pending})`}
+            {busyId === 'all' ? 'Approving…' : `Approve all (${pending})`}
           </button>
         </div>
-        {visible.length ? (
+        {loading ? <p role="status">Loading gallery submissions…</p> : error && !photos.length ? (
+          <button className="button button--secondary" type="button" onClick={() => {
+            setError(''); setLoading(true); setAttempt(value => value + 1)
+          }}>Try again</button>
+        ) : visible.length ? (
           <div className="gallery-admin-grid">
             {visible.map((photo) => (
               <article className="gallery-admin-card" key={photo.id}>
@@ -160,20 +179,18 @@ export function GalleryAdminPage() {
                   onClick={() => setSelected(photo)}
                   aria-label={`Enlarge submission by ${photo.photographer}`}
                 >
-                  <img
-                    src={photo.thumbnailUrl || photo.imageUrl}
-                    alt={`Submission by ${photo.photographer}`}
-                    loading="lazy"
-                  />
+                  <GalleryImage photo={photo} alt={`Submission by ${photo.photographer}`} />
                 </button>
                 <div>
                   <span className={`gallery-status gallery-status--${photo.status}`}>
                     {photo.status}
                   </span>
-                  <label className="gallery-admin-author">
-                    Author
+                  <div className="gallery-admin-author">
+                    <label htmlFor={'gallery-author-' + photo.id}>Author</label>
                     <span>
                       <input
+                        id={'gallery-author-' + photo.id}
+                        disabled={busyId === photo.id}
                         value={authorDrafts[photo.id] ?? photo.photographer}
                         minLength={2}
                         maxLength={80}
@@ -197,9 +214,9 @@ export function GalleryAdminPage() {
                         Save
                       </button>
                     </span>
-                  </label>
+                  </div>
                   <p>
-                    {labels[photo.league]} · {new Date(photo.submittedAt).toLocaleString()}
+                    {labels[photo.league]}{Number.isFinite(Date.parse(photo.submittedAt)) && ' · ' + new Date(photo.submittedAt).toLocaleString()}
                   </p>
                   {photo.reviewedBy && <small>Reviewed by {photo.reviewedBy}</small>}
                   <label className="gallery-display-league">

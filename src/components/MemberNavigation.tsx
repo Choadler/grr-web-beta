@@ -54,7 +54,7 @@ export function MemberNavigation({ member, placement, onNavigate }: MemberNaviga
       const mouse = event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'mouse'
       setExpanded(desktop && mouse ? true : !expanded)
     }}>
-      {member.avatar && <img src={member.avatar} width="26" height="26" alt="" referrerPolicy="no-referrer" />}
+      {member.avatar && <img src={member.avatar} width="26" height="26" alt="" onError={event => { event.currentTarget.hidden = true }} referrerPolicy="no-referrer" />}
       <span>My GRR</span>
       <span className="member-nav-chevron" aria-hidden="true">{desktop ? '▾' : expanded ? '−' : '+'}</span>
     </button>

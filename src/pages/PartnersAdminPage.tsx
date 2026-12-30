@@ -49,8 +49,14 @@ export function PartnersAdminPage() {
   }
   return <section className="admin-dashboard partners-admin">
     <div className="container">
-      <Link to="/admin" className="admin-back">← Admin Dashboard</Link>
-      <header className="partners-heading"><h1>Partners</h1><Link to="/partners">View public Partners page ↗</Link></header>
+      <header className="admin-page-heading">
+        <div>
+          <p className="eyebrow">Grassroots Racing Administration</p>
+          <h1>Partners</h1>
+          <Link to="/partners">View public Partners page ↗</Link>
+        </div>
+        <Link to="/admin" className="button button--secondary">Dashboard</Link>
+      </header>
       {error && <div className="admin-notice admin-notice--error" role="alert">{error}{' '}
         <button className="button button--secondary" type="button" onClick={() => { setEdit(null); setList(null); setError(''); setReload(n => n + 1) }}>Reload list</button>
       </div>}

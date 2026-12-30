@@ -1,3 +1,4 @@
+import { columnAlignment, compareTableCells, headerDescriptions } from '../../services/tablePresentation'
 import { DriverProfileLink } from '../DriverProfileLink'
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -83,6 +84,7 @@ export function LiveDataTable({
 
   const reload = () => {
     clearSuccessfulResponseCache()
+    setExpandedRow(null)
     setStatus('loading')
     setRetry((value) => value + 1)
   }
@@ -97,19 +99,11 @@ export function LiveDataTable({
         )
       : [...rows]
     if (!sort || hiddenKeys.has(sort.key)) return filtered
-    return filtered.sort((left, right) => {
-      const a = left[sort.key] ?? ''
-      const b = right[sort.key] ?? ''
-      return (
-        (typeof a === 'number' && typeof b === 'number'
-          ? a - b
-          : String(a).localeCompare(String(b), undefined, { numeric: true })) * sort.direction
-      )
-    })
+    return filtered.sort((left, right) => compareTableCells(left[sort.key], right[sort.key], sort.key, sort.direction))
   }, [columns, configuredColumns, query, result, sort])
 
   const exportColumns = gtResults && result?.rows.some(row => row.stewardPenalty)
-    ? [...columns, { key: 'stewardPenalty', label: 'GT Stewarting' }]
+    ? [...columns, { key: 'stewardPenalty', label: 'GT Stewarding' }]
     : columns
   const detailColumns = gtResults ? columns.filter(column => !compactGtColumns.has(column.key)) : []
 
@@ -137,7 +131,7 @@ export function LiveDataTable({
             <input
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setExpandedRow(null) }}
               placeholder="Search…"
             />
           </label>
@@ -192,11 +186,16 @@ export function LiveDataTable({
         </div>
       </div>
       {result?.provisional && <p className="data-note"><strong>Provisional championship standings.</strong> These standings include unofficial race results and are subject to change pending stewarding review.</p>}
-      {message && <p className="data-note">{message}</p>}
+      <div className="data-summary">
+        {message && <p className="data-note">{message}</p>}
+        <p role="status"><strong>{visibleRows.length}</strong>{query.trim() && ' of ' + result?.rows.length} {result?.rows.length === 1 ? 'row' : 'rows'}
+          {query.trim() && <button type="button" onClick={() => setQuery('')}>Clear search</button>}
+        </p>
+      </div>
       <DataTable
         caption={title}
         columns={columns.map((column) => column.label)}
-        columnKeys={gtResults ? columns.map(column => column.key) : undefined}
+        columnKeys={columns.map(column => column.key)}
         className={tableClassName}
         stickyColumn={stickyColumn && columns.indexOf(stickyColumn)}
         sortedColumn={sort ? { index: columns.findIndex(column => column.key === sort.key), direction: sort.direction === 1 ? 'ascending' : 'descending' } : undefined}
@@ -206,7 +205,7 @@ export function LiveDataTable({
           const active = sort?.key === item.key
           return (
             <button
-              className="sort-button"
+              className="sort-button" title={headerDescriptions[column]} aria-description={headerDescriptions[column]}
               type="button"
               onClick={() =>
                 setSort(
@@ -236,7 +235,7 @@ export function LiveDataTable({
                       column === stickyColumn && 'table-name-cell',
                       column.cellClassName?.(row[column.key] ?? '', row),
                     ].filter(Boolean).join(' ') || undefined}
-                    data-column={column.key}
+                    data-column={column.key} data-align={columnAlignment(column.key)}
                     key={column.key}
                   >
                 {column.expandDetailsKey ? (
@@ -308,7 +307,7 @@ export function LiveDataTable({
           />
         )}
       </DataTable>
-      {!gtResults && <p className="table-hint">Mobile: swipe left/right · Select a column heading to sort</p>}
+      {!gtResults && <p className="table-hint">Select a heading to sort · Scroll sideways on narrow screens</p>}
     </>
   )
 }

@@ -43,8 +43,8 @@ const validWinner = (value: unknown) => {
   return winner && winner !== '—' && winner !== '-'
 }
 
-const easternDate = () => {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+export const easternDate = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
   const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? ''
   return `${value('year')}-${value('month')}-${value('day')}`
 }
@@ -171,7 +171,7 @@ export function monthKey(date: Date) {
 }
 
 export function validMonth(value: string | null, fallback = new Date()) {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? '') ? value! : monthKey(fallback)
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? '') ? value! : easternDate(fallback).slice(0, 7)
 }
 
 export function shiftMonth(value: string, amount: number) {

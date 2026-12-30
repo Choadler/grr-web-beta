@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DriverAchievementBadges } from '../components/DriverAchievementBadges'
+import { DriverAvatar } from '../components/DriverAvatar'
 import { DriverLocation } from '../components/DriverLocation'
 import { MemberDriverStats } from '../components/MemberDriverStats'
 import { fetchJson } from '../services/http'
@@ -19,6 +20,7 @@ export function DriverProfilePage({ driverName }: { driverName?: string }) {
   const series = driverName === undefined ? params.get('series') ?? 'all' : 'all'
   const query = new URLSearchParams({ name, series }).toString()
   const [result, setResult] = useState<{ query: string; profile?: PublicProfile }>()
+  const [retry, setRetry] = useState(0)
   const [share, setShare] = useState<{ query: string; copied: boolean }>()
   const current = result?.query === query ? result : undefined
   const profile = current?.profile
@@ -46,17 +48,13 @@ export function DriverProfilePage({ driverName }: { driverName?: string }) {
       if (!controller.signal.aborted) setResult({ query })
     })
     return () => controller.abort()
-  }, [name, query])
+  }, [name, query, retry])
 
   return <section className="admin-dashboard member-page my-grr" aria-labelledby="public-driver-title">
     <div className="container">
       <div className="member-panel my-grr-profile public-driver-profile">
         <div className="member-identity">
-          {profile?.avatar
-            ? <img src={profile.avatar} alt="" width="80" height="80" referrerPolicy="no-referrer" />
-            : <span className="public-driver-initials" aria-hidden="true">
-                {(profile?.name || name).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => [...part][0]).join('')}
-              </span>}
+          <DriverAvatar name={profile?.name || name} avatar={profile?.avatar} />
           <div>
             <p className="eyebrow">Driver Profile</p>
             <h1 id="public-driver-title">{profile?.name || name || 'Find a Driver'}</h1>
@@ -82,7 +80,7 @@ export function DriverProfilePage({ driverName }: { driverName?: string }) {
           </ul>}
           <div className="public-driver-actions">
             {profile && <button className="button button--secondary" type="button" onClick={() => void copyProfile()}>
-              Copy Profile
+              Copy Profile Link
             </button>}
             {driverName !== undefined && <Link className="button button--secondary" to="/my-grr/settings">Edit Account Settings</Link>}
           </div>
@@ -92,7 +90,13 @@ export function DriverProfilePage({ driverName }: { driverName?: string }) {
           Copy this public profile link
           <input type="url" readOnly value={publicUrl.href} onFocus={(event) => event.currentTarget.select()} />
         </label>}
-        {!profile && (name && !current ? <p role="status">Loading driver profile…</p> : <p>{name ? 'Driver profile unavailable.' : 'Search by driver name to view racing history.'}</p>)}
+        {!name ? <p>Search by driver name to view racing history.</p> :
+          !current ? <p role="status">Loading driver profile…</p> :
+          !profile && <div role="alert">
+            <p>This driver profile could not be loaded. Try again or check the name in Driver Search.</p>
+            <button className="button button--secondary" type="button"
+              onClick={() => { setResult(undefined); setRetry((attempt) => attempt + 1) }}>Try again</button>
+          </div>}
       </div>
       {driverName !== undefined ? <MyWrapped /> : profile && <DriverWrapped identities={profile.records.map(({ league, driver_key }) => (league === 'cup' ? 'cup:' : 'ir:') + driver_key)} />}
       {profile && profile.records.length > 0 && <MemberDriverStats links={profile.records} history={history} publicProfile />}

@@ -49,7 +49,7 @@ export function GtDiscordAnnouncements({ state }: { state: GtAdminState }) {
   const [raceId, setRaceId] = useState('')
   const race = races.find((item) => item.id === raceId) ?? races[0]
   const [history, setHistory] = useState<History>({ rows: [] })
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(!import.meta.env.DEV)
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState<{ action: Action; race: string; kind: Kind | 'both' }>()
@@ -64,6 +64,7 @@ export function GtDiscordAnnouncements({ state }: { state: GtAdminState }) {
     requestHistory('', undefined, controller.signal).then(setHistory).catch((reason: Error) => {
       if (!controller.signal.aborted) setError(reason.message)
     })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => controller.abort()
   }, [])
 
@@ -93,8 +94,11 @@ export function GtDiscordAnnouncements({ state }: { state: GtAdminState }) {
 
   const confirm = (action: Action, label: string, kind: Kind | 'both') => {
     setConfirmation({ action, race: label, kind })
-    dialog.current?.showModal()
   }
+
+  useEffect(() => {
+    if (confirmation) dialog.current?.showModal()
+  }, [confirmation])
 
   const raceLabel = (item: (typeof races)[number]) => `Round ${item.round} — ${item.track}${item.date ? ` · ${item.date}` : ''}`
   const disabled = busy || import.meta.env.DEV
@@ -123,7 +127,7 @@ export function GtDiscordAnnouncements({ state }: { state: GtAdminState }) {
 
       <h3>Announcement History</h3>
       <button type="button" disabled={disabled} onClick={() => void update()}>Refresh History</button>
-      <div className="admin-table-wrap" tabIndex={0} aria-label="Discord announcement history">
+      <div className="admin-table-wrap" role="region" tabIndex={0} aria-label="Discord announcement history">
         <table className="admin-table">
           <thead><tr><th scope="col" className="table-name-cell">Race</th><th scope="col">Message</th><th scope="col">Trigger</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Action</th></tr></thead>
           <tbody>
@@ -140,14 +144,14 @@ export function GtDiscordAnnouncements({ state }: { state: GtAdminState }) {
               <td>{Boolean(row.retryable) && <button type="button" disabled={disabled}
                 onClick={() => confirm({ action: 'retry', id: row.id }, row.race, row.kind)}>Retry</button>}</td>
             </tr>)}
-            {!history.rows.length && <tr><td colSpan={6}>No announcements to display.</td></tr>}
+            {!history.rows.length && <tr><td colSpan={6}>{busy ? 'Loading announcement history…' : 'No announcements to display.'}</td></tr>}
           </tbody>
         </table>
       </div>
       {history.next && <button type="button" disabled={disabled} onClick={() => void update(undefined, history.next ?? undefined)}>Load Older Announcements</button>}
     </div>
 
-    <dialog ref={dialog} className="gt-discord-confirmation admin-card" aria-labelledby={dialogId}>
+    <dialog ref={dialog} onClose={() => setConfirmation(undefined)} className="gt-discord-confirmation admin-card" aria-labelledby={dialogId}>
       {confirmation && <>
         <h3 id={dialogId}>{confirmation.action.action === 'retry' ? 'Retry Discord Announcement?' : 'Send Discord Announcement?'}</h3>
         <p><strong>{confirmation.race}</strong></p>

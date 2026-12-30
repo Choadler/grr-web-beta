@@ -220,7 +220,7 @@ try {
     0,
   )
   await p.goto(origin + '/pages/gt-stewarding')
-  await p.getByRole('heading', { name: 'GT Stewarting', exact: true }).waitFor()
+  await p.getByRole('heading', { name: 'GT Stewarding', exact: true }).waitFor()
   await p.getByRole('link', { name: 'Ticket 0007-T · Avery Test' }).waitFor()
   const tiles = p.locator('.gt-tickets')
   await tiles.screenshot({ path: join(output, 'penalty-tiles.png') })
@@ -275,7 +275,7 @@ try {
   const csvDownload = p.waitForEvent('download')
   await p.getByRole('button', { name: 'Export CSV', exact: true }).click()
   const csv = await readFile(await (await csvDownload).path(), 'utf8')
-  assert.match(csv, /GT Stewarting/)
+  assert.match(csv, /GT Stewarding/)
   assert.match(csv, /\+5s/)
   await table.getByRole('link', { name: 'View decision for Avery Test, +5s' }).click()
   await p.getByRole('link', { name: 'Ticket 0007-T · Avery Test' }).waitFor()

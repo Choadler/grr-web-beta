@@ -141,16 +141,24 @@
   padding-block: clamp(1.5rem, 3.3vw, 3rem) clamp(2rem, 5vw, 4rem);
 }
 
-.my-grr h1 {
-  font-size: clamp(2.5rem, 5.4vw, 4.5rem);
-  margin-block: .25rem 1.25rem;
+.admin-dashboard.my-grr h1 {
+  font-size: clamp(2rem, 5.4vw, 4.5rem);
+  line-height: 1.05;
+  margin-block: .35rem 1.25rem;
+  overflow-wrap: anywhere;
 }
 
 .my-grr .eyebrow {
   margin-block: 0;
 }
 
+.my-grr > .container { max-width: 70rem; }
+.account-privacy > .container { max-width: 76ch; }
+.account-privacy .member-panel p { line-height: 1.65; }
 .my-grr .member-panel {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: clamp(1rem, 2.3vw, 1.6rem);
 }
 
@@ -169,7 +177,7 @@
 .member-page-nav a {
   display: inline-flex;
   align-items: center;
-  min-height: 2.65rem;
+  min-height: 44px;
   padding-inline: .8rem;
   border: 1px solid var(--border-strong);
   color: inherit;
@@ -177,6 +185,7 @@
   font-weight: 750;
 }
 
+.member-page-nav a[aria-current="page"] { box-shadow: inset 0 -3px var(--green); }
 .member-page-nav a:is([aria-current="page"], :hover) {
   border-color: var(--green);
   background: var(--surface-3);
@@ -213,7 +222,7 @@
 
 .racing-profile-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: 1rem;
 }
 
@@ -226,7 +235,12 @@
 
 .racing-profile-field h3 { margin: 0 0 .35rem; }
 .racing-profile-field p { margin: .4rem 0 .85rem; }
-.racing-profile-search { display: grid; gap: .65rem; justify-items: start; }
+.racing-profile-search { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; justify-items: start; }
+.racing-profile-search > label { margin-block: 0; }
+.racing-profile-search :is(input, select),
+.racing-profile-field > label select { min-width: 0; }
+.my-grr .member-message { padding: .75rem 1rem; border-inline-start: 3px solid var(--green); background: var(--surface-1); }
+.my-grr [role="alert"] { border-color: var(--danger); }
 
 .racing-profile-search > label,
 .racing-profile-field > label {
@@ -264,8 +278,13 @@
   cursor: pointer;
 }
 
-.racing-profile-field input:is([type="radio"], [type="checkbox"]) {
+.my-grr .racing-profile-field input:is([type="radio"], [type="checkbox"]) {
   flex: none;
+  min-height: 0;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+  padding: 0;
   accent-color: var(--green);
 }
 
@@ -290,6 +309,7 @@
   gap: clamp(.75rem, 2vw, 1.25rem);
 }
 
+.my-grr .member-identity > div { min-width: 0; }
 .my-grr .member-identity img {
   width: clamp(56px, 8vw, 80px);
   height: auto;
@@ -375,8 +395,7 @@
   justify-self: start;
 }
 
-.member-directory-pagination,
-.member-directory-page-controls {
+.member-directory-pagination {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -399,11 +418,7 @@
   gap: .5rem;
 }
 
-.member-directory-page-controls .button {
-  min-height: 44px;
-  padding: .4rem .65rem;
-  font-size: .75rem;
-}
+
 
 .member-directory-empty {
   margin: 0;
@@ -718,6 +733,9 @@
 }
 
 .member-stats-recent { padding: .25rem 1rem .65rem; }
+.member-stats-recent li > div { flex: 1 1 10rem; min-width: 0; }
+.member-stats-recent li a { display: inline-block; padding-block: .25rem; }
+.member-stats-recent li > span { flex: none; }
 
 .member-stats-recent ul {
   list-style: none;
@@ -780,21 +798,22 @@
 }
 
 .member-page .public-driver-profile h1 {
+  line-height: 1.1;
   margin: .2rem 0 .35rem;
   font-size: clamp(1.65rem, 5vw, 3.45rem);
   overflow-wrap: anywhere;
 }
 
 @media (max-width: 480px) {
-  .public-driver-profile .member-identity {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+  .my-grr .member-identity { align-items: flex-start; }
+  .my-grr .public-driver-actions,
+  .my-grr .member-actions > .button,
+  .my-grr .public-driver-actions > .button { width: 100%; }
+  .member-page-nav a { flex: 1 1 auto; justify-content: center; }
+  .member-page .public-driver-profile h1 { font-size: 1.4rem; }
+  .my-grr .member-panel { padding: .9rem; }
   .public-driver-profile .member-identity > img,
   .public-driver-profile .public-driver-initials { width: 52px; height: 52px; }
-}
-.public-driver-profile .member-identity > div {
-  min-width: 0;
 }
 
 .public-driver-initials {
@@ -939,7 +958,8 @@
   transform: translateX(-50%);
   display: none;
   inline-size: max-content;
-  max-inline-size: 16rem;
+  max-inline-size: min(16rem, 66vw);
+  overflow-wrap: anywhere;
   padding: .35rem .55rem;
   border: 1px solid #765e32;
   background: #211c13;
@@ -950,28 +970,32 @@
 }
 
 /* Keep the label in the summary so hover and keyboard focus can reveal it. */
-.public-driver-title:is(:hover, [open]) .public-driver-title-label,
-.public-driver-title summary:focus-visible .public-driver-title-label {
+.public-driver-title[open] .public-driver-title-label {
   display: block;
 }
 
-@media (max-width: 600px) {
-  .member-page .public-driver-leagues li,
-  .member-stats-league-title {
-    position: relative;
-  }
+@media (min-width: 801px) and (hover: hover) {
+  .public-driver-title:hover .public-driver-title-label,
+  .public-driver-title summary:focus-visible .public-driver-title-label { display: block; }
+}
 
-  .public-driver-title {
-    position: static;
-  }
-
+@media (max-width: 800px), (hover: none) {
+  /* Tapped titles expand in the list so other trophies remain reachable. */
+  .public-driver-title[open] { flex: 1 0 100%; min-width: 0; }
   .public-driver-title summary {
-    min-inline-size: 2.15rem;
-    min-block-size: 2.15rem;
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+    text-align: start;
   }
 
   .public-driver-title .public-driver-title-label {
-    inset-inline-start: 0;
+    position: static;
+    inline-size: 100%;
+    max-inline-size: none;
+    border: none;
+    box-shadow: none;
+    font-size: .825rem;
     transform: none;
   }
 }

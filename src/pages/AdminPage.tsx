@@ -1,3 +1,6 @@
+import { useRaceReview } from '../components/admin/useRaceReview'
+import { useResultFile } from '../components/admin/useResultFile'
+import { AdminSection, AdminNotice, AdminLoadState, type AdminSectionControl } from '../components/admin/AdminSection'
 import { useAdminSave } from '../components/admin/useAdminSave'
 import { SponsorPopupSwitch } from '../components/admin/SponsorPopupSwitch'
 import { useEffect, useMemo, useState } from 'react'
@@ -26,13 +29,8 @@ const newSeason = (): IndySeason => ({
   timezone: 'America/New_York',
 })
 
-function AdminNotice({ error, saved }: { error: string; saved: string }) {
-  if (error) return <p className="admin-notice admin-notice--error">{error}</p>
-  if (saved) return <p className="admin-notice admin-notice--success">{saved}</p>
-  return null
-}
-
 function RaceEditor({
+  title,
   event,
   rows,
   refresh,
@@ -40,12 +38,13 @@ function RaceEditor({
 }: {
   event: IndyScheduledEvent
   rows: IndyManagedResult[]
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: IndyAdminState) => Promise<void>
   close: () => void
+  title: React.RefObject<HTMLHeadingElement | null>
 }) {
   const [results, setResults] = useState(rows)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, runSave, saveError } = useAdminSave()
   const move = (from: number, to: number) => {
     if (to < 0 || to >= results.length || from === to) return
     const next = [...results]
@@ -53,23 +52,21 @@ function RaceEditor({
     next.splice(to, 0, driver)
     setResults(next.map((row, index) => ({ ...row, position: index + 1 })))
   }
-  const save = async () => {
-    setBusy(true)
-    await mutateIndyAdmin({ action: 'saveResults', eventId: event.id, results })
-    await refresh('Race order, penalties, and points were updated.')
-    setBusy(false)
+  const save = () => runSave(async () => {
+    const updated = await mutateIndyAdmin({ action: 'saveResults', eventId: event.id, results })
+    await refresh('Race order, penalties, and points were updated.', updated)
     close()
-  }
+  })
   return (
     <div className="admin-race-editor">
       <div className="admin-race-editor__heading">
         <div>
           <p className="eyebrow">Race review</p>
-          <h3>
+          <h3 ref={title} tabIndex={-1}>
             Round {event.round}: {event.track}
           </h3>
         </div>
-        <button className="button button--compact button--secondary" type="button" onClick={close}>
+        <button className="button button--compact button--secondary" type="button" disabled={busy} onClick={close}>
           Close race
         </button>
       </div>
@@ -77,29 +74,31 @@ function RaceEditor({
         Drag drivers into order, use the move buttons for keyboard control, and enter penalty-point
         deductions before rescoring.
       </p>
-      <div className="admin-table-wrap">
+      <AdminNotice error={saveError} />
+      <div className="admin-table-wrap" role="region" aria-label="Race classification editor" tabIndex={0}>
         <table className="admin-table admin-results-editor">
           <thead>
             <tr>
-              <th>Order</th>
-              <th>Pos</th>
-              <th className="table-name-cell">Driver</th>
-              <th>Start</th>
-              <th>Race Pts</th>
-              <th>Bonus</th>
-              <th>Penalty</th>
-              <th>Total</th>
+              <th scope="col">Order</th>
+              <th scope="col">Pos</th>
+              <th scope="col" className="table-name-cell">Driver</th>
+              <th scope="col">Start</th>
+              <th scope="col">Race Pts</th>
+              <th scope="col">Bonus</th>
+              <th scope="col">Penalty</th>
+              <th scope="col">Total</th>
             </tr>
           </thead>
           <tbody>
             {results.map((driver, index) => (
               <tr
                 key={driver.id ?? `${driver.customerId}-${driver.driver}`}
-                draggable
+                draggable={!busy}
+                onDragEnd={() => setDragIndex(null)}
                 onDragStart={() => setDragIndex(index)}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={() => {
-                  if (dragIndex !== null) move(dragIndex, index)
+                  if (!busy && dragIndex !== null) move(dragIndex, index)
                   setDragIndex(null)
                 }}
               >
@@ -110,7 +109,7 @@ function RaceEditor({
                   <button
                     type="button"
                     aria-label={`Move ${driver.driver} up`}
-                    disabled={index === 0}
+                    disabled={busy || index === 0}
                     onClick={() => move(index, index - 1)}
                   >
                     ↑
@@ -118,7 +117,7 @@ function RaceEditor({
                   <button
                     type="button"
                     aria-label={`Move ${driver.driver} down`}
-                    disabled={index === results.length - 1}
+                    disabled={busy || index === results.length - 1}
                     onClick={() => move(index, index + 1)}
                   >
                     ↓
@@ -134,6 +133,7 @@ function RaceEditor({
                     aria-label={`Penalty points for ${driver.driver}`}
                     type="number"
                     min="0"
+                    disabled={busy}
                     value={driver.penalty}
                     onChange={(event) =>
                       setResults(
@@ -159,57 +159,12 @@ function RaceEditor({
   )
 }
 
-type AdminSectionControl = {
-  open?: boolean
-  onToggle?: (open: boolean) => void
-  standalone?: boolean
-}
-
-function AdminSection({
-  eyebrow,
-  title,
-  summary,
-  open,
-  onToggle,
-  standalone,
-  children,
-}: {
-  eyebrow: string
-  title: string
-  summary?: string
-  children: React.ReactNode
-} & AdminSectionControl) {
-  if (standalone) return <section className="admin-card admin-card--standalone">
-    <header className="admin-card__standalone-heading"><small>{eyebrow}</small><h2>{title}</h2>{summary ? <p>{summary}</p> : null}</header>
-    <div className="admin-card__content">{children}</div>
-  </section>
-  return (
-    <details
-      className="admin-card admin-card--collapsible"
-      open={open}
-      onToggle={(event) => onToggle?.(event.currentTarget.open)}
-    >
-      <summary>
-        <span>
-          <small>{eyebrow}</small>
-          <strong>{title}</strong>
-          {!open && summary ? <span className="admin-card__summary">{summary}</span> : null}
-        </span>
-        <span className="admin-card__toggle" aria-hidden="true">
-          Open
-        </span>
-      </summary>
-      <div className="admin-card__content">{children}</div>
-    </details>
-  )
-}
-
 function SeasonEditor({
   state,
   seasonId,
   refresh,
   ...section
-}: { state: IndyAdminState; seasonId?: string; refresh: (message?: string) => Promise<void> } & AdminSectionControl) {
+}: { state: IndyAdminState; seasonId?: string; refresh: (message?: string, savedState?: IndyAdminState) => Promise<void> } & AdminSectionControl) {
   const [season, setSeason] = useState<IndySeason>(
     state.seasons.find((item) => item.id === seasonId) ?? state.seasons.find((item) => item.status === 'active') ?? state.seasons[0] ?? newSeason(),
   )
@@ -218,15 +173,15 @@ function SeasonEditor({
   const isNew = !state.seasons.some((item) => item.id === season.id)
   const { busy, saveError, runSave } = useAdminSave()
   const save = () => runSave(async () => {
-    await mutateIndyAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
-    await refresh('Season saved.')
+    const updated = await mutateIndyAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
+    await refresh('Season saved.', updated)
   })
   const activate = (item: IndySeason) => {
     if (!confirm(`Set ${item.name} as the active public IndyCar season?`)) return
     void runSave(async () => {
-      await mutateIndyAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
+      const updated = await mutateIndyAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
       setSeason({ ...item, status: 'active' })
-      await refresh(`${item.name} is now the active IndyCar season.`)
+      await refresh(`${item.name} is now the active IndyCar season.`, updated)
     })
   }
   return (
@@ -247,10 +202,10 @@ function SeasonEditor({
         </button>
       </div>
       {state.seasons.length ? <div className="admin-table-wrap" role="region" aria-label="IndyCar seasons" tabIndex={0}><table className="admin-table admin-season-list">
-        <thead><tr><th className="table-name-cell">Season</th><th>Status</th><th>Race Time</th><th>Actions</th></tr></thead>
+        <thead><tr><th scope="col" className="table-name-cell">Season</th><th scope="col">Status</th><th scope="col">Race Time</th><th scope="col">Actions</th></tr></thead>
         <tbody>{state.seasons.map((item) => <tr className={!isNew && item.id === season.id ? 'is-selected' : undefined} key={item.id}>
           <td className="table-name-cell"><strong>{item.name}</strong></td><td><span className={`admin-season-status admin-season-status--${item.status}`}>{item.status}</span></td><td>{item.raceTime} · {item.timezone}</td>
-          <td><div className="admin-season-list__actions"><button type="button" onClick={() => { setSeason(item); setCopyFrom('') }}>Edit</button><button className="button button--compact" type="button" disabled={busy || item.status === 'active'} onClick={() => void activate(item)}>{item.status === 'active' ? 'Active Season' : 'Set Active'}</button></div></td>
+          <td><div className="admin-season-list__actions"><button type="button" disabled={busy} onClick={() => { setSeason(item); setCopyFrom('') }}>Edit</button><button className="button button--compact" type="button" disabled={busy || item.status === 'active'} onClick={() => void activate(item)}>{item.status === 'active' ? 'Active Season' : 'Set Active'}</button></div></td>
         </tr>)}</tbody>
       </table></div> : <p className="admin-notice">No IndyCar seasons have been created yet. Create the first season to get started.</p>}
       <h3 className="admin-season-editor-title">{isNew ? 'Create New Season' : `Edit ${season.name}`}</h3>
@@ -321,8 +276,9 @@ function PointsEditor({
 }: {
   state: IndyAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: IndyAdminState) => Promise<void>
 } & AdminSectionControl) {
+  const { busy, runSave, saveError } = useAdminSave()
   const [config, setConfig] = useState<IndyPointsConfig>(
     state.points[seasonId] ?? defaultIndyPoints,
   )
@@ -334,16 +290,18 @@ function PointsEditor({
       ),
     })
   const save = async () => {
-    await mutateIndyAdmin({ action: 'savePoints', seasonId, points: config })
-    await refresh('Points table saved.')
+    const updated = await mutateIndyAdmin({ action: 'savePoints', seasonId, points: config })
+    await refresh('Points table saved.', updated)
   }
   return (
     <AdminSection eyebrow="Scoring" title="Points table" {...section}>
+      <AdminNotice error={saveError} />
       <div className="admin-card__actions">
         <button
           className="button button--compact"
           type="button"
-          onClick={() => setConfig(defaultIndyPoints)}
+          disabled={busy}
+          onClick={() => { if (confirm('Reset this draft to the default points table?')) setConfig(defaultIndyPoints) }}
         >
           Reset draft
         </button>
@@ -393,8 +351,8 @@ function PointsEditor({
           </label>
         ))}
       </div>
-      <button className="button" type="button" onClick={() => void save()}>
-        Save points table
+      <button className="button" type="button" disabled={busy} onClick={() => void runSave(save)}>
+        {busy ? 'Saving…' : 'Save points table'}
       </button>
     </AdminSection>
   )
@@ -408,7 +366,7 @@ function ScheduleEditor({
 }: {
   state: IndyAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: IndyAdminState) => Promise<void>
 } & AdminSectionControl) {
   const seasonEvents = state.schedule
     .filter((event) => event.seasonId === seasonId)
@@ -426,36 +384,40 @@ function ScheduleEditor({
     status: 'scheduled',
   })
   const [event, setEvent] = useState<IndyScheduledEvent>(blank())
-  const [viewEventId, setViewEventId] = useState('')
+  const { busy, runSave, saveError } = useAdminSave()
+  const { viewId: viewEventId, title: raceTitle, openRace, closeRace } = useRaceReview()
   const save = async () => {
-    await mutateIndyAdmin({ action: 'saveEvent', event })
+    const updated = await mutateIndyAdmin({ action: 'saveEvent', event })
     setEvent(blank())
-    await refresh('Schedule updated.')
+    await refresh('Schedule updated.', updated)
   }
-  const remove = async (eventId: string) => {
-    if (!confirm('Remove this scheduled event?')) return
-    await mutateIndyAdmin({ action: 'deleteEvent', eventId })
-    await refresh('Event removed.')
+  const remove = async (item: IndyScheduledEvent) => {
+    if (!confirm(`Remove round ${item.round} at ${item.track}? This permanently removes the event and its imports and results.`)) return
+    const updated = await mutateIndyAdmin({ action: 'deleteEvent', eventId: item.id })
+    if (viewEventId === item.id) closeRace()
+    await refresh('Event removed.', updated)
   }
   const deleteResults = async (eventId: string) => {
     if (!confirm('Delete the published results for this race? The scheduled event will remain.'))
       return
-    await mutateIndyAdmin({ action: 'deleteResults', eventId })
-    if (viewEventId === eventId) setViewEventId('')
-    await refresh('Race results deleted. The event is scheduled again.')
+    const updated = await mutateIndyAdmin({ action: 'deleteResults', eventId })
+    if (viewEventId === eventId) closeRace()
+    await refresh('Race results deleted. The event is scheduled again.', updated)
   }
   return (
     <AdminSection eyebrow="Calendar" title="Schedule" summary={scheduleSummary} {...section}>
-      <div className="admin-table-wrap">
+      <AdminNotice error={saveError} />
+      {busy && <p role="status">Updating schedule…</p>}
+      <div className="admin-table-wrap" role="region" aria-label="Season schedule" tabIndex={0}>
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Round</th>
-              <th>Date</th>
-              <th className="table-name-cell">Track</th>
-              <th>Laps</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th scope="col">Round</th>
+              <th scope="col">Date</th>
+              <th scope="col" className="table-name-cell">Track</th>
+              <th scope="col">Laps</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -472,19 +434,20 @@ function ScheduleEditor({
                     <td>
                       {hasResults && (
                         <>
-                          <button type="button" onClick={() => setViewEventId(item.id)}>
+                          <button type="button" disabled={busy} aria-expanded={viewEventId === item.id} onClick={event => openRace(item.id, event.currentTarget)}>
                             Edit Race
                           </button>{' '}
                           <button
                             className="admin-action--danger"
                             type="button"
-                            onClick={() => void deleteResults(item.id)}
+                            disabled={busy}
+                            onClick={() => void runSave(() => deleteResults(item.id))}
                           >
                             Delete Results
                           </button>{' '}
                         </>
                       )}
-                      <button type="button" onClick={() => void remove(item.id)}>
+                      <button type="button" className="admin-action--danger" disabled={busy} onClick={() => void runSave(() => remove(item))}>
                         Remove
                       </button>
                     </td>
@@ -505,7 +468,8 @@ function ScheduleEditor({
           event={seasonEvents.find((item) => item.id === viewEventId)!}
           rows={state.results[viewEventId]}
           refresh={refresh}
-          close={() => setViewEventId('')}
+          title={raceTitle}
+          close={closeRace}
         />
       ) : null}
       <h3>{seasonEvents.some((item) => item.id === event.id) ? 'Edit event' : 'Add event'}</h3>
@@ -547,8 +511,8 @@ function ScheduleEditor({
       <button
         className="button"
         type="button"
-        disabled={!event.date || !event.track || !event.laps}
-        onClick={() => void save()}
+        disabled={busy || !event.date || !event.track || !event.laps}
+        onClick={() => void runSave(save)}
       >
         Save event
       </button>
@@ -564,15 +528,16 @@ function ResultsImporter({
 }: {
   state: IndyAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: IndyAdminState) => Promise<void>
 } & AdminSectionControl) {
   const [preview, setPreview] = useState<IndyImportPreview | null>(null)
   const [rawJson, setRawJson] = useState<unknown>(null)
   const [filename, setFilename] = useState('')
   const [eventId, setEventId] = useState('')
-  const [viewId, setViewId] = useState('')
+  const { viewId, title: raceTitle, openRace, closeRace } = useRaceReview()
   const [source, setSource] = useState<ImportSource | null>(null)
-  const [error, setError] = useState('')
+  const { busy, runSave, saveError } = useAdminSave()
+  const { reading, fileError, readFile, fileInput, clearFile } = useResultFile()
   const events = state.schedule.filter((item) => item.seasonId === seasonId)
   const publishedSeasons = state.seasons
     .filter((season) => season.id === seasonId)
@@ -591,23 +556,23 @@ function ResultsImporter({
   const publishedCount = publishedSeasons.reduce((total, group) => total + group.events.length, 0)
   const lastImport = state.imports.filter((item) => item.seasonId === seasonId).at(-1)
   const lastImportedEvent = events.find((item) => item.id === lastImport?.eventId)
-  const read = async (file?: File) => {
-    if (!file) return
-    try {
-      const payload: unknown = JSON.parse(await file.text())
-      setRawJson(payload)
-      setPreview(parseIndycarResultJson(payload))
-      setFilename(file.name)
-      setError('')
-    } catch (reason) {
-      setRawJson(null)
-      setPreview(null)
-      setError(reason instanceof Error ? reason.message : 'Could not read that JSON file.')
-    }
+
+  function resetPreview() {
+    setPreview(null)
+    setRawJson(null)
+    setFilename('')
+    setEventId('')
+  }
+  function showPreview(payload: unknown, name: string) {
+    setPreview(parseIndycarResultJson(payload))
+    setRawJson(payload)
+    setFilename(name)
   }
   const publish = async () => {
     if (!preview || !eventId) return
-    await mutateIndyAdmin({
+    const target = events.find(event => event.id === eventId)
+    if (target?.status === 'completed' && !confirm('Replace the published results for ' + target.track + '?')) return
+    const updated = await mutateIndyAdmin({
       action: 'publishResults',
       seasonId,
       eventId,
@@ -615,11 +580,11 @@ function ResultsImporter({
       rawJson,
       filename,
     })
-    setPreview(null)
-    setRawJson(null)
-    setFilename('')
-    setEventId('')
-    await refresh('Race results published and standings recalculated.')
+    resetPreview()
+    clearFile()
+    if (viewId === eventId) closeRace()
+    setSource(null)
+    await refresh('Race results published and standings recalculated.', updated)
   }
   return (
     <AdminSection
@@ -636,13 +601,17 @@ function ResultsImporter({
         Race results JSON
         <input
           type="file"
+          ref={fileInput}
           accept="application/json,.json"
-          onChange={(event) => void read(event.target.files?.[0])}
+          disabled={reading || busy}
+          onChange={(event) => void readFile(event.currentTarget, resetPreview, showPreview)}
         />
       </label>
-      {error && <p className="admin-notice admin-notice--error">{error}</p>}
+      {reading && <p role="status">Reading race results…</p>}
+      <AdminNotice error={fileError || saveError} />
       {preview && (
         <div className="import-preview">
+          <p>{filename}</p>
           <div className="import-preview__summary">
             <div>
               <strong>{preview.track}</strong>
@@ -652,7 +621,7 @@ function ResultsImporter({
             </div>
             <label>
               Scheduled event
-              <select value={eventId} onChange={(event) => setEventId(event.target.value)}>
+              <select disabled={busy} value={eventId} onChange={(event) => setEventId(event.target.value)}>
                 <option value="">Select event…</option>
                 {events.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -667,17 +636,17 @@ function ResultsImporter({
               {warning}
             </p>
           ))}
-          <div className="admin-table-wrap">
+          <div className="admin-table-wrap" role="region" aria-label="Import preview" tabIndex={0}>
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Pos</th>
-                  <th className="table-name-cell">Driver</th>
-                  <th>Start</th>
-                  <th>Laps</th>
-                  <th>Led</th>
-                  <th>Inc</th>
-                  <th>Status</th>
+                  <th scope="col">Pos</th>
+                  <th scope="col" className="table-name-cell">Driver</th>
+                  <th scope="col">Start</th>
+                  <th scope="col">Laps</th>
+                  <th scope="col">Led</th>
+                  <th scope="col">Inc</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -698,10 +667,10 @@ function ResultsImporter({
           <button
             className="button"
             type="button"
-            disabled={!eventId}
-            onClick={() => void publish()}
+            disabled={!eventId || busy}
+            onClick={() => void runSave(publish)}
           >
-            Publish race results
+            {busy ? 'Working…' : 'Publish race results'}
           </button>
         </div>
       )}
@@ -729,28 +698,30 @@ function ResultsImporter({
           <div key={season.id}>
             <h4>{season.name}</h4>
             {publishedEvents.map((item) => (
-              <p key={item.id}>
+              <p className="admin-published-race" key={item.id}>
                 <strong>
                   Round {item.round}: {item.track}
                 </strong>{' '}
-                <button type="button" onClick={() => setViewId(item.id)}>
+                <button className="button button--secondary button--compact" type="button" disabled={busy} aria-expanded={viewId === item.id} onClick={event => openRace(item.id, event.currentTarget)}>
                   Edit Race
                 </button>{' '}
-                {state.imports.find((entry) => entry.eventId === item.id) ? <button type="button" onClick={async () => setSource(await loadIndyImportSource(state.imports.find((entry) => entry.eventId === item.id)!, state))}>View Original JSON</button> : null}{' '}
+                {state.imports.find((entry) => entry.eventId === item.id) ? <button className="button button--secondary button--compact" type="button" disabled={busy} onClick={() => void runSave(async () => setSource(await loadIndyImportSource(state.imports.find((entry) => entry.eventId === item.id)!, state)))}>View Original JSON</button> : null}{' '}
                 <button
-                  className="admin-action--danger"
+                  className="button button--danger button--compact"
                   type="button"
-                  onClick={async () => {
+                  disabled={busy}
+                  onClick={() => void runSave(async () => {
                     if (
                       !confirm(
                         'Delete the published results for this race? The scheduled event will remain.',
                       )
                     )
                       return
-                    await mutateIndyAdmin({ action: 'deleteResults', eventId: item.id })
-                    if (viewId === item.id) setViewId('')
-                    await refresh('Race results deleted. The event is scheduled again.')
-                  }}
+                    const updated = await mutateIndyAdmin({ action: 'deleteResults', eventId: item.id })
+                    if (viewId === item.id) closeRace()
+                    setSource(null)
+                    await refresh('Race results deleted. The event is scheduled again.', updated)
+                  })}
                 >
                   Delete Results
                 </button>
@@ -763,10 +734,12 @@ function ResultsImporter({
       )}
       {viewId && state.results[viewId]?.length ? (
         <RaceEditor
+          key={viewId}
           event={state.schedule.find((item) => item.id === viewId)!}
           rows={state.results[viewId]}
           refresh={refresh}
-          close={() => setViewId('')}
+          title={raceTitle}
+          close={closeRace}
         />
       ) : null}
       {source ? <ImportSourceViewer source={source} close={() => setSource(null)} /> : null}
@@ -787,9 +760,9 @@ export function IndycarAdminPage() {
   const [state, setState] = useState<IndyAdminState | null>(null)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
-  const refresh = async (message = '') => {
+  const refresh = async (message = '', savedState?: IndyAdminState) => {
     try {
-      setState(await loadIndyAdmin())
+      setState(savedState?.seasons ? savedState : await loadIndyAdmin())
       setError('')
       setSaved(message)
     } catch (reason) {
@@ -818,15 +791,7 @@ export function IndycarAdminPage() {
     [state, searchParams],
   )
   if (tool && !indycarAdminTools.some((item) => item.path === tool)) return <Navigate to="/admin/indycar" replace />
-  if (!state)
-    return (
-      <section className="admin-dashboard">
-        <div className="container">
-          <p>Loading IndyCar administration…</p>
-          <AdminNotice error={error} saved="" />
-        </div>
-      </section>
-    )
+  if (!state) return <AdminLoadState league="IndyCar" error={error} retry={() => { setError(''); void refresh() }} />
   return (
     <section className="admin-dashboard">
       <div className="container">
@@ -844,7 +809,7 @@ export function IndycarAdminPage() {
           <label>Season<select value={selectedSeason?.id ?? ''} onChange={(event) => setSearchParams({ season: event.target.value })}>{state.seasons.map((season) => <option key={season.id} value={season.id}>{season.name} ({season.status})</option>)}</select></label>
         </div> : null}
         {!tool && <LeagueStatusSwitch league="indycar" />}
-        {!tool ? <p className="admin-dashboard__intro">Choose a management area. Each tool now has its own focused workspace.</p> : null}
+        {!tool ? <p className="admin-dashboard__intro">Choose a tool to manage this league.</p> : null}
         <LeagueAdminNav basePath="/admin/indycar" leagueName="IndyCar" tools={indycarAdminTools} activeTool={tool} />
         <AdminNotice error={error} saved={saved} />
         {!tool && selectedSeason ? <section className="admin-card admin-card--standalone"><header className="admin-card__standalone-heading"><small>Season overview</small><h2>{selectedSeason.name}</h2></header><div className="admin-season-metrics">
@@ -898,15 +863,14 @@ export function AdminPage() {
           <Link className="admin-module" to="/admin/cup">
             <span>Cup Series</span>
             <strong>Manage Cup Series</strong>
-            <p>Edit, preview, publish, and restore the Cup Series sporting code.</p>
+            <p>Sync seasons, manage the schedule and penalties, and publish the sporting code.</p>
             <span className="admin-module__action">Open management →</span>
           </Link>
           <Link className="admin-module" to="/admin/gt">
             <span>GT League</span>
             <strong>Manage GT League</strong>
             <p>
-              Sporting code, multiclass assignments, teams, class scoring, schedule, race imports,
-              results, and standings.
+              Classes, teams, points, schedules, results, stewarding, sporting code, and Discord announcements.
             </p>
             <span className="admin-module__action">Open management →</span>
           </Link>

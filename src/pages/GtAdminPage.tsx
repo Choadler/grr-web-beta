@@ -1,3 +1,6 @@
+import { useRaceReview } from '../components/admin/useRaceReview'
+import { useResultFile } from '../components/admin/useResultFile'
+import { AdminSection as Section, AdminLoadState, AdminNotice, type AdminSectionControl as Control } from '../components/admin/AdminSection'
 import { useAdminSave } from '../components/admin/useAdminSave'
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
@@ -39,40 +42,6 @@ function CarInput({ value, onChange }: { value: string; onChange: (value: string
     <datalist id={listId}>{gtCarNames.map((car) => <option value={car} key={car} />)}</datalist>
   </>
 }
-type Control = { open?: boolean; onToggle?: (open: boolean) => void; standalone?: boolean }
-function Section({
-  title,
-  eyebrow,
-  summary,
-  open,
-  onToggle,
-  standalone,
-  children,
-}: { title: string; eyebrow: string; summary?: string; children: React.ReactNode } & Control) {
-  if (standalone) return <section className="admin-card admin-card--standalone">
-    <header className="admin-card__standalone-heading"><small>{eyebrow}</small><h2>{title}</h2>{summary ? <p>{summary}</p> : null}</header>
-    <div className="admin-card__content">{children}</div>
-  </section>
-  return (
-    <details
-      className="admin-card admin-card--collapsible"
-      open={open}
-      onToggle={(event) => onToggle?.(event.currentTarget.open)}
-    >
-      <summary>
-        <span>
-          <small>{eyebrow}</small>
-          <strong>{title}</strong>
-          {!open && summary && <span className="admin-card__summary">{summary}</span>}
-        </span>
-        <span className="admin-card__toggle" aria-hidden="true">
-          Open
-        </span>
-      </summary>
-      <div className="admin-card__content">{children}</div>
-    </details>
-  )
-}
 const newSeason = (): GtSeason => ({
   id: id(),
   name: 'GT League Season 1',
@@ -90,7 +59,7 @@ function SeasonEditor({
   seasonId,
   refresh,
   ...control
-}: { state: GtAdminState; seasonId?: string; refresh: (message?: string) => Promise<void> } & Control) {
+}: { state: GtAdminState; seasonId?: string; refresh: (message?: string, savedState?: GtAdminState) => Promise<void> } & Control) {
   const [season, setSeason] = useState(
     state.seasons.find((item) => item.id === seasonId) ?? state.seasons.find((item) => item.status === 'active') ?? state.seasons[0] ?? newSeason(),
   )
@@ -99,15 +68,15 @@ function SeasonEditor({
   const isNew = !state.seasons.some((item) => item.id === season.id)
   const { busy, saveError, runSave } = useAdminSave()
   const save = () => runSave(async () => {
-    await mutateGtAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
-    await refresh('GT season saved.')
+    const updated = await mutateGtAdmin({ action: 'saveSeason', season, copyFrom: isNew ? copyFrom : '', copy })
+    await refresh('GT season saved.', updated)
   })
   const activate = (item: GtSeason) => {
     if (!confirm(`Set ${item.name} as the active public GT season?`)) return
     void runSave(async () => {
-      await mutateGtAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
+      const updated = await mutateGtAdmin({ action: 'saveSeason', season: { ...item, status: 'active' } })
       setSeason({ ...item, status: 'active' })
-      await refresh(`${item.name} is now the active GT season.`)
+      await refresh(`${item.name} is now the active GT season.`, updated)
     })
   }
   return (
@@ -128,10 +97,10 @@ function SeasonEditor({
         </button>
       </div>
       {state.seasons.length ? <div className="admin-table-wrap" role="region" aria-label="GT seasons" tabIndex={0}><table className="admin-table admin-season-list">
-        <thead><tr><th className="table-name-cell">Season</th><th>Status</th><th>Race Time</th><th>Actions</th></tr></thead>
+        <thead><tr><th scope="col" className="table-name-cell">Season</th><th scope="col">Status</th><th scope="col">Race Time</th><th scope="col">Actions</th></tr></thead>
         <tbody>{state.seasons.map((item) => <tr className={!isNew && item.id === season.id ? 'is-selected' : undefined} key={item.id}>
           <td className="table-name-cell"><strong>{item.name}</strong></td><td><span className={`admin-season-status admin-season-status--${item.status}`}>{item.status}</span></td><td>{item.raceTime} · {item.timezone}</td>
-          <td><div className="admin-season-list__actions"><button type="button" onClick={() => { setSeason(item); setCopyFrom('') }}>Edit</button><button className="button button--compact" type="button" disabled={busy || item.status === 'active'} onClick={() => void activate(item)}>{item.status === 'active' ? 'Active Season' : 'Set Active'}</button></div></td>
+          <td><div className="admin-season-list__actions"><button type="button" disabled={busy} onClick={() => { setSeason(item); setCopyFrom('') }}>Edit</button><button className="button button--compact" type="button" disabled={busy || item.status === 'active'} onClick={() => void activate(item)}>{item.status === 'active' ? 'Active Season' : 'Set Active'}</button></div></td>
         </tr>)}</tbody>
       </table></div> : <p className="admin-notice">No GT seasons have been created yet. Create the first season to get started.</p>}
       <h3 className="admin-season-editor-title">{isNew ? 'Create New Season' : `Edit ${season.name}`}</h3>
@@ -224,8 +193,9 @@ function PointsEditor({
 }: {
   state: GtAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: GtAdminState) => Promise<void>
 } & Control) {
+  const { busy, runSave, saveError } = useAdminSave()
   const [format, setFormat] = useState<GtRaceFormat>('standard')
   const [config, setConfig] = useState<GtPointsConfig>(
     state.points[seasonId]?.[format] ?? structuredClone(defaultGtPoints),
@@ -237,9 +207,12 @@ function PointsEditor({
       summary="Standard and endurance tables apply to future and unofficial races. Official races retain their race-day points table."
       {...control}
     >
+      <AdminNotice error={saveError} />
+      {busy && <p role="status">Updating points…</p>}
       <label>
         Race format
         <select
+          disabled={busy}
           value={format}
           onChange={(event) => {
             const next = event.target.value as GtRaceFormat
@@ -319,12 +292,13 @@ function PointsEditor({
       <button
         className="button"
         type="button"
-        onClick={async () => {
-          await mutateGtAdmin({ action: 'savePoints', seasonId, format, points: config })
-          await refresh(`${format === 'standard' ? 'Standard' : 'Endurance'} points saved.`)
-        }}
+        disabled={busy}
+        onClick={() => void runSave(async () => {
+          const updated = await mutateGtAdmin({ action: 'savePoints', seasonId, format, points: config })
+          await refresh(`${format === 'standard' ? 'Standard' : 'Endurance'} points saved.`, updated)
+        })}
       >
-        Save points table
+        {busy ? 'Saving…' : 'Save points table'}
       </button>
     </Section>
   )
@@ -451,6 +425,7 @@ function AssignmentsEditor({
     car: '',
   })
   const rows = state.assignments.filter((entry) => entry.seasonId === seasonId)
+  const { busy, runSave, saveError } = useAdminSave()
   const [newItem, setNewItem] = useState(blank())
   const existingClass = rows.find(
     (row) => row.customerId === newItem.customerId && row.active !== false,
@@ -469,6 +444,7 @@ function AssignmentsEditor({
   const cars = [...new Set(rows.map((row) => row.car).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b),
   )
+  const activeCar = cars.includes(carFilter) ? carFilter : 'all'
   const visibleRows = rows
     .filter((row) => {
       const query = search.trim().toLowerCase()
@@ -480,7 +456,7 @@ function AssignmentsEditor({
       return (
         matchesSearch &&
         (classFilter === 'all' || row.classKey === classFilter) &&
-        (carFilter === 'all' || row.car === carFilter)
+        (activeCar === 'all' || row.car === activeCar)
       )
     })
     .sort((left, right) => {
@@ -577,18 +553,20 @@ function AssignmentsEditor({
         Use Change class on an active assignment to set the class for new imports. Published
         results, points, and stats stay with the class the driver raced in.
       </p>
+      <AdminNotice error={saveError} />
+      {busy && <p role="status">Updating roster…</p>}
       <details>
         <summary>Add a new driver</summary>
         {editFields(newItem, setNewItem)}
         <button
           className="button"
           type="button"
-          disabled={!newItem.customerId || !newItem.driver || !newItem.classKey || requiresClassChange}
-          onClick={async () => {
-            await mutateGtAdmin({ action: 'saveAssignment', assignment: newItem })
+          disabled={busy || savingAssignment || !newItem.customerId || !newItem.driver || !newItem.classKey || requiresClassChange}
+          onClick={() => void runSave(async () => {
+            const updated = await mutateGtAdmin({ action: 'saveAssignment', assignment: newItem })
             setNewItem(blank())
-            await refresh('Driver assignment saved.')
-          }}
+            await refresh('Driver assignment saved.', updated)
+          })}
         >
           Add driver
         </button>
@@ -617,7 +595,7 @@ function AssignmentsEditor({
         </label>
         <label>
           Car
-          <select value={carFilter} onChange={(event) => setCarFilter(event.target.value)}>
+          <select value={activeCar} onChange={(event) => setCarFilter(event.target.value)}>
             <option value="all">All cars</option>
             {cars.map((car) => (
               <option key={car} value={car}>
@@ -627,38 +605,39 @@ function AssignmentsEditor({
           </select>
         </label>
       </div>
-      <p>
-        {visibleRows.length} of {rows.length} drivers shown
-      </p>
+      <p role="status">{visibleRows.length} of {rows.length} drivers shown</p>
+      {(search || activeCar !== 'all' || classFilter !== 'all') && <button className="button button--compact button--secondary" type="button"
+        onClick={() => { setSearch(''); setCarFilter('all'); setClassFilter('all') }}>Clear filters</button>}
       <div className="admin-table-wrap" role="region" aria-label="Driver assignments" tabIndex={0}>
         <table className="admin-table">
           <thead>
             <tr>
-              <th className="table-name-cell">
+              <th scope="col" className="table-name-cell" aria-sort={sort === 'driver' ? (descending ? 'descending' : 'ascending') : undefined}>
                 <button type="button" onClick={() => changeSort('driver')}>
                   Driver {sort === 'driver' ? (descending ? '▼' : '▲') : ''}
                 </button>
               </th>
-              <th>ID</th>
-              <th>
+              <th scope="col">ID</th>
+              <th scope="col" aria-sort={sort === 'classKey' ? (descending ? 'descending' : 'ascending') : undefined}>
                 <button type="button" onClick={() => changeSort('classKey')}>
                   Class {sort === 'classKey' ? (descending ? '▼' : '▲') : ''}
                 </button>
               </th>
-              <th>
+              <th scope="col" aria-sort={sort === 'team' ? (descending ? 'descending' : 'ascending') : undefined}>
                 <button type="button" onClick={() => changeSort('team')}>
                   Team {sort === 'team' ? (descending ? '▼' : '▲') : ''}
                 </button>
               </th>
-              <th>
+              <th scope="col" aria-sort={sort === 'car' ? (descending ? 'descending' : 'ascending') : undefined}>
                 <button type="button" onClick={() => changeSort('car')}>
                   Car {sort === 'car' ? (descending ? '▼' : '▲') : ''}
                 </button>
               </th>
-              <th>Actions</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
+            {!visibleRows.length && <tr><td colSpan={6}>{rows.length ? 'No drivers match the current filters.' : 'No drivers assigned yet.'}</td></tr>}
             {visibleRows.map((row) => (
               <Fragment key={`${row.customerId}:${row.classKey}:${row.driver}`}>
                 <tr>
@@ -675,7 +654,7 @@ function AssignmentsEditor({
                       <>
                         <button
                           type="button"
-                          disabled={savingAssignment}
+                          disabled={busy || savingAssignment}
                           onClick={() => {
                             setAssignmentError('')
                             if (!changingClass && editing?.customerId === row.customerId && editingClass === row.classKey) {
@@ -692,7 +671,7 @@ function AssignmentsEditor({
                         </button>{' '}
                         <button
                           type="button"
-                          disabled={savingAssignment}
+                          disabled={busy || savingAssignment}
                           onClick={() => {
                             setAssignmentError('')
                             setEditing({ ...row })
@@ -707,16 +686,17 @@ function AssignmentsEditor({
                     <button
                       type="button"
                       className="admin-action--danger"
-                      onClick={async () => {
+                      disabled={busy || savingAssignment}
+                      onClick={() => void runSave(async () => {
                         if (!confirm(`Remove ${row.driver}'s class assignment?`)) return
-                        await mutateGtAdmin({
+                        const updated = await mutateGtAdmin({
                           action: 'deleteAssignment',
                           seasonId,
                           customerId: row.customerId,
                           classKey: row.classKey,
                         })
-                        await refresh('Assignment removed.')
-                      }}
+                        await refresh('Assignment removed.', updated)
+                      })}
                     >
                       Remove
                     </button>
@@ -730,7 +710,7 @@ function AssignmentsEditor({
                         <button
                           className="button"
                           type="button"
-                          disabled={savingAssignment || !editing.driver || (changingClass && editingClass === editing.classKey)}
+                          disabled={busy || savingAssignment || !editing.driver || (changingClass && editingClass === editing.classKey)}
                           onClick={async () => {
                             setSavingAssignment(true)
                             setAssignmentError('')
@@ -761,7 +741,7 @@ function AssignmentsEditor({
                         >
                           {savingAssignment ? 'Saving…' : changingClass ? 'Save class change' : 'Save changes'}
                         </button>
-                        <button type="button" disabled={savingAssignment} onClick={() => { setEditing(null); setEditingClass(null) }}>
+                        <button type="button" disabled={busy || savingAssignment} onClick={() => { setEditing(null); setEditingClass(null) }}>
                           Cancel
                         </button>
                       </div>
@@ -786,7 +766,7 @@ function TeamsEditor({
 }: {
   state: GtAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: GtAdminState) => Promise<void>
 } & Control) {
   const seasonClasses = gtClassesForSeason(state, seasonId)
   const drivers = state.assignments
@@ -802,6 +782,7 @@ function TeamsEditor({
     memberIds: [],
     memberNames: [],
   })
+  const { busy, runSave, saveError } = useAdminSave()
   const [team, setTeam] = useState(blank())
   const [search, setSearch] = useState('')
   const [showAllClasses, setShowAllClasses] = useState(false)
@@ -839,6 +820,8 @@ function TeamsEditor({
       summary={`${teams.length} team${teams.length === 1 ? '' : 's'}`}
       {...control}
     >
+      <AdminNotice error={saveError} />
+      {busy && <p role="status">Updating teams…</p>}
       <div className="admin-team-workspace">
         <aside className="admin-team-sidebar" aria-label="GT teams">
           <div className="admin-team-sidebar__heading">
@@ -851,6 +834,8 @@ function TeamsEditor({
           <div className="admin-team-tabs">
         <button
           type="button"
+          disabled={busy}
+          aria-pressed={!teams.some((item) => item.id === team.id)}
           className={!teams.some((item) => item.id === team.id) ? 'is-active' : ''}
           onClick={() => setTeam(blank())}
         >
@@ -859,6 +844,8 @@ function TeamsEditor({
         {teams.map((item) => (
           <button
             type="button"
+            disabled={busy}
+            aria-pressed={team.id === item.id}
             className={team.id === item.id ? 'is-active' : ''}
             key={item.id}
             onClick={() => setTeam({ ...item })}
@@ -1004,18 +991,18 @@ function TeamsEditor({
         <button
           className="button"
           type="button"
-          disabled={!team.classKey || !team.name || !team.memberNames.length}
-          onClick={async () => {
+          disabled={busy || !team.classKey || !team.name || !team.memberNames.length}
+          onClick={() => void runSave(async () => {
             const savedTeam = {
               ...team,
               memberIds: team.memberNames.map(
                 (name) => drivers.find((driver) => driver.driver === name)?.customerId ?? 0,
               ),
             }
-            await mutateGtAdmin({ action: 'saveTeam', team: savedTeam })
+            const updated = await mutateGtAdmin({ action: 'saveTeam', team: savedTeam })
             setTeam(blank())
-            await refresh('GT team saved and team standings updated.')
-          }}
+            await refresh('GT team saved and team standings updated.', updated)
+          })}
         >
           {teams.some((item) => item.id === team.id) ? 'Save changes' : 'Create team'}
         </button>
@@ -1028,12 +1015,13 @@ function TeamsEditor({
           <button
             type="button"
             className="admin-action--danger"
-            onClick={async () => {
+            disabled={busy}
+            onClick={() => void runSave(async () => {
               if (!confirm(`Delete ${team.name}?`)) return
-              await mutateGtAdmin({ action: 'deleteTeam', teamId: team.id })
+              const updated = await mutateGtAdmin({ action: 'deleteTeam', teamId: team.id })
               setTeam(blank())
-              await refresh('GT team deleted.')
-            }}
+              await refresh('GT team deleted.', updated)
+            })}
           >
             Delete team
           </button>
@@ -1042,15 +1030,15 @@ function TeamsEditor({
       </div>
         </div>
       </div>
-      <div className="admin-table-wrap admin-team-table">
+      <div className="admin-table-wrap admin-team-table" role="region" aria-label="Season teams" tabIndex={0}>
         <table className="admin-table">
           <thead>
             <tr>
-              <th className="table-name-cell">Team</th>
-              <th>Class</th>
-              <th>Car</th>
-              <th>Drivers</th>
-              <th>Actions</th>
+              <th scope="col" className="table-name-cell">Team</th>
+              <th scope="col">Class</th>
+              <th scope="col">Car</th>
+              <th scope="col">Drivers</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -1068,12 +1056,13 @@ function TeamsEditor({
                     <button
                       type="button"
                       className="admin-action--danger"
-                      onClick={async () => {
+                      disabled={busy}
+                      onClick={() => void runSave(async () => {
                         if (!confirm(`Delete ${row.name}?`)) return
-                        await mutateGtAdmin({ action: 'deleteTeam', teamId: row.id })
+                        const updated = await mutateGtAdmin({ action: 'deleteTeam', teamId: row.id })
                         if (team.id === row.id) setTeam(blank())
-                        await refresh('GT team deleted.')
-                      }}
+                        await refresh('GT team deleted.', updated)
+                      })}
                     >
                       Delete
                     </button>
@@ -1100,7 +1089,7 @@ function ScheduleEditor({
 }: {
   state: GtAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: GtAdminState) => Promise<void>
 } & Control) {
   const seasonClasses = gtClassesForSeason(state, seasonId)
   const rows = state.schedule
@@ -1117,9 +1106,10 @@ function ScheduleEditor({
     status: 'scheduled',
   })
   const [event, setEvent] = useState(blank())
-  const [viewId, setViewId] = useState('')
+  const currentEvent = rows.find(row => row.id === event.id)
+  const { viewId, title: raceTitle, openRace, closeRace } = useRaceReview()
   const [logoEventId, setLogoEventId] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const { busy, runSave, saveError } = useAdminSave()
   const completed = rows.filter((item) => item.status === 'completed').length
   const standard = rows.filter((item) => item.format === 'standard').length
   const endurance = rows.filter((item) => item.format === 'endurance').length
@@ -1130,22 +1120,24 @@ function ScheduleEditor({
       summary={`${completed} completed · ${rows.length - completed} scheduled · ${standard} standard · ${endurance} endurance · ${rows.length} total`}
       {...control}
     >
-      {deleteError && <p className="admin-notice admin-notice--error" role="alert">{deleteError}</p>}
+      <AdminNotice error={saveError} />
+      {busy && <p role="status">Updating schedule…</p>}
       <h3>Race schedule</h3>
-      <div className="admin-table-wrap">
+      <div className="admin-table-wrap" role="region" aria-label="Season schedule" tabIndex={0}>
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Round</th>
-              <th>Date</th>
-              <th className="table-name-cell">Track</th>
-              <th>Format</th>
-              <th>Laps</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th scope="col">Round</th>
+              <th scope="col">Date</th>
+              <th scope="col" className="table-name-cell">Track</th>
+              <th scope="col">Format</th>
+              <th scope="col">Laps</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
+            {!rows.length && <tr><td colSpan={7}>No scheduled events yet.</td></tr>}
             {rows.map((row) => (
               <Fragment key={row.id}>
               <tr>
@@ -1155,14 +1147,15 @@ function ScheduleEditor({
                 <td>
                   <select
                     aria-label={`Race format for round ${row.round}`}
+                    disabled={busy || Number(row.official) === 1 || row.id === event.id}
                     value={row.format}
-                    onChange={async (change) => {
-                      await mutateGtAdmin({
+                    onChange={(change) => void runSave(async () => {
+                      const updated = await mutateGtAdmin({
                         action: 'saveEvent',
                         event: { ...row, format: change.target.value as GtRaceFormat },
                       })
-                      await refresh(`Round ${row.round} format updated.`)
-                    }}
+                      await refresh(`Round ${row.round} format updated.`, updated)
+                    })}
                   >
                     <option value="standard">Standard</option>
                     <option value="endurance">Endurance</option>
@@ -1171,30 +1164,25 @@ function ScheduleEditor({
                 <td>{row.laps}</td>
                 <td>{row.status}</td>
                 <td>
-                  <button type="button" onClick={() => setEvent(row)}>Edit schedule</button>{' '}
+                  <button type="button" disabled={busy} onClick={() => setEvent(row)}>Edit schedule</button>{' '}
                   <button type="button" disabled={Boolean(logoEventId)} onClick={() => setLogoEventId(row.id)}>
                     {row.logoId ? 'Manage logo' : 'Add logo'}
                   </button>{' '}
                   {state.results[row.id]?.length ? (
                     <>
-                      <button type="button" onClick={() => setViewId(row.id)}>
+                      <button type="button" disabled={busy} aria-expanded={viewId === row.id} onClick={event => openRace(row.id, event.currentTarget)}>
                         Edit Race
                       </button>{' '}
                       <button
                         className="admin-action--danger"
                         type="button"
-                        disabled={Number(row.official) === 1}
-                        onClick={async () => {
+                        disabled={busy || Number(row.official) === 1}
+                        onClick={() => void runSave(async () => {
                           if (!confirm('Delete these GT race results and their current adjustment projection? All stewarding decisions and appeals will be retained and reapplied automatically when you reimport the race JSON.')) return
-                          setDeleteError('')
-                          try {
-                            await mutateGtAdmin({ action: 'deleteResults', eventId: row.id })
-                            if (viewId === row.id) setViewId('')
-                            await refresh('GT results cleared. Stewarding decisions were preserved and will be reapplied when you reimport the JSON.')
-                          } catch (reason) {
-                            setDeleteError(reason instanceof Error ? reason.message : 'Could not delete GT race results.')
-                          }
-                        }}
+                          const updated = await mutateGtAdmin({ action: 'deleteResults', eventId: row.id })
+                          if (viewId === row.id) closeRace()
+                          await refresh('GT results cleared. Stewarding decisions were preserved and will be reapplied when you reimport the JSON.', updated)
+                        })}
                       >
                         {Number(row.official) === 1 ? 'Reopen in Stewarding first' : 'Delete Results'}
                       </button>{' '}
@@ -1202,11 +1190,16 @@ function ScheduleEditor({
                   ) : null}
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!confirm('Remove this event?')) return
-                      await mutateGtAdmin({ action: 'deleteEvent', eventId: row.id })
-                      await refresh('Event removed.')
-                    }}
+                    disabled={busy || Number(row.official) === 1}
+                    className="admin-action--danger"
+                    onClick={() => void runSave(async () => {
+                      if (!confirm(`Remove round ${row.round} at ${row.track}? This permanently removes the event and its imports and results.`)) return
+                      const updated = await mutateGtAdmin({ action: 'deleteEvent', eventId: row.id })
+                      if (event.id === row.id) setEvent(blank())
+                      if (viewId === row.id) closeRace()
+                      if (logoEventId === row.id) setLogoEventId('')
+                      await refresh('Event removed.', updated)
+                    })}
                   >
                     Remove
                   </button>
@@ -1220,7 +1213,7 @@ function ScheduleEditor({
           </tbody>
         </table>
       </div>
-      <h3>{rows.some((row) => row.id === event.id) ? 'Edit event' : 'Add event'}</h3>
+      <h3>{currentEvent ? 'Edit event' : 'Add event'}</h3>
       <div className="admin-form-grid">
         <label>
           Round
@@ -1242,6 +1235,7 @@ function ScheduleEditor({
         <label>
           Race format
           <select
+            disabled={Number(currentEvent?.official) === 1}
             value={event.format}
             onChange={(e) => setEvent({ ...event, format: e.target.value as GtRaceFormat })}
           >
@@ -1276,21 +1270,30 @@ function ScheduleEditor({
       <button
         className="button"
         type="button"
-        disabled={!event.date || !event.track || !event.laps}
-        onClick={async () => {
-          await mutateGtAdmin({ action: 'saveEvent', event })
+        disabled={busy || !event.date || !event.track || !event.laps}
+        onClick={() => void runSave(async () => {
+          // Result deletion can update the row while this form is open.
+          // Keep only schedule fields from the draft, including unsaved track edits.
+          const { round, date, format, track, trackConfig, laps } = event
+          const schedule = currentEvent
+            ? { ...currentEvent, round, date, format, track, trackConfig, laps }
+            : event
+          const updated = await mutateGtAdmin({ action: 'saveEvent', event: schedule })
           setEvent(blank())
-          await refresh('GT schedule updated.')
-        }}
+          await refresh('GT schedule updated.', updated)
+        })}
       >
         Save event
       </button>
+      {currentEvent && <button className="button button--secondary" type="button" disabled={busy} onClick={() => setEvent(blank())}>Cancel edit</button>}
       {viewId && state.results[viewId]?.length ? (
         <RaceEditor
+          key={viewId}
           event={rows.find((item) => item.id === viewId)!}
           rows={state.results[viewId]}
           refresh={refresh}
-          close={() => setViewId('')}
+          title={raceTitle}
+          close={closeRace}
           classes={state.classes[seasonId] ?? seasonClasses}
         />
       ) : null}
@@ -1299,6 +1302,7 @@ function ScheduleEditor({
 }
 
 function RaceEditor({
+  title,
   event,
   rows,
   refresh,
@@ -1307,20 +1311,20 @@ function RaceEditor({
 }: {
   event: GtScheduledEvent
   rows: GtManagedResult[]
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: GtAdminState) => Promise<void>
   close: () => void
+  title: React.RefObject<HTMLHeadingElement | null>
   classes: { key: GtClassKey; label: string; retired?: boolean }[]
 }) {
   const [results, setResults] = useState(() =>
     [...rows].sort((left, right) => left.overallPosition - right.overallPosition),
   )
   const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [saveError, setSaveError] = useState('')
+  const { busy, runSave, saveError } = useAdminSave()
   const editLocked = Number(event.official) === 1 || Boolean(event.hasStewardingAdjustments)
 
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= results.length || from === to) return
+    if (busy || editLocked || to < 0 || to >= results.length || from === to) return
     setResults((current) => {
       const reordered = [...current]
       const [moved] = reordered.splice(from, 1)
@@ -1329,55 +1333,52 @@ function RaceEditor({
     })
   }
 
-  const save = async () => {
-    setBusy(true)
-    setSaveError('')
-    try {
-      await mutateGtAdmin({ action: 'saveResults', eventId: event.id, results })
-      await refresh('GT race order, class assignments, penalties, and points were updated.')
-      close()
-    } catch (reason) {
-      setSaveError(reason instanceof Error ? reason.message : 'Could not save GT race results.')
-    } finally {
-      setBusy(false)
-    }
-  }
+
+  const save = () => runSave(async () => {
+    if (editLocked) return
+    const updated = await mutateGtAdmin({ action: 'saveResults', eventId: event.id, results })
+    await refresh('GT race order, class assignments, penalties, and points were updated.', updated)
+    close()
+  })
   return (
     <div className="admin-race-editor">
       <div className="admin-race-editor__heading">
-        <h3>
+        <h3 ref={title} tabIndex={-1}>
           Edit Round {event.round}: {event.track}
         </h3>
-        <button type="button" onClick={close}>
+        <button className="button button--compact button--secondary" type="button" disabled={busy} onClick={close}>
           Close
         </button>
       </div>
-      <p>
-        Drag drivers into overall finishing order, use the move buttons for keyboard control, and
-        adjust class, team, or penalty values before rescoring. Each GT class is still positioned
-        and scored independently.
-      </p>
-      {editLocked && <p className="admin-notice admin-notice--error" role="alert">This classification has active stewarding decisions. Edit it in <a href="/admin/gt/stewarding">GT Stewarding</a> to preserve those decisions, or delete and reimport the JSON to rebuild the classification.</p>}
+
+      {editLocked ? <p className="admin-notice" role="status">
+        {Number(event.official) === 1 ? 'This race is official. Reopen it in ' : 'This race has active stewarding decisions. Review them in '}
+        <Link to={'/admin/gt/stewarding?' + new URLSearchParams({ season: event.seasonId })}>GT Stewarding</Link>.
+        {Number(event.official) !== 1 && ' Reimport corrected JSON to preserve the decisions.'}
+      </p> : <p>
+        Drag drivers into overall finishing order or use the move buttons. Adjust class, team, or
+        penalty values before rescoring. Each GT class is positioned and scored independently.
+      </p>}
       {saveError && <p className="admin-notice admin-notice--error" role="alert">{saveError}</p>}
-      <div className="admin-table-wrap">
+      <div className="admin-table-wrap" role="region" aria-label="Race classification editor" tabIndex={0}>
         <table className="admin-table admin-results-editor">
           <thead>
             <tr>
-              <th>Order</th>
-              <th>Overall</th>
-              <th className="table-name-cell">Driver</th>
-              <th>Class</th>
-              <th>Start</th>
-              <th>Team</th>
-              <th>Penalty</th>
-              <th>Current total</th>
+              <th scope="col">Order</th>
+              <th scope="col">Overall</th>
+              <th scope="col" className="table-name-cell">Driver</th>
+              <th scope="col">Class</th>
+              <th scope="col">Start</th>
+              <th scope="col">Team</th>
+              <th scope="col">Penalty</th>
+              <th scope="col">Current total</th>
             </tr>
           </thead>
           <tbody>
             {results.map((row, index) => (
               <tr
                 key={row.id ?? row.customerId ?? row.driver}
-                draggable
+                draggable={!busy && !editLocked}
                 onDragStart={() => setDragIndex(index)}
                 onDragOver={(dragEvent) => dragEvent.preventDefault()}
                 onDrop={() => {
@@ -1393,7 +1394,7 @@ function RaceEditor({
                   <button
                     type="button"
                     aria-label={`Move ${row.driver} up`}
-                    disabled={index === 0}
+                    disabled={busy || editLocked || index === 0}
                     onClick={() => move(index, index - 1)}
                   >
                     &uarr;
@@ -1401,7 +1402,7 @@ function RaceEditor({
                   <button
                     type="button"
                     aria-label={`Move ${row.driver} down`}
-                    disabled={index === results.length - 1}
+                    disabled={busy || editLocked || index === results.length - 1}
                     onClick={() => move(index, index + 1)}
                   >
                     &darr;
@@ -1411,8 +1412,9 @@ function RaceEditor({
                 <td className="table-name-cell">{row.driver}</td>
                 <td>
                   <select
+                    aria-label={'Class for ' + row.driver}
                     value={row.classKey}
-                    disabled={editLocked}
+                    disabled={busy || editLocked}
                     onChange={(event) =>
                       setResults(
                         results.map((item, itemIndex) =>
@@ -1433,8 +1435,9 @@ function RaceEditor({
                 <td>{row.start}</td>
                 <td>
                   <input
+                    aria-label={'Team for ' + row.driver}
                     value={row.team}
-                    disabled={editLocked}
+                    disabled={busy || editLocked}
                     onChange={(event) =>
                       setResults(
                         results.map((item, itemIndex) =>
@@ -1448,8 +1451,9 @@ function RaceEditor({
                   <input
                     type="number"
                     min="0"
+                    aria-label={'Penalty points for ' + row.driver}
                     value={row.penalty}
-                    disabled={editLocked}
+                    disabled={busy || editLocked}
                     onChange={(event) =>
                       setResults(
                         results.map((item, itemIndex) =>
@@ -1487,7 +1491,7 @@ function Importer({
 }: {
   state: GtAdminState
   seasonId: string
-  refresh: (message?: string) => Promise<void>
+  refresh: (message?: string, savedState?: GtAdminState) => Promise<void>
 } & Control) {
   const seasonClasses = gtClassesForSeason(state, seasonId)
   const [preview, setPreview] = useState<GtImportPreview | null>(null)
@@ -1495,12 +1499,15 @@ function Importer({
   const [rawJson, setRawJson] = useState<unknown>(null)
   const [filename, setFilename] = useState('')
   const [eventId, setEventId] = useState('')
-  const [viewId, setViewId] = useState('')
+  const { viewId, title: raceTitle, openRace, closeRace } = useRaceReview()
   const [source, setSource] = useState<ImportSource | null>(null)
+  const { reading, fileError, readFile, fileInput, clearFile } = useResultFile()
+  const { busy, runSave, saveError } = useAdminSave()
   const [publishError, setPublishError] = useState('')
   const [publishing, setPublishing] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deletingEventId, setDeletingEventId] = useState('')
+  const pending = busy || publishing || Boolean(deletingEventId) || reading
   const [rosterMismatch, setRosterMismatch] = useState(false)
   const events = state.schedule.filter((item) => item.seasonId === seasonId)
   const unassigned = drivers.filter((item) => !item.classKey).length
@@ -1510,13 +1517,22 @@ function Importer({
   const newDrivers = drivers.filter(
     (driver) => driver.customerId && driver.classKey && !rosterIds.has(driver.customerId),
   )
-  const read = async (file?: File) => {
-    if (!file) return
-    const payload: unknown = JSON.parse(await file.text())
+
+  function resetPreview() {
+    setRawJson(null)
+    setPreview(null)
+    setPublishError('')
+    setFilename('')
+    setEventId('')
+    setDrivers([])
+    setRosterMismatch(false)
+  }
+  function showPreview(payload: unknown, name: string) {
     const parsed = parseGtResultJson(payload)
+    if (!parsed.drivers.length) throw new Error('The race results did not contain any driver names.')
     setRawJson(payload)
     setPreview(parsed)
-    setFilename(file.name)
+    setFilename(name)
     const activeAssignments = state.assignments.filter(
       (item) => item.seasonId === seasonId && item.active !== false,
     )
@@ -1560,19 +1576,26 @@ function Importer({
       summary={`${events.filter((item) => item.status === 'completed').length} published`}
       {...control}
     >
+      <p>Review the iRacing results and assign the correct event before publishing. The original JSON is retained for auditing.</p>
       <label className="json-drop" id="gt-import-json">
         Race results JSON
         <input
           type="file"
+          ref={fileInput}
           accept="application/json,.json"
-          onChange={(event) => void read(event.target.files?.[0])}
+          disabled={pending}
+          onChange={(event) => void readFile(event.currentTarget, resetPreview, showPreview)}
         />
       </label>
+      {reading && <p role="status">Reading race results…</p>}
+      {busy && <p role="status">Updating race data…</p>}
+      <AdminNotice error={fileError || saveError} />
       {preview && (
         <div className="import-preview">
+          <p>{filename}</p>
+          {preview.warnings.map(warning => <p key={warning} className="admin-notice">{warning}</p>)}
           {publishError && <p className="admin-notice admin-notice--error" role="alert">{publishError}</p>}
-          {deleteError && <p className="admin-notice admin-notice--error" role="alert">{deleteError}</p>}
-          {rosterMismatch && <div className="admin-notice admin-notice--error" role="alert"><p>The JSON car assignments differ from the active driver roster. Public race results use active roster cars, so update those assignments before publishing.</p><ul>{drivers.filter(driver => state.assignments.some(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId && item.car && driver.car && normalizeGtDriverName(item.car) !== normalizeGtDriverName(driver.car))).map(driver => <li key={driver.customerId}>{driver.driver}: roster “{state.assignments.find(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId)?.car}”, JSON “{driver.car}”</li>)}</ul><button type="button" onClick={async () => { const assignments = drivers.flatMap(driver => { const current = state.assignments.find(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId); return current && driver.customerId && current.car !== driver.car ? [{ seasonId, customerId: driver.customerId, driver: driver.driver, classKey: current.classKey, team: current.team, car: driver.car }] : [] }); if (assignments.length) { await mutateGtAdmin({ action: 'saveAssignments', assignments }); await refresh(`${assignments.length} roster car assignment${assignments.length === 1 ? '' : 's'} updated from the race JSON.`); } setRosterMismatch(false) }}>Update roster cars from JSON</button></div>}
+          {rosterMismatch && <div className="admin-notice admin-notice--error" role="alert"><p>The JSON car assignments differ from the active driver roster. Public race results use active roster cars, so update those assignments before publishing.</p><ul>{drivers.filter(driver => state.assignments.some(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId && item.car && driver.car && normalizeGtDriverName(item.car) !== normalizeGtDriverName(driver.car))).map(driver => <li key={driver.customerId}>{driver.driver}: roster “{state.assignments.find(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId)?.car}”, JSON “{driver.car}”</li>)}</ul><button type="button" disabled={pending} onClick={() => void runSave(async () => { const assignments = drivers.flatMap(driver => { const current = state.assignments.find(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId); return current && driver.customerId && current.car !== driver.car ? [{ seasonId, customerId: driver.customerId, driver: driver.driver, classKey: current.classKey, team: current.team, car: driver.car }] : [] }); if (assignments.length) { const updated = await mutateGtAdmin({ action: 'saveAssignments', assignments }); await refresh(`${assignments.length} roster car assignment${assignments.length === 1 ? '' : 's'} updated from the race JSON.`, updated); } setRosterMismatch(false) })}>Update roster cars from JSON</button></div>}
           <p>Class changes for existing roster drivers apply to this race only.</p>
           <div className="import-preview__summary">
             <strong>
@@ -1580,7 +1603,7 @@ function Importer({
             </strong>
             <label>
               Scheduled event
-              <select value={eventId} onChange={(event) => setEventId(event.target.value)}>
+              <select disabled={pending} value={eventId} onChange={(event) => setEventId(event.target.value)}>
                 <option value="">Select event…</option>
                 {events.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -1596,16 +1619,16 @@ function Importer({
               before publishing.
             </p>
           )}
-          <div className="admin-table-wrap">
+          <div className="admin-table-wrap" role="region" aria-label="Import preview" tabIndex={0}>
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Overall</th>
-                  <th className="table-name-cell">Driver</th>
-                  <th>ID</th>
-                  <th>GRR Class</th>
-                  <th>Team</th>
-                  <th>Car</th>
+                  <th scope="col">Overall</th>
+                  <th scope="col" className="table-name-cell">Driver</th>
+                  <th scope="col">ID</th>
+                  <th scope="col">GRR Class</th>
+                  <th scope="col">Team</th>
+                  <th scope="col">Car</th>
                 </tr>
               </thead>
               <tbody>
@@ -1616,6 +1639,8 @@ function Importer({
                     <td>{driver.customerId ?? '—'}</td>
                     <td>
                       <select
+                        aria-label={'Class for ' + driver.driver}
+                        disabled={pending}
                         value={driver.classKey}
                         onChange={(event) =>
                           setDrivers(
@@ -1637,6 +1662,8 @@ function Importer({
                     </td>
                     <td>
                       <input
+                        aria-label={'Team for ' + driver.driver}
+                        disabled={pending}
                         value={driver.team}
                         onChange={(event) =>
                           setDrivers(
@@ -1657,8 +1684,8 @@ function Importer({
             <button
               className="button button--secondary"
               type="button"
-              disabled={!newDrivers.length}
-              onClick={async () => {
+              disabled={pending || !newDrivers.length}
+              onClick={() => void runSave(async () => {
                 const assignments = newDrivers.map((driver) => ({
                   seasonId,
                   customerId: driver.customerId!,
@@ -1667,23 +1694,25 @@ function Importer({
                   team: driver.team,
                   car: driver.car,
                 }))
-                await mutateGtAdmin({ action: 'saveAssignments', assignments })
+                const updated = await mutateGtAdmin({ action: 'saveAssignments', assignments })
                 await refresh(
-                  `${assignments.length} class assignment${assignments.length === 1 ? '' : 's'} saved.`,
+                  `${assignments.length} class assignment${assignments.length === 1 ? '' : 's'} saved.`, updated,
                 )
-              }}
+              })}
             >
               Save New Drivers
             </button>
             <button
               className="button"
               type="button"
-              disabled={!eventId || unassigned > 0 || rosterMismatch || publishing}
+              disabled={!eventId || unassigned > 0 || rosterMismatch || pending}
               onClick={async () => {
+                const target = events.find(event => event.id === eventId)
+                if (target?.status === 'completed' && !confirm('Replace the published results for ' + target.track + '?')) return
                 setPublishing(true)
                 setPublishError('')
                 try {
-                  await mutateGtAdmin({
+                  const updated = await mutateGtAdmin({
                     action: 'publishResults',
                     seasonId,
                     eventId,
@@ -1692,10 +1721,11 @@ function Importer({
                     rawJson,
                     filename,
                   })
-                  setPreview(null)
-                  setDrivers([])
-                  setEventId('')
-                  await refresh('GT race published. All class standings were recalculated.')
+                  resetPreview()
+                  clearFile()
+                  if (viewId === eventId) closeRace()
+                  setSource(null)
+                  await refresh('GT race published. All class standings were recalculated.', updated)
                 } catch (reason) {
                   setPublishError(reason instanceof Error ? reason.message : 'Could not publish GT race results.')
                 } finally {
@@ -1709,31 +1739,33 @@ function Importer({
         </div>
       )}
       <h3>Published races</h3>
+      {!events.some(item => item.status === 'completed') && <p>No published races yet.</p>}
       {deleteError && <p className="admin-notice admin-notice--error" role="alert">{deleteError}</p>}
       {events
         .filter((item) => item.status === 'completed')
         .map((item) => (
-          <p key={item.id}>
+          <p className="admin-published-race" key={item.id}>
             <strong>
               Round {item.round}: {item.track}
             </strong>{' '}
-            {item.official != null && <span>{item.official ? 'Official' : 'Unofficial'} · </span>}
-            <button type="button" onClick={() => setViewId(item.id)}>
+            {item.official != null && <span>{item.official ? 'Official' : 'Unofficial'}</span>}
+            <button className="button button--secondary button--compact" type="button" disabled={pending} aria-expanded={viewId === item.id} onClick={event => openRace(item.id, event.currentTarget)}>
               Edit Race
             </button>{' '}
-            {state.imports.find((entry) => entry.eventId === item.id) ? <button type="button" onClick={async () => setSource(await loadGtImportSource(state.imports.find((entry) => entry.eventId === item.id)!, state))}>View Original JSON</button> : null}{' '}
+            {state.imports.find((entry) => entry.eventId === item.id) ? <button className="button button--secondary button--compact" type="button" disabled={pending} onClick={() => void runSave(async () => setSource(await loadGtImportSource(state.imports.find((entry) => entry.eventId === item.id)!, state)))}>View Original JSON</button> : null}{' '}
             <button
-              className="admin-action--danger"
+              className="button button--danger button--compact"
               type="button"
-              disabled={Number(item.official) === 1 || deletingEventId === item.id}
+              disabled={Number(item.official) === 1 || pending}
               onClick={async () => {
                 if (!confirm('Delete these GT race results and their current adjustment projection? All stewarding decisions and appeals will be retained and reapplied automatically when you reimport the race JSON.')) return
                 setDeleteError('')
                 setDeletingEventId(item.id)
                 try {
-                  await mutateGtAdmin({ action: 'deleteResults', eventId: item.id })
-                  setViewId('')
-                  await refresh('GT results cleared. Stewarding decisions were preserved and will be reapplied when you reimport the JSON.')
+                  const updated = await mutateGtAdmin({ action: 'deleteResults', eventId: item.id })
+                  if (viewId === item.id) closeRace()
+                  setSource(null)
+                  await refresh('GT results cleared. Stewarding decisions were preserved and will be reapplied when you reimport the JSON.', updated)
                 } catch (reason) {
                   setDeleteError(reason instanceof Error ? reason.message : 'Could not delete GT race results.')
                 } finally {
@@ -1747,10 +1779,12 @@ function Importer({
         ))}
       {viewId && state.results[viewId]?.length ? (
         <RaceEditor
+          key={viewId}
           event={events.find((item) => item.id === viewId)!}
           rows={state.results[viewId]}
           refresh={refresh}
-          close={() => setViewId('')}
+          title={raceTitle}
+          close={closeRace}
           classes={state.classes[seasonId] ?? seasonClasses}
         />
       ) : null}
@@ -1768,7 +1802,7 @@ const gtAdminTools: LeagueAdminTool[] = [
   { path: 'points', eyebrow: 'Scoring', title: 'Points', description: 'Configure standard and endurance race points and bonuses.' },
   { path: 'schedule', eyebrow: 'Calendar', title: 'Schedule', description: 'Create, reorder, update, and remove scheduled events.' },
   { path: 'results', eyebrow: 'Race control', title: 'Race Results', description: 'Import iRacing results, review classes, penalties, and scoring.' },
-  { path: 'stewarding', eyebrow: 'Race control', title: 'GT Stewarting', description: 'Review decisions, penalties and official race classifications.' },
+  { path: 'stewarding', eyebrow: 'Race control', title: 'GT Stewarding', description: 'Review decisions, penalties and official race classifications.' },
   { path: 'discord-announcements', eyebrow: 'Discord', title: 'Discord Announcements', description: 'Post official results and standings, and review delivery history.' },
 ]
 
@@ -1780,7 +1814,7 @@ export function GtAdminPage() {
   const [error, setError] = useState('')
   const refresh = async (message = '', savedState?: GtAdminState) => {
     try {
-      setState(savedState ? prepareGtAdminState(savedState) : await loadGtAdmin())
+      setState(savedState?.seasons ? prepareGtAdminState(savedState) : await loadGtAdmin())
       setNotice(message)
       setError('')
     } catch (reason) {
@@ -1806,15 +1840,7 @@ export function GtAdminPage() {
     [state, searchParams],
   )
   if (tool && !gtAdminTools.some((item) => item.path === tool)) return <Navigate to="/admin/gt" replace />
-  if (!state)
-    return (
-      <section className="admin-dashboard">
-        <div className="container">
-          <p>Loading GT administration…</p>
-          {error && <p className="admin-notice admin-notice--error">{error}</p>}
-        </div>
-      </section>
-    )
+  if (!state) return <AdminLoadState league="GT" error={error} retry={() => { setError(''); void refresh() }} />
   return (
     <section className="admin-dashboard">
       <div className="container">
@@ -1831,10 +1857,9 @@ export function GtAdminPage() {
           <div><span>GT League</span><strong>{selectedSeason?.name}</strong>{selectedSeason ? <em>{selectedSeason.status}</em> : null}</div>
           <label>Season<select value={selectedSeason?.id ?? ''} onChange={(event) => setSearchParams({ season: event.target.value })}>{state.seasons.map((season) => <option key={season.id} value={season.id}>{season.name} ({season.status})</option>)}</select></label>
         </div> : null}
-        {!tool ? <p className="admin-dashboard__intro">Choose a management area. Each tool now has its own focused workspace.</p> : null}
+        {!tool ? <p className="admin-dashboard__intro">Choose a tool to manage this league.</p> : null}
         <LeagueAdminNav basePath="/admin/gt" leagueName="GT League" tools={gtAdminTools} activeTool={tool} />
-        {notice && <p className="admin-notice admin-notice--success">{notice}</p>}
-        {error && <p className="admin-notice admin-notice--error">{error}</p>}
+        <AdminNotice error={error} saved={notice} />
         {!tool && selectedSeason ? <section className="admin-card admin-card--standalone"><header className="admin-card__standalone-heading"><small>Season overview</small><h2>{selectedSeason.name}</h2></header><div className="admin-season-metrics">
           <div><strong>{state.assignments.filter((item) => item.seasonId === selectedSeason.id && item.active !== false).length}</strong><span>Drivers</span></div>
           <div><strong>{state.teams.filter((item) => item.seasonId === selectedSeason.id).length}</strong><span>Teams</span></div>

@@ -126,13 +126,19 @@ export function SportingCodeAdmin({ league }: { league: SportingCodeLeague }) {
   const [document, setDocument] = useState<SportingCodeDocument>(defaultDocument)
   const [published, setPublished] = useState<SportingCodeDocument | null>(null)
   const [revisions, setRevisions] = useState<Awaited<ReturnType<typeof loadSportingCodeAdmin>>['revisions']>([])
+  const [loaded, setLoaded] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [saved, setSaved] = useState(defaultDocument)
   const [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
   const applyState = useCallback((state: Awaited<ReturnType<typeof loadSportingCodeAdmin>>) => {
-    setDocument(state.draft ?? state.published ?? defaultDocument)
+    const next = state.draft ?? state.published ?? defaultDocument
+    setDocument(next)
+    setSaved(next)
+    setLoaded(true)
     setPublished(state.published)
     setRevisions(state.revisions)
   }, [defaultDocument])
@@ -142,12 +148,21 @@ export function SportingCodeAdmin({ league }: { league: SportingCodeLeague }) {
     loadSportingCodeAdmin(league).then((state) => {
       if (active) applyState(state)
     }).catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : 'Could not load the editor.')
+      if (active) setError(reason instanceof Error && !(reason instanceof SyntaxError || reason instanceof TypeError) ? reason.message : 'Could not load the current draft. Check your admin session.')
     })
     return () => { active = false }
-  }, [applyState, league])
+  }, [applyState, league, attempt])
+
+  const dirty = document !== saved
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   const run = async (action: 'saveDraft' | 'publish' | 'restoreRevision', revisionId?: number) => {
+    if (!loaded || busy) return
     const validation = validateSportingCodeDocument(document)
     if (action !== 'restoreRevision' && validation) {
       setError(validation)
@@ -196,13 +211,16 @@ export function SportingCodeAdmin({ league }: { league: SportingCodeLeague }) {
       <div><p className="eyebrow">Published rules</p><h2>{leagueName} Sporting Code</h2></div>
       <a className="button button--secondary" href={league === 'cup' ? '/pages/cup-series-sporting-code' : '/pages/gt-rules'} target="_blank" rel="noreferrer">View public page</a>
     </div>
+    {!loaded ? error ? <div className="admin-notice admin-notice--error" role="alert">{error}{' '}
+      <button className="button button--secondary" type="button" onClick={() => { setError(''); setAttempt(value => value + 1) }}>Try again</button>
+    </div> : <p role="status">Loading the current draft…</p> : <>
     <p>Edit each top-level section below. Section numbers update automatically when sections are reordered.</p>
-    {notice && <p className="admin-notice admin-notice--success">{notice}</p>}
-    {error && <p className="admin-notice admin-notice--error">{error}</p>}
+    {(busy || dirty || notice) && <p className="admin-notice" role="status">{busy ? 'Updating sporting code…' : dirty ? 'Unsaved changes' : notice}</p>}
+    {error && <p className="admin-notice admin-notice--error" role="alert">{error}</p>}
     <div className="sporting-admin__toolbar">
-      <button className="button button--secondary" type="button" onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button>
-      <button className="button button--secondary" type="button" onClick={add}>Add section</button>
-      <button className="button button--secondary" type="button" onClick={() => {
+      <button className="button button--secondary" type="button" aria-pressed={preview} onClick={() => setPreview(!preview)}>{preview ? 'Close preview' : 'Preview draft'}</button>
+      <button className="button button--secondary" type="button" disabled={busy} onClick={add}>Add section</button>
+      <button className="button button--secondary" type="button" disabled={busy} onClick={() => {
         if (window.confirm('Discard unsaved edits and reset this draft?')) setDocument(published ?? defaultDocument)
       }}>Reset draft</button>
       <button className="button button--secondary" disabled={busy} type="button" onClick={() => run('saveDraft')}>Save draft</button>
@@ -211,7 +229,7 @@ export function SportingCodeAdmin({ league }: { league: SportingCodeLeague }) {
       }}>Publish</button>
     </div>
     {preview && <div className="sporting-admin__preview sporting-code" dangerouslySetInnerHTML={{ __html: sportingCodeHtml(document) }} />}
-    <div className="sporting-admin__sections">
+    <div className="sporting-admin__sections" inert={busy}>
       {document.sections.map((section, index) => <details className="sporting-admin__section" key={section.id} open={index === 0}>
         <summary><strong>{index + 1}. {section.title}</strong><span>Edit</span></summary>
         <label>Section title<input value={section.title} onChange={(event) => updateSection(index, 'title', event.target.value)} /></label>
@@ -226,6 +244,7 @@ export function SportingCodeAdmin({ league }: { league: SportingCodeLeague }) {
         </div>
       </details>)}
     </div>
-    {revisions.length > 0 && <div className="sporting-admin__history"><h3>Published history</h3>{revisions.map((revision) => <div key={revision.id}><span>{new Date(revision.publishedAt).toLocaleString()} · {revision.publishedBy}</span><button type="button" disabled={busy} onClick={() => run('restoreRevision', revision.id)}>Restore to draft</button></div>)}</div>}
+    {revisions.length > 0 && <div className="sporting-admin__history"><h3>Published history</h3>{revisions.map((revision) => <div key={revision.id}><span>{new Date(revision.publishedAt).toLocaleString()} · {revision.publishedBy}</span><button type="button" disabled={busy} onClick={() => { if (window.confirm('Replace the current draft with this revision?')) void run('restoreRevision', revision.id) }}>Restore to draft</button></div>)}</div>}
+    </>}
   </section>
 }

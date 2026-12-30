@@ -1,3 +1,4 @@
+import { columnAlignment } from '../../services/tablePresentation'
 import type { ReactNode } from 'react'
 
 export function DataTable({
@@ -26,7 +27,7 @@ export function DataTable({
         <thead>
           <tr>
             {columns.map((column, index) => (
-              <th key={column} data-column={columnKeys?.[index]} scope="col" aria-sort={sortedColumn?.index === index ? sortedColumn.direction : undefined}
+              <th key={column} data-column={columnKeys?.[index]} data-align={columnAlignment(columnKeys?.[index])} scope="col" aria-sort={sortedColumn?.index === index ? sortedColumn.direction : undefined}
                 className={index === stickyColumn ? 'table-name-cell' : undefined}>
                 {header ? header(column) : column}
               </th>
