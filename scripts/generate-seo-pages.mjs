@@ -30,6 +30,8 @@ function breadcrumbs(route) {
     ? { name: 'GT League', path: '/pages/gt-league' }
     : route.path.includes('/indycar')
       ? { name: 'IndyCar', path: '/pages/indycar' }
+      : route.path.startsWith('/grrx-rally')
+        ? { name: 'GRRx Rally', path: '/grrx-rally' }
       : route.path.includes('/cup') || route.path === '/pages/grr-cup-series' || route.path === '/pages/broadcast'
         ? { name: 'Cup Series', path: '/pages/grr-cup-series' }
         : null

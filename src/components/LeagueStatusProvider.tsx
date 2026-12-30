@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { adminFetch } from '../services/adminSession'
 import { LeagueStatusContext, type LeagueKey, type LeagueStatuses } from '../services/leagueStatus'
 
-const initialStatuses: LeagueStatuses = { indycar: false }
+const initialStatuses: LeagueStatuses = { indycar: false, 'grrx-rally': true }
 const storageKey = 'grr-league-status'
 const adminEndpoint = '/admin/api/league-status'
 

@@ -5,7 +5,7 @@ import { bulkCalendarFilename, calendarFilename, googleCalendarUrl, icsCalendar,
 
 type HistoryView = 'all' | 'upcoming' | 'completed'
 type BulkScope = 'upcoming' | 'all'
-const seriesLabels: Record<'all' | ScheduleSeries, string> = { all: 'All GRR series', cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar' }
+const seriesLabels: Record<'all' | ScheduleSeries, string> = { all: 'All GRR series', cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally' }
 const seriesOptions = Object.entries(seriesLabels) as ['all' | ScheduleSeries, string][]
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const currentMonth = () => validMonth(null)

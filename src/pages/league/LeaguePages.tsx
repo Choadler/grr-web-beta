@@ -9,7 +9,7 @@ import { CupSportingCode } from '../../components/league/CupSportingCode'
 import { GtSportingCode } from '../../components/league/GtSportingCode'
 import { LiveDataTable, type LiveColumn } from '../../components/league/LiveDataTable'
 import { RaceResultsExplorer } from '../../components/league/RaceResultsExplorer'
-import { useLeagueStatus, type LeagueKey } from '../../services/leagueStatus'
+import { useLeagueStatus } from '../../services/leagueStatus'
 import { LeagueCountdown } from '../../components/league/LeagueCountdown'
 import { LeaguePhotoRails } from '../../components/league/LeaguePhotoRails'
 import { LeagueOverview } from '../../components/league/LeagueOverview'
@@ -71,6 +71,7 @@ const leagueConfig = {
     loader: indySchedule,
   },
 } as const
+type LeaguePageKey = keyof typeof leagueConfig
 const cupOverviewStandings = [{ loader: cupStandings }]
 const indyOverviewStandings = [{ loader: indyStandings }]
 
@@ -115,7 +116,7 @@ function PageShell({
   tight = false,
   children,
 }: {
-  league: LeagueKey
+  league: LeaguePageKey
   title: string
   eyebrow?: string
   compact?: boolean
@@ -288,7 +289,7 @@ export function IndySportingCodePage() {
 }
 
 type DataPageProps = {
-  league: LeagueKey
+  league: LeaguePageKey
   title: string
   eyebrow?: string
   columns: LiveColumn[]

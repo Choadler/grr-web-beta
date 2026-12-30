@@ -32,6 +32,7 @@ const resultUrl = (series: ComparisonSeries) =>
     cup: '/pages/cup-latest-race-results',
     gt: '/pages/gt-race-results',
     indycar: '/pages/indycar-results',
+    'grrx-rally': '/grrx-rally/results',
   })[series]
 
 function d1CupSeries(payload: unknown): ComparisonDataset {
@@ -57,7 +58,7 @@ function d1CupSeries(payload: unknown): ComparisonDataset {
   return { seasons, races }
 }
 
-function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset {
+function d1Series(payload: unknown, series: 'gt' | 'indycar' | 'grrx-rally'): ComparisonDataset {
   const source = record(record(payload)[series])
   const seasons: ComparisonSeason[] = list(source.seasons).map((item) => {
     const season = record(item)
@@ -78,7 +79,7 @@ function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset
       .map((row): ComparisonResult => {
         const customerId = text(row.customerId)
         const name = displayName(row.driver)
-        const sourceDriverId = customerId || `name:${canonicalDriverName(name)}`
+        const sourceDriverId = text(row.driverKey) || customerId || `name:${canonicalDriverName(name)}`
         const classFinish = series === 'gt' ? number(row.classPosition) : undefined
         const overallFinish = series === 'gt' ? number(row.overallPosition) : undefined
         return {
@@ -92,10 +93,16 @@ function d1Series(payload: unknown, series: 'gt' | 'indycar'): ComparisonDataset
           start: number(row.start),
           points: number(row.points),
           lapsLed: number(row.lapsLed),
-          pole: bool(row.pole) || (series !== 'gt' && number(row.start) === 1),
-          fastestLap: bool(row.fastestLap),
+          pole: series === 'grrx-rally' ? number(row.poles) > 0 : bool(row.pole) || number(row.start) === 1,
+          poles: series === 'grrx-rally' ? number(row.poles) : undefined,
+          fastestLap: bool(row.fastestLap) || number(row.fastestLaps) > 0,
+          fastestLaps: series === 'grrx-rally' ? number(row.fastestLaps) : undefined,
           status: text(row.status),
           className: series === 'gt' ? text(row.classLabel) || classLabel(row.classKey) : undefined,
+          featureStarts: series === 'grrx-rally' ? number(row.featureStarts) : undefined,
+          featureWins: series === 'grrx-rally' ? number(row.featureWins) : undefined,
+          heatStarts: series === 'grrx-rally' ? number(row.heatStarts) : undefined,
+          heatWins: series === 'grrx-rally' ? number(row.heatWins) : undefined,
         }
       })
     const date = text(race.date)
@@ -124,8 +131,9 @@ export async function loadDriverComparisonData(signal: AbortSignal): Promise<Com
   const cupData = d1CupSeries(history)
   const gtData = d1Series(history, 'gt')
   const indyData = d1Series(history, 'indycar')
+  const rallyData = d1Series(history, 'grrx-rally')
   return reconcileVerifiedDriverAliases({
-    seasons: [...cupData.seasons, ...gtData.seasons, ...indyData.seasons],
-    races: [...cupData.races, ...gtData.races, ...indyData.races],
+    seasons: [...cupData.seasons, ...gtData.seasons, ...indyData.seasons, ...rallyData.seasons],
+    races: [...cupData.races, ...gtData.races, ...indyData.races, ...rallyData.races],
   })
 }

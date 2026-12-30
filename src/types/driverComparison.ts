@@ -1,4 +1,4 @@
-export type ComparisonSeries = 'cup' | 'gt' | 'indycar'
+export type ComparisonSeries = 'cup' | 'gt' | 'indycar' | 'grrx-rally'
 
 export type ComparisonSeason = {
   key: string
@@ -24,8 +24,14 @@ export type ComparisonResult = {
   lapsLed?: number
   pole?: boolean
   fastestLap?: boolean
+  fastestLaps?: number
+  poles?: number
   status?: string
   className?: string
+  featureStarts?: number
+  featureWins?: number
+  heatStarts?: number
+  heatWins?: number
 }
 
 export type ComparisonRace = {
@@ -70,6 +76,10 @@ export type DriverStats = {
   worstFinish: number | null
   averageStart: number | null
   lapsLed: number
+  featureStarts: number
+  featureWins: number
+  heatStarts: number
+  heatWins: number
 }
 
 export type SharedRace = {

@@ -16,12 +16,13 @@ import type {
 } from '../types/driverComparison'
 import { shareDriverComparisonImage } from '../utils/driverComparisonExport'
 
-const seriesLabels = { all: 'All GRR', cup: 'Cup', gt: 'GT', indycar: 'IndyCar' } as const
+const seriesLabels = { all: 'All GRR', cup: 'Cup', gt: 'GT', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally' } as const
 const comparisonLeagueLabels = {
   all: 'All GRR comparison',
   cup: 'Cup Series comparison',
   gt: 'GT League comparison',
   indycar: 'IndyCar comparison',
+  'grrx-rally': 'GRRx Rally comparison',
 } as const
 const fmt = (value: number | null) => (value === null ? '—' : value.toFixed(1).replace(/\.0$/, ''))
 const place = (value: number) => `P${value}`
@@ -164,15 +165,15 @@ function StatRows({ left, right, cup }: { left: DriverStats; right: DriverStats;
   )
 }
 
-const historyStats = (stats: DriverStats, cup: boolean) => [
+const historyStats = (stats: DriverStats, cup: boolean, rally = false) => [
   ['Starts', stats.starts], ['Wins', stats.wins], ['Podiums', stats.podiums], ['Top 5s', stats.top5],
   ['Top 10s', stats.top10], ['Poles', stats.poles], ['Fastest Laps', stats.fastestLaps],
-  ...(cup ? [['Stage Wins', stats.stageWins]] : []), ['Avg Finish', fmt(stats.averageFinish)],
+  ...(cup ? [['Stage Wins', stats.stageWins]] : []), ...(rally ? [['Feature Starts', stats.featureStarts], ['Feature Wins', stats.featureWins], ['Heat Starts', stats.heatStarts], ['Heat Wins', stats.heatWins]] : []), ['Avg Finish', fmt(stats.averageFinish)],
   ['Best Finish', stats.bestFinish ? place(stats.bestFinish) : '—'], ['Avg Start', fmt(stats.averageStart)],
   ['Laps Led', stats.lapsLed],
 ] as Array<[string, string | number]>
 
-function DriverHistoryView({ history, cup }: { history: ReturnType<typeof calculateDriverHistory>; cup: boolean }) {
+function DriverHistoryView({ history, cup, rally = false }: { history: ReturnType<typeof calculateDriverHistory>; cup: boolean; rally?: boolean }) {
   const [activeStat, setActiveStat] = useState('starts')
   const statFilters = [
     { key: 'starts', label: 'Starts', value: history.stats.starts, matches: () => true },
@@ -183,6 +184,7 @@ function DriverHistoryView({ history, cup }: { history: ReturnType<typeof calcul
     { key: 'poles', label: 'Poles', value: history.stats.poles, matches: (item: typeof history.races[number]) => Boolean(item.result.pole || item.result.start === 1) },
     { key: 'fastest', label: 'Fastest Laps', value: history.stats.fastestLaps, matches: (item: typeof history.races[number]) => Boolean(item.result.fastestLap) },
     ...(cup ? [{ key: 'stageWins', label: 'Stage Wins', value: history.stats.stageWins, matches: (item: typeof history.races[number]) => (item.result.stageWins ?? 0) > 0 }] : []),
+    ...(rally ? [{ key: 'featureWins', label: 'Feature Wins', value: history.stats.featureWins, matches: (item: typeof history.races[number]) => (item.result.featureWins ?? 0) > 0 }, { key: 'heatWins', label: 'Heat Wins', value: history.stats.heatWins, matches: (item: typeof history.races[number]) => (item.result.heatWins ?? 0) > 0 }] : []),
     { key: 'averageFinish', label: 'Avg Finish', value: fmt(history.stats.averageFinish), matches: () => true },
     { key: 'bestFinish', label: 'Best Finish', value: history.stats.bestFinish ? place(history.stats.bestFinish) : '—', matches: (item: typeof history.races[number]) => item.result.finish === history.stats.bestFinish },
     { key: 'averageStart', label: 'Avg Start', value: fmt(history.stats.averageStart), matches: () => true },
@@ -219,7 +221,7 @@ function MultiDriverComparison({ dataset, drivers, series, season }: { dataset: 
   const pairs = drivers.flatMap((left, index) => drivers.slice(index + 1).map((right) => calculateDriverComparison(dataset, left, right, { series, season })))
   const cup = series === 'cup' || histories.some((history) => history.stats.stageWins > 0)
   return <>
-    <section className="comparison-panel multi-comparison-overview"><p className="eyebrow">Career / filtered statistics</p><h2>{drivers.length}-Driver Comparison</h2><div className="multi-driver-grid">{histories.map((history) => <article key={history.driver.key}><h3><DriverProfileLink name={history.driver.name} /></h3>{historyStats(history.stats, cup).map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</article>)}</div></section>
+    <section className="comparison-panel multi-comparison-overview"><p className="eyebrow">Career / filtered statistics</p><h2>{drivers.length}-Driver Comparison</h2><div className="multi-driver-grid">{histories.map((history) => <article key={history.driver.key}><h3><DriverProfileLink name={history.driver.name} /></h3>{historyStats(history.stats, cup, series === 'grrx-rally').map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</article>)}</div></section>
     <section className="comparison-panel"><p className="eyebrow">Every pairing</p><h2>Head-to-Head Matchups</h2><div className="multi-pair-grid">{pairs.map((pair) => <article key={`${pair.driverA.key}-${pair.driverB.key}`}><div><strong><DriverProfileLink name={pair.driverA.name} /></strong><b>{pair.driverAWins}</b></div><span>{pair.sharedRaces.length} together{pair.ties ? ` · ${pair.ties} ties` : ''}</span><div><b>{pair.driverBWins}</b><strong><DriverProfileLink name={pair.driverB.name} /></strong></div><dl className="multi-pair-stats"><div><dt>Avg finish</dt><dd>{fmt(pair.sharedA.averageFinish)} / {fmt(pair.sharedB.averageFinish)}</dd></div><div><dt>Top 5s</dt><dd>{pair.sharedA.top5} / {pair.sharedB.top5}</dd></div><div><dt>Poles</dt><dd>{pair.sharedA.poles} / {pair.sharedB.poles}</dd></div><div><dt>Fastest laps</dt><dd>{pair.sharedA.fastestLaps} / {pair.sharedB.fastestLaps}</dd></div><div><dt>Laps led</dt><dd>{pair.sharedA.lapsLed} / {pair.sharedB.lapsLed}</dd></div></dl></article>)}</div></section>
     <DriverRaceHistory histories={histories} />
   </>
@@ -266,7 +268,7 @@ export function DriverComparisonPage() {
   const driverA = selectedDrivers[0]
   const driverB = selectedDrivers[1]
   const series = (
-    ['cup', 'gt', 'indycar'].includes(params.get('series') ?? '') ? params.get('series') : 'all'
+    ['cup', 'gt', 'indycar', 'grrx-rally'].includes(params.get('series') ?? '') ? params.get('series') : 'all'
   ) as 'all' | ComparisonSeries
   const season = params.get('season') ?? 'all'
   const update = (values: Record<string, string | undefined>) =>
@@ -377,7 +379,7 @@ export function DriverComparisonPage() {
             <p>Select one driver for their complete history. Add more drivers whenever you want to compare.</p>
           </section>
         ) : selectedDrivers.length === 1 ? (
-          <DriverHistoryView history={calculateDriverHistory(data, selectedDrivers[0], { series, season })} cup={series === 'cup' || calculateDriverHistory(data, selectedDrivers[0], { series, season }).stats.stageWins > 0} />
+          <DriverHistoryView history={calculateDriverHistory(data, selectedDrivers[0], { series, season })} cup={series === 'cup' || calculateDriverHistory(data, selectedDrivers[0], { series, season }).stats.stageWins > 0} rally={series === 'grrx-rally'} />
         ) : selectedDrivers.length > 2 ? (
           <MultiDriverComparison dataset={data} drivers={selectedDrivers} series={series} season={season} />
         ) : (

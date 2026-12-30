@@ -1,6 +1,6 @@
 import { MemberStewarding } from '../components/league/GtDecisions'
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { externalLinks } from '../config/site'
 import { accountMessage, accountRequest, adminPanel, driverHistory, leagueNames } from '../services/memberAccount'
 import type { Dashboard } from '../services/memberAccount'
@@ -156,7 +156,7 @@ export function MemberPage({ accountSettings = false }: { accountSettings?: bool
             <div className="my-grr-leagues">
               <h3>Active leagues</h3>
             {dashboard.memberships.length ? <ul>{dashboard.memberships.map((league) =>
-              <li key={league}>{leagueNames[league]}{['cup', 'gt', 'indycar'].includes(league) && !dashboard.links.some((link) => link.league === league) && ' · Driver record not linked'}</li>)}</ul> : <p>No active league memberships.</p>}
+              <li key={league}>{leagueNames[league]}{['cup', 'gt', 'indycar', 'grrx-rally'].includes(league) && !dashboard.links.some((link) => link.league === league) && ' · Driver record not linked'}{league === 'grrx-rally' && <> · <Link to="/grrx-rally">View league</Link></>}</li>)}</ul> : <p>No active league memberships.</p>}
             </div>
             <div className="member-actions">
               {dashboard.admin && <a className="button button--secondary" href={adminPanel}>Admin Panel</a>}

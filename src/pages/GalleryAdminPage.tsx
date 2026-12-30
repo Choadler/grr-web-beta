@@ -8,7 +8,7 @@ import {
 import type { GalleryLeague, GalleryPhoto, GalleryStatus } from '../types/gallery'
 import { PhotoLightbox } from '../components/gallery/PhotoLightbox'
 
-const labels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar' }
+const labels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally Pictures' }
 
 export function GalleryAdminPage() {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([])

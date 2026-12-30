@@ -1,7 +1,7 @@
 import { driverKey } from './driverComparisonStats'
 
 export const leagueNames: Record<string, string> = {
-  cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'gt3-am': 'GT3 Am', 'gt3-pro': 'GT3 Pro', gtp: 'GTP',
+  cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally', 'gt3-am': 'GT3 Am', 'gt3-pro': 'GT3 Pro', gtp: 'GTP',
 }
 export interface DriverRecord { league: string; driver_key: string; name: string }
 export interface Claim { id: string; league: string; name: string; status: string; reason?: string; dispute: number }

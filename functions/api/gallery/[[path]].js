@@ -3,7 +3,7 @@ import { hashClientIp, verifyGalleryTurnstile } from '../../_shared/turnstile.js
 const json = (value, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
 
-const leagueKeys = new Set(['cup', 'gt', 'indycar'])
+const leagueKeys = new Set(['cup', 'gt', 'indycar', 'grrx-rally'])
 const imageTypes = new Map([
   ['image/jpeg', 'jpg'],
   ['image/png', 'png'],
@@ -13,7 +13,7 @@ const maxFileSize = 50 * 1024 * 1024
 const maxDisplaySize = 20 * 1024 * 1024
 const maxThumbnailSize = 5 * 1024 * 1024
 const maxRequestSize = 80 * 1024 * 1024
-const leagueLabels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar' }
+const leagueLabels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally Pictures' }
 
 const notifyGalleryModerators = async ({ webhookUrl, count, photographer, league, batchId }) => {
   if (!webhookUrl) return

@@ -45,6 +45,13 @@ export const leagueNavigation = {
     { label: 'IndyCar Standings', href: '/pages/indycar-standings' },
     { label: 'IndyCar Race Results', href: '/pages/indycar-results' },
   ],
+  'grrx-rally': [
+    { label: 'GRRx Rally Home', href: '/grrx-rally' },
+    { label: 'GRRx Rally Sporting Code', href: '/grrx-rally/rules' },
+    { label: 'GRRx Rally Schedule', href: '/grrx-rally/schedule' },
+    { label: 'GRRx Rally Standings', href: '/grrx-rally/standings' },
+    { label: 'GRRx Rally Race Results', href: '/grrx-rally/results' },
+  ],
 }
 export const navigation: NavGroup[] = [
   { label: 'Home', href: '/' },
@@ -66,6 +73,12 @@ export const navigation: NavGroup[] = [
     href: '/pages/indycar',
     league: 'indycar',
     items: leagueNavigation.indycar,
+  },
+  {
+    label: 'GRRx Rally',
+    href: '/grrx-rally',
+    league: 'grrx-rally',
+    items: leagueNavigation['grrx-rally'],
   },
   { label: 'Gallery', href: '/gallery' },
   { label: 'Driver Search', href: '/driver-history' },

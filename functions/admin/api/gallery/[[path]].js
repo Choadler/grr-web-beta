@@ -1,8 +1,8 @@
 const json = (value, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
 
-const leagueKeys = new Set(['cup', 'gt', 'indycar'])
-const leagueLabels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar' }
+const leagueKeys = new Set(['cup', 'gt', 'indycar', 'grrx-rally'])
+const leagueLabels = { cup: 'Cup Series', gt: 'GT League', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally Pictures' }
 
 const notifyGalleryPublic = async ({ webhookUrl, photos }) => {
   if (!webhookUrl || !photos.length) return

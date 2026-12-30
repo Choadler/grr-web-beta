@@ -9,6 +9,7 @@ const labels: Record<GalleryLeague, string> = {
   cup: 'Cup Series',
   gt: 'GT League',
   indycar: 'IndyCar',
+  'grrx-rally': 'GRRx Rally Pictures',
 }
 
 const photosPerPage = 8

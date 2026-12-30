@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
+import { useLeagueStatus } from '../services/leagueStatus'
 import routes from '../../seo-routes.json'
 
 const publicOrigin = 'https://www.grassrootsracing.org'
@@ -31,6 +32,8 @@ function breadcrumbSchema(route: SeoRoute) {
     ? { name: 'GT League', path: '/pages/gt-league' }
     : route.path.includes('/indycar')
       ? { name: 'IndyCar', path: '/pages/indycar' }
+      : route.path.startsWith('/grrx-rally')
+        ? { name: 'GRRx Rally', path: '/grrx-rally' }
       : route.path.includes('/cup') || route.path === '/pages/grr-cup-series' || route.path === '/pages/broadcast'
         ? { name: 'Cup Series', path: '/pages/grr-cup-series' }
         : null
@@ -42,6 +45,7 @@ function breadcrumbSchema(route: SeoRoute) {
 
 export function Seo() {
   const location = useLocation()
+  const rallyActive = useLeagueStatus().isActive('grrx-rally')
   useEffect(() => {
     const admin = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
     const documentPath = /^\/pages\/gt-stewarding\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(location.pathname)
@@ -54,6 +58,7 @@ export function Seo() {
     const input = new URLSearchParams(location.search)
     const canonicalParams = new URLSearchParams()
     if (input.get('season')) canonicalParams.set('season', input.get('season')!)
+    if (route?.path === '/grrx-rally/results' && input.get('event')) canonicalParams.set('event', input.get('event')!)
     if (route?.path === '/pages/gt-stats' && input.get('view') === 'records') canonicalParams.set('view', 'records')
     const canonicalSuffix = canonicalParams.size ? `?${canonicalParams}` : ''
     const canonical = route ? `${publicOrigin}${route.path}${canonicalSuffix}` : `${publicOrigin}${location.pathname}`
@@ -61,7 +66,8 @@ export function Seo() {
 
     document.title = title
     upsertMeta('meta[name="description"]', { name: 'description', content: description })
-    upsertMeta('meta[name="robots"]', { name: 'robots', content: admin || pageMetadata || !route ? 'noindex, nofollow' : 'index, follow' })
+    const inactiveRally = location.pathname.startsWith('/grrx-rally') && !rallyActive
+    upsertMeta('meta[name="robots"]', { name: 'robots', content: admin || pageMetadata || !route || inactiveRally ? 'noindex, nofollow' : 'index, follow' })
     upsertMeta('meta[property="og:title"]', { property: 'og:title', content: title })
     upsertMeta('meta[property="og:description"]', { property: 'og:description', content: description })
     upsertMeta('meta[property="og:url"]', { property: 'og:url', content: canonical })
@@ -86,6 +92,6 @@ export function Seo() {
     script.dataset.grrSeo = 'true'
     script.text = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })
     document.head.append(script)
-  }, [location.pathname, location.search])
+  }, [location.pathname, location.search, rallyActive])
   return null
 }

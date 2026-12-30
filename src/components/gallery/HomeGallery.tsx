@@ -6,11 +6,12 @@ import type { GalleryLeague, GalleryPhoto } from '../../types/gallery'
 import { galleryAuthorKey, selectAuthorBalancedPhotos } from '../../utils/gallerySelection'
 import { PhotoLightbox } from './PhotoLightbox'
 
-const leagues: GalleryLeague[] = ['cup', 'gt', 'indycar']
+const leagues: GalleryLeague[] = ['cup', 'gt', 'indycar', 'grrx-rally']
 const labels: Record<GalleryLeague, string> = {
   cup: 'Cup Series',
   gt: 'GT League',
   indycar: 'IndyCar',
+  'grrx-rally': 'GRRx Rally Pictures',
 }
 
 export function HomeGallery() {

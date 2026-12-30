@@ -1,7 +1,7 @@
 import { AccountError, bind, now } from './member-security.js'
 
-export const leagues = ['cup', 'gt', 'indycar']
-const roles = ['cup', 'gt', 'indycar', 'gt3-am', 'gt3-pro', 'gtp']
+export const leagues = ['cup', 'gt', 'indycar', 'grrx-rally']
+const roles = ['cup', 'gt', 'indycar', 'gt3-am', 'gt3-pro', 'gtp', 'grrx-rally']
 export function normalizeDriverName(value) {
   return value.normalize('NFKC')
     .replace(/[“”„‟]/gu, '"')
@@ -199,7 +199,7 @@ export async function submitClaim(db, env, account, data) {
   if (data.explanation != null && (typeof data.explanation !== 'string' || data.explanation.length > 500)) throw new AccountError('invalid_explanation')
   const id = crypto.randomUUID()
   const existing = await bind(db, `SELECT account_id FROM member_driver_links WHERE (league=? AND driver_key=?)
-    OR (league IN ('gt','indycar') AND ? IN ('gt','indycar') AND driver_key=?) LIMIT 1`,
+    OR (league IN ('gt','indycar','grrx-rally') AND ? IN ('gt','indycar','grrx-rally') AND driver_key=?) LIMIT 1`,
     driver.league, driver.driver_key, driver.league, driver.driver_key).first()
   const dispute = Number(Boolean(existing && existing.account_id !== account.id))
   const [inserted] = await db.batch([

@@ -1,7 +1,7 @@
 import { fetchJson } from './http.ts'
 import { easternRaceTime } from '../utils/raceTime.ts'
 
-export type ScheduleSeries = 'cup' | 'gt' | 'indycar'
+export type ScheduleSeries = 'cup' | 'gt' | 'indycar' | 'grrx-rally'
 export type ScheduleState = 'upcoming' | 'completed' | 'cancelled' | 'postponed' | 'awaiting' | 'other'
 
 export type CombinedScheduleEvent = {
@@ -34,6 +34,7 @@ const seriesConfig: Record<ScheduleSeries, { label: string; endpoint: string; re
   cup: { label: 'Cup Series', endpoint: '/api/cup', results: '/pages/cup-latest-race-results' },
   gt: { label: 'GT League', endpoint: '/api/gt?v=overall-results', results: '/pages/gt-race-results' },
   indycar: { label: 'IndyCar', endpoint: '/api/indycar', results: '/pages/indycar-results' },
+  'grrx-rally': { label: 'GRRx Rally', endpoint: '/api/grrx-rally', results: '/grrx-rally/results' },
 }
 
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -52,6 +53,7 @@ export function normalizeScheduleState(row: UnknownRecord, completedEventIds: Se
   const status = text(row.status).toLowerCase()
   if (status === 'cancelled' || status === 'canceled') return 'cancelled'
   if (status === 'postponed') return 'postponed'
+  if (status === 'provisional' || status === 'official') return 'completed'
   if (status === 'completed' || row.state === 'done' || completedEventIds.has(String(row.eventId ?? row.id ?? ''))) return 'completed'
   const date = text(row.date)
   if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date < today) return inferCompletion ? 'completed' : 'awaiting'
@@ -67,17 +69,17 @@ export function normalizeScheduleRows(series: ScheduleSeries, payload: UnknownRe
   const schedule = Array.isArray(payload.schedule) ? payload.schedule as UnknownRecord[] : []
   return schedule.map((row, index) => {
     const eventId = String(row.eventId ?? row.id ?? row.scheduleId ?? `${index + 1}`)
-    const normalized = normalizeScheduleState(row, completedEventIds, undefined, series !== 'cup')
+    const normalized = normalizeScheduleState(row, completedEventIds, undefined, series === 'gt' || series === 'indycar')
     const state = series === 'cup' && normalized === 'upcoming' &&
       easternRaceTime(text(row.date), text(row.time)) <= Date.now() ? 'awaiting' : normalized
-    const winners = series === 'gt'
+    const winners = series === 'gt' || series === 'grrx-rally'
       ? Array.isArray(row.winners)
         ? row.winners.map((winner) => winner?.driver).filter(validWinner).map(String)
-        : [row.gtp, row.pro, row.am].filter(validWinner).map(String)
+        : series === 'gt' ? [row.gtp, row.pro, row.am].filter(validWinner).map(String) : [row.winner].filter(validWinner).map(String)
       : [row.winner].filter(validWinner).map(String)
     const params = new URLSearchParams({ season: String(season.id ?? fallbackSeason.id), event: eventId })
     const track = text(row.track)
-    const eventName = text(row.eventName)
+    const eventName = text(row.eventName) || text(row.name)
     return {
       id: `${series}:${season.id ?? fallbackSeason.id}:${eventId}`,
       series,
@@ -90,7 +92,7 @@ export function normalizeScheduleRows(series: ScheduleSeries, payload: UnknownRe
       track: track || undefined,
       date: text(row.date) || undefined,
       time: text(row.time) || text(season.raceTime) || undefined,
-      timezone: text(season.timezone) || undefined,
+      timezone: text(row.timezone) || text(season.timezone) || undefined,
       state,
       statusLabel: series === 'gt' && state === 'completed' && row.official != null
         ? (row.official ? 'Official results' : 'Unofficial results') : state === 'awaiting' ? 'Awaiting results' : state[0].toUpperCase() + state.slice(1),

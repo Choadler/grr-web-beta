@@ -889,6 +889,12 @@ export function AdminPage() {
             <p>Seasons, points, schedule, JSON imports, results, and standings.</p>
             <span className="admin-module__action">Open management →</span>
           </Link>
+          <Link className="admin-module" to="/admin/grrx-rally">
+            <span>GRRx Rally</span>
+            <strong>Manage GRRx Rally</strong>
+            <p>Configure seasons, rosters, event formats, session progression, scoring, and results.</p>
+            <span className="admin-module__action">Open management →</span>
+          </Link>
           <Link className="admin-module" to="/admin/cup">
             <span>Cup Series</span>
             <strong>Manage Cup Series</strong>

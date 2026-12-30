@@ -109,19 +109,23 @@ function stats(results: ComparisonResult[], finishOverride?: number[]): DriverSt
   const finishes = finishOverride ?? results.map((result) => result.finish).filter(validPosition)
   const starts = results.map((result) => result.start).filter(validPosition) as number[]
   return {
-    starts: results.length,
+    starts: results.reduce((total, result) => total + (result.featureStarts ?? 1), 0),
     wins: finishes.filter((value) => value === 1).length,
     podiums: finishes.filter((value) => value <= 3).length,
     top5: finishes.filter((value) => value <= 5).length,
     top10: finishes.filter((value) => value <= 10).length,
-    poles: results.filter((result) => result.pole || (result.status !== 'DSQ' && result.start === 1)).length,
-    fastestLaps: results.filter((result) => result.fastestLap).length,
+    poles: results.reduce((total, result) => total + (result.poles ?? (result.pole || (result.status !== 'DSQ' && result.start === 1) ? 1 : 0)), 0),
+    fastestLaps: results.reduce((total, result) => total + (result.fastestLaps ?? (result.fastestLap ? 1 : 0)), 0),
     stageWins: results.reduce((total, result) => total + (result.stageWins ?? 0), 0),
     averageFinish: average(finishes),
     bestFinish: finishes.length ? Math.min(...finishes) : null,
     worstFinish: finishes.length ? Math.max(...finishes) : null,
     averageStart: average(starts),
     lapsLed: results.reduce((total, result) => total + (result.lapsLed ?? 0), 0),
+    featureStarts: results.reduce((total, result) => total + (result.featureStarts ?? 0), 0),
+    featureWins: results.reduce((total, result) => total + (result.featureWins ?? 0), 0),
+    heatStarts: results.reduce((total, result) => total + (result.heatStarts ?? 0), 0),
+    heatWins: results.reduce((total, result) => total + (result.heatWins ?? 0), 0),
   }
 }
 
@@ -238,7 +242,7 @@ export function calculateDriverComparison(
     bySeries: breakdown(
       sharedRaces,
       (item) => item.race.series,
-      (item) => ({ cup: 'Cup', gt: 'GT', indycar: 'IndyCar' })[item.race.series],
+      (item) => ({ cup: 'Cup', gt: 'GT', indycar: 'IndyCar', 'grrx-rally': 'GRRx Rally' })[item.race.series],
     ),
     byTrack: breakdown(
       sharedRaces,

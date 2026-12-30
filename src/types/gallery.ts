@@ -1,4 +1,4 @@
-export type GalleryLeague = 'cup' | 'gt' | 'indycar'
+export type GalleryLeague = 'cup' | 'gt' | 'indycar' | 'grrx-rally'
 export type GalleryStatus = 'pending' | 'approved' | 'rejected'
 
 export type GalleryPhoto = {

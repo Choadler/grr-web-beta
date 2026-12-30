@@ -13,7 +13,7 @@ const json = (value, status = 200) =>
 async function loadComparison({ env, request }) {
   if (!env.INDYCAR_DB) return json({ error: 'GRR comparison data is not configured.' }, 503)
   const db = env.INDYCAR_DB
-  const [cupSeasons, cupRaces, cupResults, gtSeasons, gtRaces, gtResults, indySeasons, indyRaces, indyResults, indyTitleResults] = await Promise.all([
+  const [cupSeasons, cupRaces, cupResults, gtSeasons, gtRaces, gtResults, indySeasons, indyRaces, indyResults, indyTitleResults, rallySeasons, rallyRaces, rallyResults] = await Promise.all([
     observedAll(db.prepare(`SELECT s.id,s.name,
       (SELECT st.srh_driver_id FROM cup_standings st WHERE st.season_id=s.id AND st.championship_position=1 AND s.is_complete=1) AS championId
       FROM cup_seasons s WHERE s.status<>'draft' ORDER BY s.srh_season_id`), env, '/api/driver-comparison', 'cup-seasons'),
@@ -68,6 +68,37 @@ async function loadComparison({ env, request }) {
     observedAll(db.prepare(`SELECT r.season_id,r.customer_id,r.driver_name,r.finish_position,r.start_position,r.total_points,r.laps_led
       FROM indy_results r JOIN indy_events e ON e.id=r.event_id JOIN indy_seasons s ON s.id=r.season_id
       WHERE s.status<>'draft' AND s.is_complete=1 ORDER BY e.round_number,r.finish_position`), env, '/api/driver-comparison', 'indy-title-results'),
+    observedAll(db.prepare("SELECT id,name FROM grrx_seasons WHERE status<>'draft' ORDER BY created_at"), env, '/api/driver-comparison', 'grrx-seasons'),
+    observedAll(db.prepare(`SELECT e.id,e.season_id AS seasonId,e.round_number AS round,e.race_date AS date,e.track,e.name AS eventName
+      FROM grrx_events e JOIN grrx_seasons s ON s.id=e.season_id
+      WHERE s.status<>'draft' AND e.status IN ('provisional','official') ORDER BY e.race_date,e.round_number`), env, '/api/driver-comparison', 'grrx-races'),
+    observedAll(db.prepare(`WITH ranked AS (
+      SELECT entry.event_id,entry.driver_key,entry.customer_id,entry.driver_name,
+        COALESCE(r.start_position,entry.starting_position) AS start_position,r.finish_position,r.laps_completed,r.fastest_lap,r.status,
+        s.role,s.session_order,ep.total_points AS event_points,
+        CASE WHEN json_extract(s.definition_json,'$.primaryEvent')=1 OR s.role='feature' THEN 1 ELSE 0 END AS is_feature,
+        ROW_NUMBER() OVER (PARTITION BY entry.event_id,entry.driver_key ORDER BY
+          CASE WHEN json_extract(s.definition_json,'$.primaryEvent')=1 THEN 0 WHEN s.role='feature' THEN 1 ELSE 2 END,
+          s.session_order,r.finish_position) AS main_result
+      FROM grrx_session_entries entry
+      JOIN grrx_event_sessions s ON s.event_id=entry.event_id AND s.session_key=entry.session_key
+      LEFT JOIN grrx_session_results r ON r.event_id=entry.event_id AND r.session_key=entry.session_key AND r.driver_key=entry.driver_key
+      JOIN grrx_events e ON e.id=entry.event_id AND e.status IN ('provisional','official')
+      JOIN grrx_seasons season ON season.id=e.season_id AND season.status<>'draft'
+      LEFT JOIN grrx_event_points ep ON ep.event_id=entry.event_id AND ep.driver_key=entry.driver_key
+    )
+      SELECT event_id AS eventId,driver_key AS driverKey,customer_id AS customerId,driver_name AS driver,
+        COALESCE(MAX(CASE WHEN main_result=1 AND is_feature=1 THEN finish_position END),0) AS finish,
+        MAX(CASE WHEN main_result=1 AND is_feature=1 THEN start_position END) AS start,
+        SUM(CASE WHEN role='heat' THEN 1 ELSE 0 END) AS heatStarts,
+        SUM(CASE WHEN role='heat' AND finish_position=1 THEN 1 ELSE 0 END) AS heatWins,
+        SUM(CASE WHEN is_feature=1 THEN 1 ELSE 0 END) AS featureStarts,
+        SUM(CASE WHEN is_feature=1 AND finish_position=1 THEN 1 ELSE 0 END) AS featureWins,
+        SUM(CASE WHEN role='qualifying' AND start_position=1 THEN 1 ELSE 0 END) AS poles,
+        SUM(CASE WHEN fastest_lap=1 THEN 1 ELSE 0 END) AS fastestLaps,
+        MAX(event_points) AS points,
+        CASE WHEN SUM(is_feature)=0 THEN 'DNQ' ELSE COALESCE(MAX(CASE WHEN main_result=1 AND is_feature=1 THEN status END),'DNS') END AS status
+      FROM ranked GROUP BY event_id,driver_key ORDER BY event_id,finish`), env, '/api/driver-comparison', 'grrx-results'),
   ])
   return json({
     cup: { seasons: cupSeasons.results.map(({ championId, ...season }) => ({
@@ -82,6 +113,7 @@ async function loadComparison({ env, request }) {
       races: indyRaces.results,
       results: indyResults.results,
     },
+    'grrx-rally': { seasons: rallySeasons.results, races: rallyRaces.results, results: rallyResults.results },
   })
 }
 

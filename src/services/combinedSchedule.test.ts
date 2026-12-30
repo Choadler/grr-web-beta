@@ -18,11 +18,23 @@ test('loads only the selected season detail while retaining the season catalog',
       : { season: archived, schedule: [{ eventId: 'race', eventName: 'Override', date: '2020-05-28', time: '19:15', status: 'scheduled' }] })
   })
   const result = await loadCombinedSchedule(new AbortController().signal, { series: 'cup', season: 'cup:s2' })
-  assert.equal(result.seasons.length, 6)
+  assert.equal(result.seasons.length, 8)
   assert.deepEqual(requests.filter((url) => url.includes('view=')), ['/api/cup?view=schedule&season=s2'])
   assert.equal(result.events[0].name, 'Override')
   assert.equal(result.events[0].state, 'awaiting')
   assert.equal(result.events[0].time, '19:15')
+})
+
+test('includes Rally published results in the combined schedule', () => {
+  const rows = normalizeScheduleRows('grrx-rally', {
+    season,
+    schedule: [{ eventId: 'r1', name: 'Round One', track: 'Rallycross Park', date: '2026-10-12', status: 'official', winners: [{ session: 'Feature', driver: 'Driver One' }] }],
+    events: [{ sourceEventId: 'r1' }],
+  }, season)
+  assert.equal(rows[0].state, 'completed')
+  assert.equal(rows[0].name, 'Round One')
+  assert.deepEqual(rows[0].winners, ['Driver One'])
+  assert.equal(rows[0].resultsUrl, '/grrx-rally/results?season=s1&event=r1')
 })
 
 test('combines winner data, multiple GT winners, and results links without inference', () => {

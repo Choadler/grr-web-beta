@@ -9,6 +9,7 @@ import { useGtSeasonClasses } from './services/useGtSeasonClasses'
 import { LeagueCountdown } from './components/league/LeagueCountdown'
 import { ChampionshipLeaders } from './components/league/ChampionshipLeaders'
 import { cupSchedule, cupStandings, gtSchedule, gtStandings, indySchedule, indyStandings } from './services/dataSources'
+import { grrxSchedule, grrxStandings } from './services/grrxRally'
 import { AdminPage, IndycarAdminPage } from './pages/AdminPage'
 import { StewardingPage } from './components/league/GtDecisions'
 import { GtAdminPage } from './pages/GtAdminPage'
@@ -26,6 +27,8 @@ import { MemberAdminPage, MemberAdminSignIn } from './pages/MemberAdminPage'
 import { MemberNavigation } from './components/MemberNavigation'
 import { HomeWrapped, WrappedIndex, WrappedPersonal, WrappedPublic } from './pages/WrappedPage'
 import { WrappedAdminPage } from './pages/WrappedAdminPage'
+import { GrRxRallyAdminPage } from './pages/GrRxRallyAdminPage'
+import { GrRxRallyHomePage, GrRxRallyResultsPage, GrRxRallyRulesPage, GrRxRallySchedulePage, GrRxRallyStandingsPage } from './pages/GrRxRallyPages'
 import { useMemberProfile } from './services/useMemberProfile'
 import type { MemberProfile } from './services/memberAccount'
 import { Seo } from './components/Seo'
@@ -308,6 +311,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
   )
 }
 function Footer({ showAdmin }: { showAdmin: boolean }) {
+  const rallyActive = useLeagueStatus().isActive('grrx-rally')
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
@@ -323,6 +327,7 @@ function Footer({ showAdmin }: { showAdmin: boolean }) {
           <External href={externalLinks.discord} highlightDiscord={false}>Discord</External>
           <External href={externalLinks.twitch}>Cup on Twitch</External>
           <External href={externalLinks.youtube}>GT on YouTube</External>
+          {rallyActive && <Link to="/grrx-rally">GRRx Rally</Link>}
           <External href={externalLinks.merchandise}>Merch</External>
           {showAdmin && <Link to="/admin">Admin</Link>}
         </nav>
@@ -343,7 +348,7 @@ function League({
   league: GalleryLeague
   title: string
   href: string
-  image: string
+  image?: string
   alt: string
   leaders: React.ReactNode
   countdown: React.ReactNode
@@ -366,14 +371,14 @@ function League({
 
   return (
     <article className="league-panel">
-      <img
+      {photo?.imageUrl || image ? <img
         src={photo?.imageUrl || image}
         alt={photo ? `${alt} — photo by ${photo.photographer}` : alt}
         loading="lazy"
         onError={() => {
           if (photo) setPhoto(null)
         }}
-      />
+      /> : <div className="league-panel__text-art" aria-label="GRRx Rally"><span>GRRx<br />Rally</span></div>}
       <div className="league-panel__content">
         <h2>{title}</h2>
         {leaders}
@@ -468,6 +473,14 @@ function Home({ member }: { member: boolean }) {
           alt="GRR IndyCar League racing"
           leaders={<ChampionshipLeaders sources={indyLeaderSource} />}
           countdown={<LeagueCountdown loader={indySchedule} />}
+        />}
+        {isActive('grrx-rally') && <League
+          league="grrx-rally"
+          title="GRRx Rally - Thursday Nights"
+          href="/grrx-rally"
+          alt="GRRx Rally"
+          leaders={<ChampionshipLeaders sources={[{ loader: grrxStandings }]} />}
+          countdown={<LeagueCountdown loader={grrxSchedule} leagueLabel="GRRx Rally" />}
         />}
       </section>
       <section className="home-race-section section">
@@ -733,6 +746,11 @@ function SiteApp() {
           <Route path="pages/indycar-standings" element={<IndyStandingsPage />} />
           <Route path="pages/indycar-schedule" element={<IndySchedulePage />} />
           <Route path="pages/indycar-results" element={<IndyResultsPage />} />
+          <Route path="grrx-rally" element={<GrRxRallyHomePage />} />
+          <Route path="grrx-rally/rules" element={<GrRxRallyRulesPage />} />
+          <Route path="grrx-rally/schedule" element={<GrRxRallySchedulePage />} />
+          <Route path="grrx-rally/standings" element={<GrRxRallyStandingsPage />} />
+          <Route path="grrx-rally/results" element={<GrRxRallyResultsPage />} />
           <Route path="gallery" element={<GalleryPage />} />
           <Route path="partners" element={<PartnersPage />} />
           <Route path="driver-comparison" element={<DriverComparisonPage />} />
@@ -746,6 +764,7 @@ function SiteApp() {
           <Route path="admin/wrapped" element={<WrappedAdminPage />} />
           <Route path="admin/sign-in" element={<MemberAdminSignIn />} />
           <Route path="admin/indycar/:tool?" element={<IndycarAdminPage />} />
+          <Route path="admin/grrx-rally/:tool?" element={<GrRxRallyAdminPage />} />
           <Route path="admin/cup/:tool?" element={<CupAdminPage />} />
           <Route path="admin/gt/:tool?" element={<GtAdminPage />} />
           <Route path="admin/gallery" element={<GalleryAdminPage />} />

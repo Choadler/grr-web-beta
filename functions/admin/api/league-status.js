@@ -1,7 +1,7 @@
 import { leagueStatusResponse } from '../../api/league-status.js'
 export { onRequestGet } from '../../api/league-status.js'
 
-const leagues = new Set(['cup', 'gt', 'indycar'])
+const leagues = new Set(['cup', 'gt', 'indycar', 'grrx-rally'])
 
 export async function onRequestPut({ env, request }) {
   const db = env.INDYCAR_DB
