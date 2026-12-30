@@ -48,7 +48,7 @@ The repository guidelines, existing theme in `src/styles/global.css` and page-sp
 | Spacing | Use the 1240px content measure, fluid gutter and panel padding, .75rem gap and fluid page spacing. Use 3px or 6px corners and existing shadows only where separation is needed. |
 | Controls | Use existing button variants, 2.75rem standard targets, 1.25rem icons and compact table variants. Include visible focus, accessible names, explicit pending and disabled states. Use text and retry actions for recoverable failures. |
 | Data | Use DataTable and LiveDataTable for public grids. A 2.875rem base row gives dense controls room. Let the page scroll vertically through all rows. Keep horizontal scrolling inside labelled regions when columns need it. Keep name columns readable. Opt out of sticky columns where actions would be covered. Do not recalculate positions when filtering. |
-| Navigation | Use LeagueNav. The shared site header holds one row from 80rem of available width and switches to a drawer below it. Test with all four leagues and an account avatar. Calendar layout uses its available container at 54, 38 and 21rem. Use the existing layer variables for the header, menu, panel and toggle. Respect reduced motion and the 150ms transition token. |
+| Navigation | Use LeagueNav. The site header holds one row down to 56rem (896px at default text size). The navigation measures its own space after the logo and account controls. Gallery, Driver Search and Partners move into More first. Wrapped joins them only if space is tighter. Below 56rem the drawer takes over. Test with all four leagues and an account avatar. Calendar layout uses its available container at 54, 38 and 21rem. Use the existing layer variables for the header, menu, panel and toggle. Respect reduced motion and the 150ms transition token. |
 | Shared UI | Pagination uses first and last number buttons, adjacent pages and ellipses when totals are known. Retain cursor controls where the API supplies only a next page. Reuse GalleryImage, DriverAvatar, WrappedPeriod, AdminSection, useResultFile and useRaceReview. |
 
 ### Findings and changes
@@ -237,5 +237,7 @@ All 42 tracked migration names matched the remote ledger. No migrations or data 
 - [x] Reuse the Cup and GT hero, link grid, report cards and Discord callout for Rally. Keep season selection, the next race, provisional results, archive links and inactive views. Share the approved showcase list with the photo rails. Use a patterned fallback when no image is available.
 - [x] Keep the Discord button in the navigation row or in the drawer. Run `node tests/browser/header-quality.mjs` for signed-in and signed-out users, three and four active leagues, enlarged text, open-drawer resize and motion preferences.
 - [x] Align GT decision navigation, version selection, download, print and copy controls with the official document. Check narrow layouts, historical version recovery, race links and local exports via `tests/browser/stewarding.mjs`.
+
+For the revised header, run tests/browser/header-quality.mjs in Chromium, Firefox and WebKit. Check keyboard focus, Escape, touch navigation and rotation at 768 × 1024 and 1024 × 768.
 
 The deployment IDs and performance measurements above describe earlier review builds. Use the latest commit on the review branch to verify these five adjustments. No live release is included.

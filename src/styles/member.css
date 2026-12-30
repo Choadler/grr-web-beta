@@ -85,7 +85,7 @@
 .member-page li { margin: .45rem 0; }
 .member-page .comparison-race-table { display: block; overflow-x: auto; }
 .member-page td { max-width: 25rem; white-space: normal; }
-@container site-header (width < 80rem) {
+@container site-header (width < 56rem) {
   .member-nav--mobile { display: block; }
   .site-header .member-nav-signin.member-nav--mobile {
     display: flex;

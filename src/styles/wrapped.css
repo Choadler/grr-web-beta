@@ -71,6 +71,7 @@
 .header-brand-group { display: inline-flex; align-items: center; align-self: stretch; flex: 0 0 auto; gap: clamp(.25rem, .7vw, .7rem); }
 .wrapped-header-link {
   display: inline-flex;
+  gap: .45rem;
   align-items: center;
   justify-content: center;
   flex: none;
@@ -86,6 +87,8 @@
   text-decoration: none;
   text-transform: uppercase;
 }
+.wrapped-header-link svg { color: var(--green-bright); }
+.wrapped-header-link:is(:hover, :focus-visible, .active) svg { color: currentColor; }
 .wrapped-header-link:hover, .wrapped-header-link:focus-visible, .wrapped-header-link.active {
   border-color: #b9eca8;
   background: #b9eca8;

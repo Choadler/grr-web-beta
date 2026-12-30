@@ -130,6 +130,77 @@ const External = ({
     <span className="sr-only"> (opens in a new tab)</span>
   </a>
 )
+
+const secondaryLinks = navigation.filter(item => item.secondary)
+
+function MoreNavigation() {
+  const { pathname } = useLocation()
+  const [expanded, setExpanded] = useState(false)
+  const group = useRef<HTMLLIElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const current = secondaryLinks.some(item => pathname === item.href)
+
+  useEffect(() => {
+    if (!expanded) return
+    function outside(event: PointerEvent) {
+      if (!group.current?.contains(event.target as Node)) setExpanded(false)
+    }
+    const trigger = button.current
+    if (trigger?.matches(':focus-visible')) group.current?.querySelector('a')?.focus()
+    const observer = new ResizeObserver(() => {
+      if (!trigger?.getClientRects().length) setExpanded(false)
+    })
+    if (trigger) observer.observe(trigger)
+    document.addEventListener('pointerdown', outside)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      observer.disconnect()
+    }
+  }, [expanded])
+
+  return (
+    <li className="nav-more" ref={group}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false)
+      }}
+      onKeyDown={event => {
+        if (event.key === 'ArrowDown' && event.target === button.current) {
+          event.preventDefault()
+          if (expanded) group.current?.querySelector('a')?.focus()
+          else setExpanded(true)
+        }
+        if (expanded && event.key === 'Escape') {
+          setExpanded(false)
+          button.current?.focus()
+        }
+      }}
+    >
+      <button ref={button} type="button" aria-expanded={expanded} aria-controls="more-navigation"
+        className={current ? 'is-current-section' : undefined}
+        onClick={() => setExpanded(!expanded)}>
+        More <span className="nav-chevron" aria-hidden="true" />
+      </button>
+      <ul className="dropdown" id="more-navigation" hidden={!expanded}>
+        {expanded && secondaryLinks.map(item => (
+          <li key={item.href}><NavLink to={item.href} end onClick={() => setExpanded(false)}>{item.label}</NavLink></li>
+        ))}
+        {expanded && <li className="nav-more__wrapped"><NavLink to="/wrapped" onClick={() => setExpanded(false)}>Wrapped</NavLink></li>}
+      </ul>
+    </li>
+  )
+}
+
+function WrappedLink() {
+  return (
+    <NavLink className="wrapped-header-link" to="/wrapped">
+      <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="currentColor">
+        <path d="M1 0h1v14H1zM3 1h3v3H3zm6 0h3v3H9zM6 4h3v3H6zm6 0h3v3h-3zM3 7h3v3H3zm6 0h3v3H9z" />
+      </svg>
+      Wrapped
+    </NavLink>
+  )
+}
+
 function Header({ member }: { member: MemberProfile | null | undefined }) {
   const { isActive } = useLeagueStatus()
   const activeNavigation = navigation.filter(({ league }) => !league || isActive(league))
@@ -220,7 +291,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
           <NavLink className="brand" to="/" aria-label="Grassroots Racing home">
             <img src="/assets/branding/grr-logo.webp" alt="Grassroots Racing" />
           </NavLink>
-          <NavLink className="wrapped-header-link" to="/wrapped">Wrapped</NavLink>
+          <WrappedLink />
         </div>
         <nav
           id="main-navigation"
@@ -232,9 +303,9 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
             <strong>Navigation</strong>
             <button type="button" onClick={closeMenu} aria-label="Close menu">Close</button>
           </div>
-          <ul className="desktop-nav-list">
-            {activeNavigation.map((g) => (
-              <li className={g.items ? 'nav-group' : ''} key={g.label}
+          <ul className="desktop-nav-list" data-leagues={activeNavigation.filter(item => item.league).length}>
+            {activeNavigation.filter(g => g.href !== externalLinks.discord).map((g) => (
+              <li className={g.items ? 'nav-group' : g.secondary ? 'nav-secondary' : undefined} key={g.label}
                 data-dismissed={dismissedGroup === g.label || undefined}
                 onPointerEnter={() => setDismissedGroup(null)}
                 onFocus={(event) => {
@@ -247,15 +318,12 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                   }
                 }}>
                 <NavLink
-                  className={[
-                    g.href === externalLinks.discord ? 'discord-button' : '',
-                    groupIsActive(g.href, g.items) ? 'is-current-section' : '',
-                  ].filter(Boolean).join(' ') || undefined}
+                  className={groupIsActive(g.href, g.items) ? 'is-current-section' : undefined}
                   to={g.href} end
                   onClick={closeDesktopMenu}
                 >
                   {g.label}
-                  {g.items && <span aria-hidden="true"> &#9662;</span>}
+                  {g.items && <span className="nav-chevron" aria-hidden="true" />}
                 </NavLink>
                 {g.items && (
                   <ul className="dropdown">
@@ -270,6 +338,11 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
                 )}
               </li>
             ))}
+            <MoreNavigation key={location.pathname} />
+            <li className="nav-wrapped"><WrappedLink /></li>
+            <li className="nav-discord">
+              <a className="discord-button" href={externalLinks.discord}>Discord</a>
+            </li>
           </ul>
           <ul className="mobile-nav-list">
             {activeNavigation.map((group) => {
@@ -312,7 +385,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
           </ul>
           <MemberNavigation key={String(open)} member={member} placement="mobile" onNavigate={closeMenu} />
         </nav>
-        <MemberNavigation member={member} placement="desktop" />
+        {!isPagesPreview(window.location.hostname) && <MemberNavigation member={member} placement="desktop" />}
         <button
           className="menu-toggle"
           ref={menuButton}
