@@ -1,4 +1,4 @@
-import routes from '../seo-routes.json' with { type: 'json' }
+import routes from './_shared/seoRoutes.cjs'
 import { adminSession, oauthOrigin } from './_shared/member-auth.js'
 import { AccountError, json, privateHeaders, redirect, sameOrigin } from './_shared/member-security.js'
 import { isPagesPreview, legacyDestination } from './_shared/siteRoutes.js'
@@ -79,7 +79,8 @@ export async function onRequest(context) {
   }
 
   const acceptsHtml = context.request.method === 'GET' && (context.request.headers.get('Accept') ?? '').includes('text/html')
-  if (acceptsHtml && !publicPagePaths.has(pagePath) && !/^\/pages\/gt-stewarding\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pagePath) && !/^\/wrapped(?:\/20\d{2}(?:\/community)?)?$/.test(pagePath) && response.status === 200) {
+  const isHtml = /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') ?? '')
+  if (acceptsHtml && isHtml && !publicPagePaths.has(pagePath) && !/^\/pages\/gt-stewarding\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pagePath) && !/^\/wrapped(?:\/20\d{2}(?:\/community)?)?$/.test(pagePath) && response.status === 200) {
     return new Response(response.body, { status: 404, statusText: 'Not Found', headers: response.headers })
   }
   return response

@@ -1,4 +1,4 @@
-import routes from '../seo-routes.json' with { type: 'json' }
+import routes from './_shared/seoRoutes.cjs'
 
 const origin = 'https://www.grassrootsracing.org'
 

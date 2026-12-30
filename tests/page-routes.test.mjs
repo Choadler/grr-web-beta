@@ -58,6 +58,18 @@ test('Pages previews reject writes before storage or delivery and preserve publi
   assert.equal((await run('www.grassrootsracing.org','/api/gallery','POST')).status,200)
   assert.deepEqual(calls,['/api/league-status','/api/gallery'])
 })
+test('the SPA fallback preserves XML and text responses when a browser also accepts HTML', async () => {
+  for (const path of ['/sitemap.xml', '/robots.txt']) {
+    const result = await onRequest({
+      request: new Request(origin + path, {headers:{Accept:'text/html,application/xml;q=0.9,*/*;q=0.8'}}),
+      env:{}, data:{},
+      next: () => path === '/sitemap.xml' ? onRequestGet({env:{}}) : new Response('User-agent: *'),
+    })
+    assert.equal(result.status,200,path)
+    assert.match(await result.text(),path === '/sitemap.xml' ? /<urlset/ : /User-agent/)
+  }
+})
+
 test('sitemap follows Rally activation while omitting account, API and admin URLs', async () => {
   for (const active of [0,1]) {
     const response = await onRequestGet({env:{INDYCAR_DB:{prepare:()=>({first:async()=>({active})})}}})
