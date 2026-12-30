@@ -385,7 +385,7 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
           </ul>
           <MemberNavigation key={String(open)} member={member} placement="mobile" onNavigate={closeMenu} />
         </nav>
-        {!isPagesPreview(window.location.hostname) && <MemberNavigation member={member} placement="desktop" />}
+        <MemberNavigation member={member} placement="desktop" />
         <button
           className="menu-toggle"
           ref={menuButton}

@@ -572,6 +572,8 @@
   text-decoration: none;
 }
 
+.site-header .member-nav-signin[aria-disabled="true"] { cursor: not-allowed; }
+
 .site-header .member-nav-signin:is(:hover, :focus-visible) {
   border-color: var(--green);
   color: var(--green);

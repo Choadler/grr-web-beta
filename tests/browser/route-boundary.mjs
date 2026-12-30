@@ -58,19 +58,35 @@ try {
   await page.waitForURL(origin + '/driver-history')
 
   // Both origins are served from dist with API and third-party traffic intercepted.
+  const previewSizes = new Map()
   for (const preview of [true,false]) {
     const host = preview ? 'https://review.grr-web-beta.pages.dev' : 'https://www.grassrootsracing.org'
     const isolated = await browser.newContext({ serviceWorkers:'block', reducedMotion:'reduce' })
     await serveReviewBuild(isolated, {guest:true}, missing, host)
     const tab = await isolated.newPage()
     tab.setDefaultTimeout(8000)
-    const posts = [], widgets = []
+    const posts = [], widgets = [], accountRequests = []
     tab.on('request', req => {
+      if (req.url().startsWith(host + '/api/account/')) accountRequests.push(req.url())
       if (req.method()==='POST') posts.push(new URL(req.url()).pathname)
       if (req.url().startsWith('https://challenges.cloudflare.com/')) widgets.push(req.url())
     })
     await tab.goto(host + '/wrapped/2026/community', {waitUntil:'networkidle'})
     assert.equal(posts.includes('/api/wrapped/event/2026'), !preview)
+    for (const width of [1340, 896, 390]) {
+      await tab.setViewportSize({width, height: 844})
+      if (width === 390) await tab.getByRole('button', {name: 'Open menu'}).click()
+      const signIn = tab.locator('header').getByRole('link', {name: 'Sign In', exact: true})
+      await signIn.waitFor()
+      assert.equal(await signIn.getAttribute('href'), preview ? null : '/api/account/auth/start?wrapped=2026')
+      assert.equal(await signIn.isDisabled(), preview)
+      const size = await signIn.evaluate(el => [el.offsetWidth, el.offsetHeight])
+      if (preview) previewSizes.set(width, size)
+      else assert.deepEqual(size, previewSizes.get(width))
+    }
+    if (preview) assert.deepEqual(accountRequests, [])
+    await tab.keyboard.press('Escape')
+    await tab.setViewportSize({width:1280, height:720})
     for (const path of ['/gallery','/donate#sponsor-a-race']) {
       await tab.goto(host + path,{waitUntil:'networkidle'})
       assert.equal(await tab.getByText(/preview is read-only/).count(), preview ? 1 : 0)
