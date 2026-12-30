@@ -235,9 +235,15 @@ try {
       .getByRole('group', { name: 'Race session' })
       .getByRole('button', { name: session, exact: true })
       .click()
+    // Both sessions show the same driver and penalty. Wait for the new
+    // session before inspecting the replacement table.
+    await p.getByRole('group', { name: 'Race session' })
+      .getByRole('button', { name: session, exact: true, pressed: true }).waitFor()
     const nameCell = table.locator('td[data-column="driver"]').filter({ hasText: 'Avery Test' })
     await nameCell.getByRole('link', { name: 'View decision for Avery Test, +5s' }).waitFor()
-    assert(await nameCell.getByRole('link', { name: 'Avery Test', exact: true }).isVisible())
+    const profile = nameCell.getByRole('link', { name: 'Avery Test', exact: true })
+    await profile.waitFor({state: 'visible'})
+    assert.equal(new URL(await profile.getAttribute('href'), origin).searchParams.get('name'), 'Avery Test')
     for (const width of [320, 390, 768, 1024, 1280]) {
       await p.setViewportSize({ width, height: 900 })
       const geometry = await table.evaluate((el) => ({
