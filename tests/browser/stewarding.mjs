@@ -157,13 +157,33 @@ try {
     sqlite.prepare('SELECT ticket FROM gt_steward_decisions WHERE id=?').get(id).ticket,
     '0007-T',
   )
-  await p.screenshot({ path: join(output, 'phone.png') })
-  assert(
-    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-    'mobile document overflow',
-  )
-  await p.setViewportSize({ width: 1280, height: 900 })
-  await p.screenshot({ path: join(output, 'desktop.png') })
+  const revision = p.getByRole('combobox', { name: 'Document version' })
+  assert.equal(await revision.inputValue(), '1')
+  const detail = p.locator('.steward-detail')
+  const archiveLink = detail.getByRole('link', { name: 'GT Stewarding archive' })
+  assert.equal(await archiveLink.getAttribute('href'), '/pages/gt-stewarding')
+  const profileLink = detail.getByRole('link', { name: 'Driver profile' })
+  assert.equal(new URL(await profileLink.getAttribute('href'), origin).searchParams.get('name'), 'Avery Test')
+  for (const width of [320, 390, 540, 680, 768, 1280]) {
+    await p.setViewportSize({ width, height: 900 })
+    const layout = await detail.evaluate((el) => {
+      const sheet = el.querySelector('.steward-document').getBoundingClientRect()
+      const tools = el.querySelector('.steward-actions').getBoundingClientRect()
+      const field = el.querySelector('select').getBoundingClientRect()
+      const controls = [...el.querySelectorAll('a, select, button')]
+      return {
+        aligned: Math.abs(sheet.left - tools.left) <= 1 && Math.abs(sheet.right - tools.right) <= 1 &&
+          Math.abs(sheet.left - field.left) <= 1,
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+        clipped: controls.filter((c) => c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().height < 44)
+          .map((c) => c.textContent),
+      }
+    })
+    assert.deepEqual(layout, { aligned: true, overflow: false, clipped: [] }, 'Decision controls at ' + width)
+    if (width === 390 || width === 1280) {
+      await p.screenshot({ path: join(output, width === 390 ? 'phone.png' : 'desktop.png') })
+    }
+  }
   const pdf = p.waitForEvent('download')
   await p.getByRole('button', { name: 'Download PDF' }).click()
   await (await pdf).saveAs(join(output, 'decision.pdf'))
@@ -174,6 +194,11 @@ try {
   await p.pdf({ path: join(output, 'print.pdf'), format: 'Letter' })
   assert.equal(await p.getByRole('button', { name: 'Download PDF' }).isVisible(), false)
   await p.emulateMedia({ media: 'screen' })
+  await p.goto(p.url() + '?version=999')
+  await p.getByRole('link', { name: 'View current version' }).click()
+  await revision.waitFor()
+  assert.equal(new URL(p.url()).search, '')
+  assert.equal(await revision.inputValue(), '1')
   await p.getByRole('link', { name: 'Race results', exact: true }).last().click()
   await p.getByText('Unofficial Results', { exact: true }).waitFor()
   await p.getByRole('button', { name: 'View original results' }).click()

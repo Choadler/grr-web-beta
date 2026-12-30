@@ -43,7 +43,8 @@ try {
         css:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.css')).reduce((a,b)=>a+b.decodedBodySize,0),
         nodes:document.getElementsByTagName('*').length,
       }))
-      const navigation = width < 1101 ? page.getByRole('button',{name:'Open menu'}) : page.locator('.member-nav--desktop .member-nav-trigger')
+      const menu = page.getByRole('button', { name: 'Open menu' })
+      const navigation = await menu.isVisible() ? menu : page.locator('.member-nav--desktop .member-nav-trigger')
       await navigation.click()
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
       const interaction = await page.evaluate(()=>Math.max(0,...performance.getEntriesByType('event').filter(e=>e.interactionId).map(e=>e.duration)))

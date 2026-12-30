@@ -92,9 +92,6 @@
   color: #172015;
 }
 .wrapped-header-link:focus-visible { outline: 2px solid #b9eca8; outline-offset: 3px; }
-@media (min-width: 1101px) and (max-width: 1180px) {
-  .site-header .header-inner { gap: .5rem; padding-inline: .8rem; }
-}
 .wrapped-banner, .wrapped-story, .wrapped-member { --wrapped-accent: #baf73a; }
 .wrapped-theme-grid { --wrapped-accent: #baf73a; }
 .wrapped-theme-night { --wrapped-accent: #b3e1ff; }

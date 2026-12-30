@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ScheduledRace } from '../../config/schedules'
 import type { DataLoader, TableRow } from '../../types/league'
 import { easternRaceTime, formatRemaining, normalizeScheduleDate } from '../../utils/raceTime'
 
-type CountdownRace = { date: string; track: string; time?: string }
+type CountdownRace = { date: string; track: string; time?: string; detail?: string }
 type CountdownPart = { value: string; label: string }
 type Props = {
-  schedule?: ScheduledRace[]
+  schedule?: CountdownRace[]
   loader?: DataLoader
   leagueLabel?: string
   variant?: 'card' | 'banner'
@@ -129,6 +128,7 @@ export function LeagueCountdown({ schedule, loader, leagueLabel, variant = 'card
         <div className="league-countdown__race">
           <span>{heading}</span>
           <em>{next.track}</em>
+          {next.detail && <span>{next.detail}</span>}
         </div>
         <div className="league-countdown__clock" aria-hidden="true">
           {countdownParts(remaining).map((part) => (

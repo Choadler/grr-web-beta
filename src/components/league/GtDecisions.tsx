@@ -278,43 +278,52 @@ function StewardingView({ id }: { id?: string }) {
   const version = result?.versions?.find((v) => v.revision === revision),
     d = version?.document
   return (
-    <section className="container steward-page">
+    <section className={id ? 'container steward-page steward-detail' : 'container steward-page'}>
       {id ? (
         <>
-          <Link to="/pages/gt-stewarding">GT Stewarding archive</Link>
+          <Link className="steward-detail__back" to="/pages/gt-stewarding">
+            <span aria-hidden="true">←</span> GT Stewarding archive
+          </Link>
           {error ? (
             <p role="alert">{error}</p>
           ) : !d || !version || !result ? (
-            <p>{result ? 'This decision version is unavailable.' : 'Loading decision…'}</p>
+            <p role="status">
+              {result ? <>This decision version is unavailable. <Link to={docHref(id)}>View current version</Link></> : 'Loading decision…'}
+            </p>
           ) : (
             <>
-              <h1>GT Stewarding decision · {d.ticket}</h1>
-              <div className="steward-actions">
-                <Link to={raceHref(d.seasonId, d.eventId)}>Race results</Link>
-                {d.driverKey.startsWith('id:') && (
-                  <Link
-                    to={'/driver-profile?' + new URLSearchParams({ name: d.driver, series: 'gt' })}
-                  >
-                    Driver profile
-                  </Link>
-                )}
-                <label>
-                  Document version{' '}
-                  <select value={revision} onChange={(e) => setParams({ version: e.target.value })}>
-                    {result.versions.map((v) => (
-                      <option key={v.revision} value={v.revision}>
-                        v{v.revision} · {v.status} · {v.createdAt.slice(0, 10)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              <h1>GT Stewarding decision <span>#{d.ticket}</span></h1>
+              <div className="steward-detail__meta">
+                <div className="season-selector">
+                  <label>
+                    <span>Document version</span>
+                    <select value={revision} onChange={(e) => setParams({ version: e.target.value })}>
+                      {result.versions.map((v) => (
+                        <option key={v.revision} value={v.revision}>
+                          v{v.revision} · {v.status} · {v.createdAt.slice(0, 10)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <nav aria-label="Related to this decision">
+                  <Link to={raceHref(d.seasonId, d.eventId)}>Race results</Link>
+                  {d.driverKey.startsWith('id:') && (
+                    <Link
+                      to={'/driver-profile?' + new URLSearchParams({ name: d.driver, series: 'gt' })}
+                    >
+                      Driver profile
+                    </Link>
+                  )}
+                </nav>
               </div>
               {version.reason && (
-                <p>
-                  {version.status} · {version.reason}
+                <p className="steward-detail__reason">
+                  <strong>{version.status}</strong> · {version.reason}
                 </p>
               )}
               <StewardDocument
+                key={revision}
                 document={d}
                 status={
                   revision === result.revision ? version.status : 'Superseded · ' + version.status

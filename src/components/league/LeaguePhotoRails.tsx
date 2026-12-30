@@ -1,11 +1,17 @@
 import { GalleryImage } from '../gallery/GalleryImage'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { PhotoLightbox } from '../gallery/PhotoLightbox'
 import { loadGallery } from '../../services/gallery'
 import type { GalleryLeague, GalleryPhoto } from '../../types/gallery'
 import { authorBalancedGalleryOrder } from '../../utils/gallerySelection'
 
-export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
+type RailProps = {
+  league: GalleryLeague
+  renderHero?: (photo?: GalleryPhoto) => ReactNode
+}
+
+export function LeaguePhotoRails({ league, renderHero }: RailProps) {
+  const showHero = Boolean(renderHero)
   const [photos, setPhotos] = useState<GalleryPhoto[]>([])
   const [selected, setSelected] = useState<GalleryPhoto | null>(null)
   const [perSide, setPerSide] = useState(3)
@@ -13,14 +19,18 @@ export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
   useEffect(() => {
     const controller = new AbortController()
     const desktop = matchMedia('(min-width: 1560px)')
+    // A Rally hero and its wide-screen rails use the same approved showcase list.
+    // On smaller screens request just one image until the rails become visible.
+    let request = 0
     function load() {
-      if (!desktop.matches) return
-      desktop.removeEventListener('change', load)
-      loadGallery(league, 30, true, controller.signal)
+      if (!desktop.matches && !showHero) return
+      if (desktop.matches) desktop.removeEventListener('change', load)
+      const revision = ++request
+      loadGallery(league, desktop.matches ? 30 : 1, true, controller.signal)
         .then(items => {
-          if (!controller.signal.aborted) setPhotos(authorBalancedGalleryOrder(items))
+          if (revision === request && !controller.signal.aborted) setPhotos(authorBalancedGalleryOrder(items))
         })
-        .catch(() => { if (!controller.signal.aborted) setPhotos([]) })
+        .catch(() => { if (revision === request && !controller.signal.aborted) setPhotos([]) })
     }
     desktop.addEventListener('change', load)
     load()
@@ -28,7 +38,7 @@ export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
       desktop.removeEventListener('change', load)
       controller.abort()
     }
-  }, [league])
+  }, [league, showHero])
 
   useEffect(() => {
     const updateCapacity = () => {
@@ -46,11 +56,12 @@ export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
 
   const visible = photos.slice(0, perSide * 2)
 
-  if (!visible.length) return null
+  const hero = renderHero?.(photos[0])
+  if (!visible.length) return hero ?? null
   const leftCount = Math.ceil(visible.length / 2)
   const left = visible.slice(0, leftCount)
   const right = visible.slice(leftCount)
-  return (
+  const rails = (
     <div className="league-photo-rails" aria-label="Community race photos">
       {(
         [
@@ -79,4 +90,5 @@ export function LeaguePhotoRails({ league }: { league: GalleryLeague }) {
       <PhotoLightbox photo={selected} onClose={() => setSelected(null)} />
     </div>
   )
+  return <>{hero}{rails}</>
 }

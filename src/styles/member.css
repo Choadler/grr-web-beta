@@ -85,8 +85,13 @@
 .member-page li { margin: .45rem 0; }
 .member-page .comparison-race-table { display: block; overflow-x: auto; }
 .member-page td { max-width: 25rem; white-space: normal; }
-@media (max-width: 1100px) {
+@container site-header (width < 80rem) {
   .member-nav--mobile { display: block; }
+  .site-header .member-nav-signin.member-nav--mobile {
+    display: flex;
+    margin: .55rem 1rem;
+    min-width: 0;
+  }
   .member-nav--desktop { display: none; }
   .member-nav--mobile {
     padding: .35rem 1rem;
@@ -98,39 +103,6 @@
   }
   .member-nav--mobile .member-nav-chevron { margin-left: auto; }
   .member-nav--mobile .member-nav-menu { position: static; }
-}
-
-/* Keep account controls in the header's width budget. */
-@media (min-width: 1101px) {
-  .site-header .header-inner {
-    padding-inline: clamp(1rem, 2vw, 2rem);
-    gap: clamp(.45rem, 1.15vw, 1.5rem);
-  }
-  .site-header .brand {
-    flex-basis: clamp(88px, 8vw, 132px);
-  }
-  .site-header .brand img {
-    width: 100%;
-  }
-  .site-header .main-nav > .desktop-nav-list {
-    gap: clamp(.1rem, .45vw, .5rem);
-  }
-  .site-header .desktop-nav-list > li > a {
-    padding-inline: clamp(.3rem, .62vw, .75rem);
-    font-size: clamp(.72rem, .95vw, .94rem);
-    letter-spacing: .045em;
-    white-space: nowrap;
-  }
-  .site-header .desktop-nav-list > li > a.discord-button {
-    padding-inline: clamp(.6rem, 1vw, 1.2rem);
-  }
-  .site-header .member-nav--desktop {
-    white-space: nowrap;
-  }
-  .site-header .admin-session__identity {
-    max-width: 10rem;
-    overflow-wrap: anywhere;
-  }
 }
 
 .member-page .member-actions > label {
@@ -644,18 +616,6 @@
   align-items: center;
   min-height: 44px;
   text-underline-offset: .2em;
-}
-
-@media (min-width: 1101px) {
-  .site-header .member-nav-signin.member-nav--mobile { display: none; }
-}
-
-@media (max-width: 1100px) {
-  .site-header .member-nav-signin.member-nav--desktop { display: none; }
-  .site-header .member-nav-signin.member-nav--mobile {
-    margin: .55rem 1rem;
-    min-width: 0;
-  }
 }
 
 @media (max-width: 480px) {

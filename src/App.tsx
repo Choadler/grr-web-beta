@@ -190,13 +190,16 @@ function Header({ member }: { member: MemberProfile | null | undefined }) {
     function outside(event: PointerEvent) {
       if (!panel?.contains(event.target as Node) && !toggle?.contains(event.target as Node)) dismiss()
     }
-    const desktop = matchMedia('(min-width: 1101px)')
-    desktop.addEventListener('change', dismiss)
+    // Follow the actual drawer breakpoint, including changes to the user's text size.
+    const layout = new ResizeObserver(() => {
+      if (!toggle?.getClientRects().length) dismiss()
+    })
+    if (toggle) layout.observe(toggle)
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', handleKey)
     window.addEventListener('popstate', dismiss)
     return () => {
-      desktop.removeEventListener('change', dismiss)
+      layout.disconnect()
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('keydown', handleKey)
       window.removeEventListener('popstate', dismiss)
@@ -423,10 +426,7 @@ function GtChampionshipLeaders() {
 }
 
 function Home({ member }: { member: boolean }) {
-  const video = useRef<HTMLVideoElement>(null)
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [playing, setPlaying] = useState(false)
-  const [playable, setPlayable] = useState(false)
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
     const sync = () => setReducedMotion(media.matches)
@@ -437,8 +437,7 @@ function Home({ member }: { member: boolean }) {
   return (
     <>
       <section className="hero" aria-labelledby="home-title">
-        {!reducedMotion && <video ref={video} autoPlay muted loop playsInline preload="metadata" aria-hidden="true"
-          onCanPlay={() => setPlayable(true)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}>
+        {!reducedMotion && <video autoPlay muted loop playsInline preload="metadata" aria-hidden="true">
           <source src={currentSiteAssets.heroVideo} type="video/mp4" />
         </video>}
         <div className="hero-overlay">
@@ -460,10 +459,6 @@ function Home({ member }: { member: boolean }) {
               <External className="button button--outline" href={externalLinks.youtube}>
                 Watch GT on YouTube
               </External>
-              {!reducedMotion && playable && <button className="button button--outline" type="button" onClick={() => {
-                if (video.current?.paused) void video.current.play().catch(() => setPlaying(false))
-                else video.current?.pause()
-              }}>{playing ? 'Pause video' : 'Play video'}</button>}
             </div>
           </div>
         </div>

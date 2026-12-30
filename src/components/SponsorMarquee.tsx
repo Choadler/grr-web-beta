@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 const sponsorMessage = 'Simpatico Sim Shop – Proud Sponsor of GRR – Use Code "GRASSROOTS" for 5% off at Checkout'
 
 export function SponsorMarquee() {
-  const [paused, setPaused] = useState(false)
   const windowRef = useRef<HTMLSpanElement>(null)
   const messageRef = useRef<HTMLSpanElement>(null)
   const [loop, setLoop] = useState({ copies: 4, seconds: 128 })
@@ -27,7 +26,7 @@ export function SponsorMarquee() {
   }, [])
 
   return (
-    <aside className="sponsor-marquee" data-paused={paused} aria-label="League sponsor">
+    <aside className="sponsor-marquee" aria-label="League sponsor">
       <a className="sponsor-marquee__link" href="https://simpaticosims.com/" target="_blank" rel="noopener noreferrer" aria-label={`${sponsorMessage} (opens in a new tab)`}>
         <span className="sponsor-marquee__window" ref={windowRef}>
           <span className="sponsor-marquee__track" style={{ animationDuration: `${loop.seconds}s` }} aria-hidden="true">
@@ -46,10 +45,6 @@ export function SponsorMarquee() {
           </span>
         </span>
       </a>
-      <button type="button" className="sponsor-marquee__toggle" onClick={() => setPaused(!paused)}
-        aria-label={paused ? 'Play sponsor message' : 'Pause sponsor message'}>
-        <span aria-hidden="true">{paused ? '▶' : 'Ⅱ'}</span>
-      </button>
     </aside>
   )
 }

@@ -334,6 +334,7 @@ a {
   transform: none;
 }
 .site-header {
+  container: site-header / inline-size;
   position: sticky;
   top: 0;
   z-index: var(--layer-header);
@@ -746,15 +747,14 @@ a {
 }
 .league-countdown__race em {
   margin-top: 0.16rem;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: #fff;
   font-size: 0.95rem;
   font-style: normal;
   font-weight: 900;
   letter-spacing: 0.035em;
-  text-overflow: ellipsis;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
 }
 .league-countdown__clock {
   display: flex;
@@ -3043,7 +3043,7 @@ body {
 }
 
 .site-header {
-  background: rgba(9, 12, 10, 0.94);
+  background: #0b0f0b;
   border-bottom-color: rgba(158, 199, 151, 0.2);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
 
@@ -5172,51 +5172,13 @@ tbody > tr:hover > .table-name-cell {
   backdrop-filter: blur(4px);
 }
 
-/* Keep the desktop navigation and footer within the small-desktop content width. */
 @media (min-width: 901px) and (max-width: 1100px) {
-  .header-inner {
-    gap: 0.75rem;
-    padding-inline: 1rem;
-  }
-  .main-nav > ul {
-    gap: 0.1rem;
-  }
-  .main-nav a {
-    padding-inline: 0.5rem;
-    font-size: 0.72rem;
-    white-space: nowrap;
-  }
   .footer-inner {
     grid-template-columns: auto minmax(0, 1fr);
   }
   .footer-inner nav {
     grid-column: 1 / -1;
     justify-content: flex-start;
-  }
-}
-
-@media (min-width: 901px) and (max-width: 1020px) {
-  .header-inner {
-    gap: 0.5rem;
-    padding-inline: 0.75rem;
-  }
-  .brand {
-    flex-basis: 96px;
-  }
-  .brand img {
-    width: 96px;
-  }
-  .main-nav > ul {
-    gap: 0;
-  }
-  .main-nav a {
-    padding-inline: 0.35rem;
-    font-size: 0.68rem;
-    letter-spacing: 0.025em;
-  }
-  .main-nav a.discord-button {
-    margin-inline: 0;
-    padding-inline: 0.65rem;
   }
 }
 
@@ -5231,16 +5193,10 @@ tbody > tr:hover > .table-name-cell {
   display: contents;
 }
 
-@media (max-width: 1100px) {
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: var(--layer-menu);
-    width: 100%;
-  }
-  body.mobile-nav-open {
-    overflow: hidden;
-  }
+.site-header:has(.main-nav.is-open) { z-index: var(--layer-menu); }
+body.mobile-nav-open { overflow: hidden; }
+
+@container site-header (width < 80rem) {
   .header-inner {
     min-height: 70px;
     padding-inline: 1rem;
@@ -5485,7 +5441,6 @@ tbody > tr:hover > .table-name-cell {
     max-width: calc(100vw - 2rem);
     min-width: 0;
     contain: layout inline-size;
-    overflow-y: hidden;
     overscroll-behavior-inline: contain;
   }
 }
@@ -6373,6 +6328,82 @@ tbody > tr:hover > .table-name-cell {
 .steward-document footer > div { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
 .steward-document footer p { margin:.15rem 0; }
 @media (max-width:540px) { .steward-document header { grid-template-columns:3rem 1fr 3rem; gap:.5rem; } .steward-document dl > div { grid-template-columns:6rem 1fr; gap:.5rem; } }
+/* Align the public decision controls with the official document. */
+.steward-detail {
+  max-width: 52rem;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.steward-detail__back, .steward-detail__meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  gap: .5rem;
+  color: var(--green-light);
+  font-size: .8125rem;
+  font-weight: var(--label-weight);
+  letter-spacing: var(--label-spacing);
+  text-transform: uppercase;
+  text-decoration: none;
+  text-underline-offset: .25em;
+}
+.steward-detail__back span { font-size: var(--icon); }
+.steward-detail :is(.steward-detail__back, .steward-detail__meta a):is(:hover, :focus-visible) {
+  color: var(--green-bright);
+  text-decoration: underline;
+}
+.steward-detail h1 {
+  margin: .5rem 0 1rem;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  text-wrap: balance;
+}
+.steward-detail h1 span { color: var(--green-bright); }
+.steward-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-strong);
+}
+.steward-detail__meta .season-selector { flex: 1 1 16rem; min-width: 0; margin: 0; }
+.steward-detail__meta label { width: 100%; gap: .5rem; }
+.steward-detail__meta label > span { font-size: var(--label-size); }
+.steward-detail__meta select {
+  min-height: var(--control-height);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  border-color: var(--text-muted);
+}
+.steward-detail__meta nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.25rem;
+}
+.steward-detail__reason { margin: .75rem 0; line-height: 1.5; }
+.steward-detail__reason strong { text-transform: capitalize; }
+.steward-detail > .steward-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem;
+  margin: 1rem 0;
+}
+.steward-detail > .steward-actions .button { padding-inline: .5rem; }
+.steward-detail > .steward-actions [role="status"] { grid-column: 1 / -1; }
+.steward-detail > .steward-actions [role="status"]:empty { position: absolute; }
+@container (max-width: 41rem) {
+  .steward-detail__meta nav { width: 100%; }
+  .steward-detail > .steward-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .5rem; }
+}
+@container (max-width: 18rem) {
+  .steward-detail > .steward-actions { grid-template-columns: minmax(0, 1fr); }
+  .steward-detail .steward-document header { grid-template-columns: 1fr 1fr; }
+  .steward-detail .steward-document header div { grid-column: 1 / -1; grid-row: 2; }
+  .steward-detail .steward-document dl > div { grid-template-columns: minmax(0, 1fr); gap: .125rem; }
+}
+
 @media print {
   body:has(.steward-document),body:has(.steward-document) #root { background:white!important; color:#111; }
   body:has(.steward-document) :is(header,footer,nav,main,section,div):has(.steward-document) { display:block!important; width:auto!important; max-width:none!important; margin:0!important; padding:0!important; background:white!important; }
@@ -6502,35 +6533,31 @@ tbody > tr:hover > .table-name-cell {
 
 /* GRRx Rally shares the league table, schedule and admin card primitives. */
 .grrx-content, .grrx-admin-page { min-width: 0; overflow-wrap: anywhere; }
-.grrx-content :is(.season-selector, .grrx-panel, .grrx-event-heading, .grrx-intro-card, .grrx-archive) { margin-bottom: 1rem; }
+.grrx-content :is(.season-selector, .grrx-panel, .grrx-event-heading, .grrx-archive) { margin-bottom: 1rem; }
 .grrx-content .season-selector { display: grid; width: min(100%, 34rem); gap: .35rem; }
 .grrx-content .season-selector > span, .grrx-admin-season-bar :is(span, em), .grrx-flow-preview > span, .grrx-session-status {
   color: var(--text-muted); font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-style: normal;
 }
 .grrx-content .season-selector select { min-width: 0; min-height: 44px; }
-.grrx-panel, .grrx-intro-card, .grrx-event-heading, .grrx-archive, .grrx-sporting-code, .grrx-admin-season-bar {
+.grrx-panel, .grrx-event-heading, .grrx-archive, .grrx-sporting-code, .grrx-admin-season-bar {
   padding: clamp(.875rem, 2vw, 1.5rem); border: 1px solid var(--border); background: var(--surface-1);
 }
-.grrx-intro-card, .grrx-event-heading, .grrx-flow-preview { border-left: 4px solid var(--green); }
+.grrx-event-heading, .grrx-flow-preview { border-left: 4px solid var(--green); }
 .grrx-content h2 { margin: .25rem 0; line-height: 1.12; font-size: clamp(1.25rem, 2.4vw, 1.85rem); text-transform: uppercase; }
-.grrx-content .grrx-intro-card h2 { font-size: clamp(1.65rem, 3.5vw, 2.65rem); }
 .grrx-content p:last-child { margin-bottom: 0; }
-.grrx-content nav, .grrx-home-links, .grrx-session-flow, .grrx-form-actions, .grrx-builder-toolbar,
+.grrx-content nav, .grrx-session-flow, .grrx-form-actions, .grrx-builder-toolbar,
 .grrx-session-editor__top > div, .grrx-results-toolbar > div { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .grrx-content nav a, .grrx-panel-heading a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green-light); }
-.grrx-home-grid, .grrx-points-cards, .grrx-driver-check-list { display: grid; gap: .85rem; }
-.grrx-home-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; row-gap: 0; }
-.grrx-home-updates:empty { display: none; }
+.grrx-points-cards, .grrx-driver-check-list { display: grid; gap: .85rem; }
 .grrx-panel-heading, .grrx-event-heading, .grrx-admin-season-bar, .grrx-session-editor__top,
 .grrx-event-status-control, .grrx-list-heading, .grrx-results-toolbar {
   display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .75rem;
 }
 .grrx-panel-heading, .grrx-session-editor__top { margin-bottom: .9rem; }
-.grrx-session-flow, .grrx-leader-list { padding: 0; margin: 0; list-style: none; }
+.grrx-session-flow { padding: 0; margin: 0; list-style: none; }
 .grrx-session-flow b { padding-right: .65rem; color: var(--green); }
 .grrx-session-status { padding: .35rem .5rem; border: 1px solid var(--border-strong); color: var(--green-light); }
-.grrx-leader-list li { display: grid; grid-template-columns: 1.5rem minmax(0,1fr) auto; align-items: center; padding: .85rem .25rem; gap: .55rem; border-top: 1px solid var(--border); }
-.grrx-leader-list :is(span, em), .grrx-points-card b, .grrx-point-summary > span, .grrx-fastest {
+.grrx-points-card b, .grrx-point-summary > span, .grrx-fastest {
   color: var(--green-bright); font-variant-numeric: tabular-nums; font-weight: 800; font-style: normal;
 }
 .grrx-schedule { display: grid; gap: .65rem; }
@@ -6610,7 +6637,7 @@ tbody > tr:hover > .table-name-cell {
 }
 @media (max-width: 540px) {
   .grrx-race { grid-template-columns: minmax(0,1fr); }
-  .grrx-home-links > .button, .grrx-admin-card .button, .grrx-admin-card .grrx-list-heading label, .grrx-results-toolbar label { width: 100%; }
+  .grrx-admin-card .button, .grrx-admin-card .grrx-list-heading label, .grrx-results-toolbar label { width: 100%; }
   .grrx-record-list > div { grid-template-columns: minmax(0,1fr); }
   .grrx-record-list > div > button { grid-area: auto; }
   .grrx-points-row, .grrx-points-list__head, .grrx-session-override__rows > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -6654,24 +6681,31 @@ html:has(.league-nav) { scroll-padding-block-start: calc(var(--header-height, 72
 .site-header .brand { min-height: 56px; }
 .site-header .header-inner { max-width: 116rem; margin-inline: auto; }
 .site-header .brand img { max-height: 6.5rem; }
-@media (min-width: 1101px) {
-  .site-header .header-inner { gap: clamp(.5rem, 1vw, 1rem); padding-inline: var(--gutter); }
+/* Budget a single row for all four leagues, Discord and the account avatar.
+   The drawer takes over when the header is too narrow for that row. */
+@container site-header (width >= 80rem) {
+  .site-header .header-inner {
+    gap: clamp(.5rem, 4cqi - 2.75rem, 1rem);
+    padding-inline: clamp(1rem, 8cqi - 5.5rem, 2.5rem);
+  }
+  .site-header .brand { flex-basis: clamp(5.5rem, 12cqi - 4rem, 8.25rem); }
+  .site-header .brand img { width: 100%; }
   .site-header .main-nav { flex: 1; }
-  .site-header .main-nav > .desktop-nav-list { gap: .125rem; justify-content: center; flex-wrap: wrap; }
+  .site-header .main-nav > .desktop-nav-list {
+    justify-content: center;
+    gap: clamp(0px, 1cqi - .875rem, .125rem);
+    white-space: nowrap;
+  }
   .site-header .desktop-nav-list > li > a {
-    padding: .8rem clamp(.375rem, .45vw, .7rem);
-    font-size: clamp(.75rem, .85vw, .9rem);
+    padding: .8rem clamp(.25rem, 1.5cqi - 1rem, .625rem);
+    font-size: clamp(.75rem, .85cqi, .9rem);
     letter-spacing: .025em;
   }
   .site-header .desktop-nav-list > li > a.discord-button { padding-inline: .75rem; }
+  .site-header .member-nav--desktop { white-space: nowrap; }
   .site-header .dropdown { max-height: min(32rem, calc(100dvh - 7rem)); overflow-y: auto; overscroll-behavior: contain; }
 }
-@media (min-width: 1101px) and (max-width: 1280px) {
-  .site-header:has(.desktop-nav-list > li:nth-child(10)) .header-inner { flex-wrap: wrap; row-gap: 0; }
-  .site-header:has(.desktop-nav-list > li:nth-child(10)) .main-nav { padding-block: .35rem; order: 3; flex-basis: 100%; border-top: 1px solid var(--border); }
-  .site-header:has(.desktop-nav-list > li:nth-child(10)) .member-nav--desktop { margin-left: auto; }
-}
-@media (max-width: 1100px) {
+@container site-header (width < 80rem) {
   .site-header .header-inner { gap: 10px; padding-inline: clamp(12px, 3vw, 24px); }
   .site-header .header-brand-group { flex: 0 1 auto; gap: 6px; }
   .site-header .brand { flex-shrink: 1; min-width: 52px; }
@@ -6685,21 +6719,8 @@ html:has(.league-nav) { scroll-padding-block-start: calc(var(--header-height, 72
   .site-header:not(:has(.is-open)) { position: relative; }
   html { scroll-padding-block-start: .75rem; }
 }
-.sponsor-marquee__toggle {
-  flex: none;
-  width: var(--control-height);
-  min-height: var(--control-height);
-  color: var(--text);
-  border: 0;
-  border-inline-start: 1px solid var(--border);
-  background: var(--surface-1);
-  font-size: var(--icon);
-}
-.sponsor-marquee__toggle:hover, .sponsor-marquee__toggle:focus-visible { color: var(--green); outline-offset: -3px; }
-.sponsor-marquee[data-paused="true"] .sponsor-marquee__track,
 .sponsor-marquee__link:focus-visible .sponsor-marquee__track { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  .sponsor-marquee__toggle { display: none; }
   .sponsor-marquee__logo { width: 3.25rem; height: 2.6rem; }
 }
 @media (prefers-reduced-motion: reduce) and (max-width: 900px) {
@@ -6763,8 +6784,6 @@ html:has(.league-nav) { scroll-padding-block-start: calc(var(--header-height, 72
 .data-table :is(th, td) .driver-profile-link { text-decoration-color: #ffffff66; }
 .data-table :is(th, td) .driver-profile-link:is(:hover,:focus-visible) { color: var(--green-light); text-decoration-color: currentColor; }
 .table-scroll, .admin-table-wrap { scroll-padding-inline-start: min(18rem, 38vw); overscroll-behavior-inline: contain; }
-.table-scroll:has(tbody > tr:nth-child(25)) { max-height: 72vh; max-height: 72dvh; overflow-y: auto; scroll-padding-block-start: 4rem; }
-.table-scroll:has(tbody > tr:nth-child(25)) thead { background: var(--surface-3); }
 .data-summary { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; justify-content: space-between; margin-block: .5rem .85rem; color: var(--text-muted); font-size: .875rem; }
 .data-summary p { margin: 0; }
 .data-summary strong { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -6814,12 +6833,6 @@ html:has(.league-nav) { scroll-padding-block-start: calc(var(--header-height, 72
   .sporting-admin__section[open] > summary { margin-inline: max(-1rem, -3vw); }
   .admin-table .table-name-cell { position: static; }
   .admin-table-wrap { scroll-padding-inline-start: 0; }
-}
-.admin-table-wrap:has(tbody > tr:nth-child(25)) {
-  max-height: 72vh;
-  max-height: 72dvh;
-  overflow-y: auto;
-  scroll-padding-block-start: 4rem;
 }
 .gt-discord-confirmation {
   max-height: calc(100dvh - 2rem);

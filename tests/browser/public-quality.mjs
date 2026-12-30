@@ -57,6 +57,10 @@ try {
   await check('200% text, long table, 320px', async()=>{
     await visit('/pages/gt-standings')
     await page.addStyleTag({content:'html{font-size:200% !important}'})
+    const table = page.locator('.table-scroll').filter({ hasText: 'Endurance Driver 96' })
+    await table.waitFor()
+    assert.equal(await table.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true, 'Rows should scroll with the page')
+    assert.equal(await table.evaluate(el => el.scrollWidth > el.clientWidth), true, 'Wide standings should scroll horizontally')
     await page.getByRole('searchbox').fill('Endurance Driver 96')
     await page.getByRole('cell',{name:'Endurance Driver 96'}).waitFor()
     await fit()

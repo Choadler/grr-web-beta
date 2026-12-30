@@ -13,7 +13,8 @@ import { useLeagueStatus } from '../../services/leagueStatus'
 import { LeagueCountdown } from '../../components/league/LeagueCountdown'
 import { LeaguePhotoRails } from '../../components/league/LeaguePhotoRails'
 import { LeagueOverview } from '../../components/league/LeagueOverview'
-import { LeagueNav, type LeagueNavItem } from '../../components/league/LeagueNav'
+import { LeagueNav } from '../../components/league/LeagueNav'
+import { DiscordCallout, LeagueHero, LinkGrid } from '../../components/league/LeagueLanding'
 import { EmptyState } from '../../components/league/States'
 import { externalLinks, leagueNavigation } from '../../config/site'
 
@@ -138,18 +139,14 @@ function PageShell({
           loader={config.loader}
         />
       </aside>}
-      <header
-        className={`page-hero page-hero--${league}${compact ? ' page-hero--compact' : ''}`}
-        style={{
-          backgroundImage: `linear-gradient(90deg, rgba(3, 8, 3, 0.9), rgba(8, 16, 8, 0.7) 52%, rgba(8, 16, 8, 0.5)), url(${config.image})`,
-          backgroundPosition: config.imagePosition,
-        }}
-      >
-        <div className="container">
-          <p className="eyebrow">{eyebrow ?? config.label}</p>
-          <h1>{title}</h1>
-        </div>
-      </header>
+      <LeagueHero
+        league={league}
+        title={title}
+        eyebrow={eyebrow ?? config.label}
+        compact={compact}
+        image={config.image}
+        imagePosition={config.imagePosition}
+      />
       {active && <LeaguePhotoRails league={league} />}
       <div
         className={`page-content${compact ? ' page-content--compact' : ''}${tight ? ' page-content--tight' : ''} container`}
@@ -158,35 +155,6 @@ function PageShell({
         {children}
       </div>
     </>
-  )
-}
-
-function DiscordCallout() {
-  return (
-    <aside className="league-callout">
-      <h2>Wanna race? Register in our Discord for free!</h2>
-      <a
-        className="button discord-button"
-        href={externalLinks.discord}
-        target="_blank"
-        rel="noreferrer"
-      >
-        GRR Discord<span className="sr-only"> (opens in a new tab)</span>
-      </a>
-    </aside>
-  )
-}
-
-function LinkGrid({ links }: { links: LeagueNavItem[] }) {
-  return (
-    <div className="league-link-grid">
-      {links.map((item) => (
-        <Link key={item.href} to={item.href}>
-          {item.label}
-          <span aria-hidden="true">→</span>
-        </Link>
-      ))}
-    </div>
   )
 }
 

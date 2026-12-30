@@ -42,10 +42,39 @@ try {
   const feedback = page.locator('.admin-notice--success')
   const checkWidth = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, page.url())
 
+  const rallyReads = []
+  const galleryReads = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/grrx-rally') rallyReads.push(url.search)
+    if (url.pathname === '/api/gallery' && url.searchParams.get('league') === 'grrx-rally') galleryReads.push(url.searchParams)
+  })
+  const links = page.locator('.league-link-grid')
+  const brief = page.locator('.league-brief-grid')
+  const banner = page.locator('.league-race-banner')
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00Z'))
   await goto('/grrx-rally')
-  await page.locator('.grrx-home-updates').waitFor()
-  assert.match(await page.locator('.grrx-home-updates').textContent(), /8:30 PM ET/)
-  await page.getByRole('link', {name:'View schedule'}).click()
+  await brief.waitFor()
+  assert.match(await banner.textContent(), /8:30 PM ET/)
+  assert.equal(await links.locator('a').count(), 4)
+  assert.equal(await brief.locator('.league-brief').count(), 2)
+  assert.match(await brief.textContent(), /provisional.*Feature/i)
+  assert.equal(await brief.getByRole('link', {name:'Full results'}).getAttribute('href'), '/grrx-rally/results?season=review&event=rally1')
+  assert.equal(await page.locator('.league-callout a').count(), 1)
+  assert.equal(await page.locator('.page-hero--compact').count(), 0)
+  assert.deepEqual(rallyReads, [''])
+  assert.equal(galleryReads.length, 1)
+  assert.equal(galleryReads[0].get('limit'), '1')
+  assert.equal(galleryReads[0].get('showcase'), '1')
+  await checkWidth()
+  await selectSeason.selectOption('archive')
+  await page.locator('.page-hero').getByText(/Archived review season/).waitFor()
+  assert.equal(await banner.count(), 0)
+  assert.equal(await links.locator('a[href*="season=archive"]').count(), 4)
+  assert.equal(await brief.locator('a[href*="season=archive"]').count(), 2)
+  await selectSeason.selectOption('review')
+  await banner.waitFor()
+  await links.locator('a[href="/grrx-rally/schedule"]').click()
   await page.locator('.grrx-schedule').waitFor()
   await selectSeason.selectOption('archive')
   await page.locator('.grrx-schedule').getByText('Archived review season schedule').waitFor()
@@ -72,6 +101,11 @@ try {
   await checkWidth()
 
   settings.leagueStatus['grrx-rally'] = false
+  await goto('/grrx-rally?season=archive')
+  await page.getByRole('navigation', {name:'Rally archives'}).waitFor()
+  await brief.waitFor()
+  assert.equal(await banner.count(), 0)
+  assert.equal(await page.locator('.league-callout').count(), 0)
   await goto('/grrx-rally/results?event=outdated')
   await page.getByRole('navigation', {name:'Rally archives'}).waitFor()
   await page.waitForURL(/event=rally1/)
@@ -80,8 +114,11 @@ try {
   settings.empty = true
   await goto('/grrx-rally/results')
   await page.getByText(/No GRRx Rally results/).waitFor()
-  settings.empty = false
   settings.leagueStatus['grrx-rally'] = true
+  await goto('/grrx-rally')
+  await brief.getByText(/No published race results/).waitFor()
+  assert.equal(await banner.count(), 0)
+  settings.empty = false
 
   await page.setViewportSize({width:768, height:1024})
   failRead = true

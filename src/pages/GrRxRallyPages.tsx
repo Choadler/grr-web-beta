@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DriverProfileLink } from '../components/DriverProfileLink'
 import { DataTable } from '../components/league/DataTable'
+import { LeagueCountdown } from '../components/league/LeagueCountdown'
+import { DiscordCallout, LeagueBrief, LeagueHero, LinkGrid } from '../components/league/LeagueLanding'
 import { LeagueNav } from '../components/league/LeagueNav'
+import { easternRaceTime } from '../utils/raceTime'
 import { LeaguePhotoRails } from '../components/league/LeaguePhotoRails'
 import { EmptyState, ErrorState, LoadingState } from '../components/league/States'
 import { useLeagueStatus } from '../services/leagueStatus'
@@ -35,7 +38,30 @@ function useRallyLink() {
   return (page = '') => '/grrx-rally' + page + (season ? '?season=' + encodeURIComponent(season) : '')
 }
 
-function RallyShell({ title, eyebrow = 'GRRx Rally', children }: { title: string; eyebrow?: string; children: React.ReactNode }) {
+function RallyBanner({ state }: { state: GrRxPublicState }) {
+  const next = state.schedule.find(row => row.status === 'scheduled')
+  if (!next || state.season.status !== 'active' || state.season.isComplete) return null
+  const detail = ['Round ' + next.round, next.track !== next.name && next.track, raceDate(next)].filter(Boolean).join(' · ')
+  // LeagueCountdown uses Eastern wall time. For other zones or unknown start times show the published date directly.
+  const canCountDown = next.time && next.timezone === 'America/New_York' && Number.isFinite(easternRaceTime(next.date, next.time))
+  return <aside className="league-race-banner">
+    {canCountDown ? <LeagueCountdown variant="banner" leagueLabel="GRRx Rally"
+      schedule={[{ date: next.date, track: next.name, time: next.time ?? undefined, detail }]} />
+      : <div className="league-countdown league-countdown--banner"><div className="league-countdown__race">
+        <span>Next GRRx Rally race</span><em>{next.name}</em><span>{detail}</span>
+      </div></div>}
+  </aside>
+}
+
+type ShellProps = {
+  title: string
+  eyebrow?: string
+  home?: GrRxPublicState | null
+  seasonSelector?: React.ReactNode
+  children: React.ReactNode
+}
+
+function RallyShell({ title, eyebrow = 'GRRx Rally', home, seasonSelector, children }: ShellProps) {
   const active = useLeagueStatus().isActive('grrx-rally')
   const link = useRallyLink()
   const rallyLinks = [
@@ -45,17 +71,22 @@ function RallyShell({ title, eyebrow = 'GRRx Rally', children }: { title: string
     { label: 'Standings', href: link('/standings') },
     { label: 'Race Results', href: link('/results') },
   ]
+  const landing = home !== undefined
+  const hero = { league: 'grrx-rally', title, eyebrow, compact: !landing } as const
   return <>
     {active && <LeagueNav label="GRRx Rally" items={rallyLinks} />}
-    <header className="page-hero page-hero--grrx-rally page-hero--compact">
-      <div className="container"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1></div>
-    </header>
-    {active && <LeaguePhotoRails league="grrx-rally" />}
-    <div className="page-content page-content--compact container grrx-content">
-      {!active && <aside className="grrx-archive">GRRx Rally is currently inactive. Historical records remain available.
+    {active && home && <RallyBanner state={home} />}
+    {active && landing
+      ? <LeaguePhotoRails league="grrx-rally" renderHero={photo => <LeagueHero {...hero} image={photo?.imageUrl} />} />
+      : <><LeagueHero {...hero} />{active && <LeaguePhotoRails league="grrx-rally" />}</>}
+    <div className={landing ? 'page-content container' : 'page-content page-content--compact container grrx-content'}>
+      {!active && <div className="grrx-content"><aside className="grrx-archive">GRRx Rally is currently inactive. Historical records remain available.
         <nav aria-label="Rally archives">{rallyLinks.map(item => <Link key={item.href} to={item.href}>{item.label}</Link>)}</nav>
-      </aside>}
+      </aside></div>}
+      {seasonSelector && <div className="grrx-content">{seasonSelector}</div>}
+      {landing && active && <LinkGrid links={rallyLinks.slice(1)} />}
       {children}
+      {landing && active && <DiscordCallout />}
     </div>
   </>
 }
@@ -104,39 +135,40 @@ export function GrRxRallyHomePage() {
   const { state, error, retry, seasonSelector } = useRallyPage()
   const link = useRallyLink()
   const latest = state?.events.at(-1)
-  const next = state?.schedule.find(row => row.status === 'scheduled')
-  const active = useLeagueStatus().isActive('grrx-rally')
-  return <RallyShell title="GRRx Rally" eyebrow="Grassroots Racing">
-    {seasonSelector}
+  const archived = state?.season.status === 'archived'
+  const primary = latest?.sessions.filter(session => session.primaryEvent)
+  const features = (primary?.length ? primary : latest?.sessions.filter(session => session.role === 'feature'))
+    ?.filter(session => session.rows.length)
+  const eyebrow = state ? (archived ? 'Archive · ' : '') + state.season.name : 'Grassroots Racing'
+  return <RallyShell title="GRRx Rally" eyebrow={eyebrow} home={state} seasonSelector={seasonSelector}>
     {noPublicSeason(error) ? <EmptyState title="No GRRx Rally season has been published yet." message="Season details will appear here after an administrator publishes a Rally season." /> : error ? <ErrorState message={error} onRetry={retry} /> : !state ? <LoadingState label="Loading GRRx Rally…" /> : <>
-      <div className="grrx-intro-card">
-        <p className="eyebrow">{state.season.status === 'archived' ? 'Season archive' : 'Season overview'}</p>
-        <h2>{state.season.name}</h2>
-        <p>Explore the season schedule, championship table, and published race results.</p>
-        <div className="grrx-home-links">
-          <Link className="button" to={link('/schedule')}>View schedule</Link>
-          <Link className="button button--secondary" to={link('/standings')}>View standings</Link>
-          <Link className="button button--secondary" to={link('/results')}>View race results</Link>
-        </div>
-      </div>
       {!state.schedule.length && <EmptyState title="No GRRx Rally events are scheduled yet." message="A schedule will appear here after an administrator publishes the season calendar." />}
-      <div className="grrx-home-grid">
-      {state.standings.length > 0 && <section className="grrx-panel">
-        <div className="grrx-panel-heading"><div><p className="eyebrow">Championship</p><h2>Standings leaders</h2></div><Link to={link('/standings')}>Full standings →</Link></div>
-        <ol className="grrx-leader-list">{state.standings.slice(0, 5).map((row) => <li key={row.driverKey}><span>{row.rank}</span><strong><RallyDriver name={row.driverName} driverKey={row.driverKey} /></strong><em>{row.points} pts</em></li>)}</ol>
-      </section>}
-      <div className="grrx-home-updates">
-        {next && active && state.season.status === 'active' && !state.season.isComplete && <section className="grrx-panel">
-          <p className="eyebrow">Next scheduled round · {next.round}</p><h2>{next.name}</h2>
-          <p>{next.track} · {raceDate(next)}</p>
-        </section>}
-        {latest && <section className="grrx-panel"><p className="eyebrow">Latest results · {latest.status}</p><h2>{latest.name}</h2>
-          <p>{latest.track} · {raceDate(latest)}</p>
-          {winners(latest) !== '—' && <p>{latest.winners.length > 1 ? 'Winners' : 'Winner'} · {winners(latest)}</p>}
-          <Link className="button button--secondary" to={`/grrx-rally/results?season=${encodeURIComponent(state.season.id)}&event=${encodeURIComponent(latest.id)}`}>Explore results</Link>
-        </section>}
-      </div>
-      </div>
+      <section className="league-brief-grid" aria-label={state.season.name + ' report'}>
+        <LeagueBrief eyebrow={archived ? 'Season archive' : 'Current report'} title="Standings Snapshot" href={link('/standings')} linkLabel="Full standings">
+          {!state.standings.length ? <p>No championship results have been published for this season.</p> :
+            <ol className="league-brief__list">{state.standings.slice(0, 5).map(row => <li key={row.driverKey}>
+              <span className="league-brief__position">{row.rank}</span>
+              <strong><RallyDriver name={row.driverName} driverKey={row.driverKey} /></strong>
+              <span>{row.points} pts</span>
+            </li>)}</ol>}
+        </LeagueBrief>
+        <LeagueBrief eyebrow={latest ? 'Most recent event · ' + latest.status : 'Most recent event'} title="Last Race Results"
+          href={latest ? '/grrx-rally/results?' + new URLSearchParams({ season: state.season.id, event: latest.id }) : link('/results')}
+          linkLabel="Full results">
+          {!latest ? <p>No published race results yet.</p> : <>
+            <p className="league-brief__event">{latest.name} · {latest.track} · {raceDate(latest)}</p>
+            {!features?.length && winners(latest) !== '—' && <p>{latest.winners.length > 1 ? 'Winners' : 'Winner'} · {winners(latest)}</p>}
+            {features?.map(session => <div className="league-brief__group" key={session.key}>
+              <h3>{session.label}</h3>
+              <ol className="league-brief__list">{session.rows.slice(0, 5).map(row => <li key={row.driverKey}>
+                <span className="league-brief__position">{row.position ?? '—'}</span>
+                <strong><RallyDriver name={row.driver} driverKey={row.driverKey} /></strong>
+                <span>{row.championshipPoints} pts</span>
+              </li>)}</ol>
+            </div>)}
+          </>}
+        </LeagueBrief>
+      </section>
     </>}
   </RallyShell>
 }

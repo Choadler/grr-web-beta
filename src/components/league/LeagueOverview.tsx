@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { LeagueBrief } from './LeagueLanding'
 import type { RaceEvent, RaceEventsLoader } from '../../types/league'
 import { loadStandingsGroups, type StandingsGroup, type StandingsSource } from '../../services/standingsPresentation'
 
@@ -42,14 +42,7 @@ export function LeagueOverview({
 
   return (
     <section className="league-brief-grid" aria-label="Current league report">
-      <article className="league-brief">
-        <div className="league-brief__heading">
-          <div>
-            <p className="eyebrow">Current report</p>
-            <h2>Standings Snapshot</h2>
-          </div>
-          <Link to={standingsHref}>Full standings</Link>
-        </div>
+      <LeagueBrief eyebrow="Current report" title="Standings Snapshot" href={standingsHref} linkLabel="Full standings">
         <div className={multiClass ? 'league-brief__groups' : undefined}>
           {!standingsGroups && <p role="status">Loading standings…</p>}
           {standingsGroups?.length === 0 && <p>No classes listed for this season.</p>}
@@ -69,16 +62,9 @@ export function LeagueOverview({
             </div>
           ))}
         </div>
-      </article>
+      </LeagueBrief>
 
-      <article className="league-brief">
-        <div className="league-brief__heading">
-          <div>
-            <p className="eyebrow">Most recent event</p>
-            <h2>Last Race Results</h2>
-          </div>
-          <Link to={resultsHref}>Full results</Link>
-        </div>
+      <LeagueBrief eyebrow="Most recent event" title="Last Race Results" href={resultsHref} linkLabel="Full results">
         {latestRace === undefined && <p role="status">Loading race results…</p>}
         {latestRace === null && <p>{raceError ? 'Race results temporarily unavailable.' : 'No published race results yet.'}</p>}
         {latestRace && <p className="league-brief__event">{latestRace.label}{latestRace.official != null && (latestRace.official?' · Official Results':' · Unofficial Results')}</p>}
@@ -106,7 +92,7 @@ export function LeagueOverview({
             </div>
           ))}
         </div>
-      </article>
+      </LeagueBrief>
     </section>
   )
 }
