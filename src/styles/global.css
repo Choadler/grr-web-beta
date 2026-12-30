@@ -6712,8 +6712,58 @@ html:has(.league-nav) { scroll-padding-block-start: calc(var(--header-height, 72
   margin-block-start: .6rem;
 }
 .league-panel .league-countdown { max-width: 100%; overflow-wrap: anywhere; }
+.league-panel .league-countdown span { white-space: normal; text-wrap: balance; }
 .championship-leaders strong + strong { margin-top: .25rem; }
 .championship-leaders small { color: #d3e0d0; font-size: var(--label-size); }
+
+/* Share rows for the title, race night, leaders, countdown and action.
+   Spare height stays above the titles, even with different class counts. */
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 769px) {
+    .league-grid {
+      grid-auto-rows: auto repeat(5, max-content);
+    }
+    .league-panel {
+      grid-row: span 6;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+    }
+    /* Let the photo overlay carry the panel minimum across all six rows. */
+    .league-panel::after {
+      position: static;
+      z-index: 0;
+      grid-area: 1 / 1 / -1;
+      min-height: inherit;
+    }
+    .league-panel__content {
+      display: grid;
+      grid-area: 2 / 1 / -1;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+      align-items: start;
+      justify-items: center;
+    }
+    .league-panel h2 {
+      display: grid;
+      width: 100%;
+      grid-row: span 2;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+      align-self: stretch;
+      overflow-wrap: anywhere;
+    }
+    .league-panel .league-countdown {
+      display: grid;
+      grid-template-rows: 1fr auto;
+      align-self: stretch;
+    }
+  }
+  @media (min-width: 769px) and (max-width: 900px) {
+    .league-grid:not(:has(> :nth-child(4))) .league-panel__content { justify-items: start; }
+    .league-grid:has(> :nth-child(4)) .league-panel__content { text-align: center; }
+  }
+}
+
 @media (min-width: 769px) and (max-width: 1559px) {
   .league-grid:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
 }
