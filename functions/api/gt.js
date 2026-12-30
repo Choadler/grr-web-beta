@@ -345,14 +345,21 @@ export async function loadGt({ env, request }, consistentSeasonRead = false) {
     db.prepare('SELECT class_key AS key,label,sort_order AS sortOrder,vehicle_category AS vehicleCategory,color FROM gt_public_classes WHERE season_id=? ORDER BY sort_order').bind(season.id),
     db.prepare('SELECT id,round_number AS round,race_date AS date,track,track_config AS trackConfig,laps,race_format AS format,status,CASE WHEN status=\'completed\' THEN classification_official END AS official,subsession_id AS subsessionId FROM gt_events WHERE season_id=? ORDER BY round_number').bind(season.id),
     db.prepare('SELECT * FROM gt_classified_results WHERE season_id=? ORDER BY event_id,class_key,class_position NULLS LAST').bind(season.id),
+    db.prepare('SELECT customer_id,car_name FROM gt_driver_assignments WHERE season_id=? AND is_active=1').bind(season.id),
   ]
-  const [classData, eventData, resultData] = consistentSeasonRead
+  const [classData, eventData, resultData, assignmentData] = consistentSeasonRead
     ? await db.batch(seasonQueries)
-    : await Promise.all(seasonQueries.map((query, index) => observedAll(query, env, '/api/gt', ['classes', 'events', 'results'][index])))
+    : await Promise.all(seasonQueries.map((query, index) => observedAll(query, env, '/api/gt', ['classes', 'events', 'results', 'active-driver-cars'][index])))
   const seasonClasses = classData.results
   const classes = seasonClasses.map((item) => item.key)
   const labels = Object.fromEntries(seasonClasses.map((item) => [item.key, item.label]))
-  const rows = resultData.results.map((row) => ({ ...row, car_name: canonicalGtCarName(row.car_name) }))
+  const activeCars = season.status === 'active'
+    ? new Map(assignmentData.results.map((assignment) => [Number(assignment.customer_id), canonicalGtCarName(assignment.car_name)]))
+    : new Map()
+  const rows = resultData.results.map((row) => ({
+    ...row,
+    car_name: canonicalGtCarName(activeCars.get(Number(row.customer_id)) ?? row.car_name),
+  }))
   const {standings,teamStandings} = seasonTables(season, classes, eventData.results, rows)
   const schedule = eventData.results.map((event) => {
     const eventRows = rows.filter((row) => row.event_id === event.id)

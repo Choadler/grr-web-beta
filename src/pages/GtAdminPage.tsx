@@ -536,7 +536,7 @@ function AssignmentsEditor({
               const previous = rows.find(
                 (row) => row.customerId === value.customerId && row.classKey === classKey,
               )
-              setValue({ ...value, classKey, team: previous?.team ?? '', car: previous?.car ?? '' })
+              setValue({ ...value, classKey, team: previous?.team ?? value.team, car: previous?.car || value.car })
             } else {
               setValue({ ...value, classKey })
             }
@@ -1119,6 +1119,7 @@ function ScheduleEditor({
   const [event, setEvent] = useState(blank())
   const [viewId, setViewId] = useState('')
   const [logoEventId, setLogoEventId] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const completed = rows.filter((item) => item.status === 'completed').length
   const standard = rows.filter((item) => item.format === 'standard').length
   const endurance = rows.filter((item) => item.format === 'endurance').length
@@ -1129,6 +1130,7 @@ function ScheduleEditor({
       summary={`${completed} completed · ${rows.length - completed} scheduled · ${standard} standard · ${endurance} endurance · ${rows.length} total`}
       {...control}
     >
+      {deleteError && <p className="admin-notice admin-notice--error" role="alert">{deleteError}</p>}
       <h3>Race schedule</h3>
       <div className="admin-table-wrap">
         <table className="admin-table">
@@ -1181,14 +1183,20 @@ function ScheduleEditor({
                       <button
                         className="admin-action--danger"
                         type="button"
+                        disabled={Number(row.official) === 1}
                         onClick={async () => {
-                          if (!confirm('Delete these GT race results?')) return
-                          await mutateGtAdmin({ action: 'deleteResults', eventId: row.id })
-                          if (viewId === row.id) setViewId('')
-                          await refresh('GT results deleted.')
+                          if (!confirm('Delete these GT race results and their current adjustment projection? All stewarding decisions and appeals will be retained and reapplied automatically when you reimport the race JSON.')) return
+                          setDeleteError('')
+                          try {
+                            await mutateGtAdmin({ action: 'deleteResults', eventId: row.id })
+                            if (viewId === row.id) setViewId('')
+                            await refresh('GT results cleared. Stewarding decisions were preserved and will be reapplied when you reimport the JSON.')
+                          } catch (reason) {
+                            setDeleteError(reason instanceof Error ? reason.message : 'Could not delete GT race results.')
+                          }
                         }}
                       >
-                        Delete Results
+                        {Number(row.official) === 1 ? 'Reopen in Stewarding first' : 'Delete Results'}
                       </button>{' '}
                     </>
                   ) : null}
@@ -1308,6 +1316,8 @@ function RaceEditor({
   )
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const editLocked = Number(event.official) === 1 || Boolean(event.hasStewardingAdjustments)
 
   const move = (from: number, to: number) => {
     if (to < 0 || to >= results.length || from === to) return
@@ -1321,10 +1331,13 @@ function RaceEditor({
 
   const save = async () => {
     setBusy(true)
+    setSaveError('')
     try {
       await mutateGtAdmin({ action: 'saveResults', eventId: event.id, results })
       await refresh('GT race order, class assignments, penalties, and points were updated.')
       close()
+    } catch (reason) {
+      setSaveError(reason instanceof Error ? reason.message : 'Could not save GT race results.')
     } finally {
       setBusy(false)
     }
@@ -1344,6 +1357,8 @@ function RaceEditor({
         adjust class, team, or penalty values before rescoring. Each GT class is still positioned
         and scored independently.
       </p>
+      {editLocked && <p className="admin-notice admin-notice--error" role="alert">This classification has active stewarding decisions. Edit it in <a href="/admin/gt/stewarding">GT Stewarding</a> to preserve those decisions, or delete and reimport the JSON to rebuild the classification.</p>}
+      {saveError && <p className="admin-notice admin-notice--error" role="alert">{saveError}</p>}
       <div className="admin-table-wrap">
         <table className="admin-table admin-results-editor">
           <thead>
@@ -1397,6 +1412,7 @@ function RaceEditor({
                 <td>
                   <select
                     value={row.classKey}
+                    disabled={editLocked}
                     onChange={(event) =>
                       setResults(
                         results.map((item, itemIndex) =>
@@ -1418,6 +1434,7 @@ function RaceEditor({
                 <td>
                   <input
                     value={row.team}
+                    disabled={editLocked}
                     onChange={(event) =>
                       setResults(
                         results.map((item, itemIndex) =>
@@ -1432,6 +1449,7 @@ function RaceEditor({
                     type="number"
                     min="0"
                     value={row.penalty}
+                    disabled={editLocked}
                     onChange={(event) =>
                       setResults(
                         results.map((item, itemIndex) =>
@@ -1452,7 +1470,7 @@ function RaceEditor({
       <button
         className="button"
         type="button"
-        disabled={busy}
+        disabled={busy || editLocked}
         onClick={save}
       >
         {busy ? 'Rescoring...' : 'Save & rescore race'}
@@ -1481,6 +1499,9 @@ function Importer({
   const [source, setSource] = useState<ImportSource | null>(null)
   const [publishError, setPublishError] = useState('')
   const [publishing, setPublishing] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const [deletingEventId, setDeletingEventId] = useState('')
+  const [rosterMismatch, setRosterMismatch] = useState(false)
   const events = state.schedule.filter((item) => item.seasonId === seasonId)
   const unassigned = drivers.filter((item) => !item.classKey).length
   const rosterIds = new Set(
@@ -1499,6 +1520,14 @@ function Importer({
     const activeAssignments = state.assignments.filter(
       (item) => item.seasonId === seasonId && item.active !== false,
     )
+    const hasMismatch = parsed.drivers.some((driver) => {
+      const assignment = (driver.customerId ? activeAssignments.find((item) => item.customerId === driver.customerId) : undefined) ??
+        (activeAssignments.filter((item) => normalizeGtDriverName(item.driver) === normalizeGtDriverName(driver.driver)).length === 1
+          ? activeAssignments.find((item) => normalizeGtDriverName(item.driver) === normalizeGtDriverName(driver.driver))
+          : undefined)
+      return Boolean(assignment?.car && driver.car && normalizeGtDriverName(assignment.car) !== normalizeGtDriverName(driver.car))
+    })
+    setRosterMismatch(hasMismatch)
     setDrivers(
       parsed.drivers.map((driver) => {
         const name = normalizeGtDriverName(driver.driver)
@@ -1513,7 +1542,7 @@ function Importer({
           classKey: assignment?.classKey ?? ('' as GtClassKey),
           classPosition: 0,
           team: assignment?.team ?? '',
-          car: assignment?.car || driver.car,
+          car: driver.car || assignment?.car || '',
           pole: false,
           fastestLap: false,
           racePoints: 0,
@@ -1531,7 +1560,7 @@ function Importer({
       summary={`${events.filter((item) => item.status === 'completed').length} published`}
       {...control}
     >
-      <label className="json-drop">
+      <label className="json-drop" id="gt-import-json">
         Race results JSON
         <input
           type="file"
@@ -1542,6 +1571,8 @@ function Importer({
       {preview && (
         <div className="import-preview">
           {publishError && <p className="admin-notice admin-notice--error" role="alert">{publishError}</p>}
+          {deleteError && <p className="admin-notice admin-notice--error" role="alert">{deleteError}</p>}
+          {rosterMismatch && <div className="admin-notice admin-notice--error" role="alert"><p>The JSON car assignments differ from the active driver roster. Public race results use active roster cars, so update those assignments before publishing.</p><ul>{drivers.filter(driver => state.assignments.some(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId && item.car && driver.car && normalizeGtDriverName(item.car) !== normalizeGtDriverName(driver.car))).map(driver => <li key={driver.customerId}>{driver.driver}: roster “{state.assignments.find(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId)?.car}”, JSON “{driver.car}”</li>)}</ul><button type="button" onClick={async () => { const assignments = drivers.flatMap(driver => { const current = state.assignments.find(item => item.seasonId === seasonId && item.active !== false && item.customerId === driver.customerId); return current && driver.customerId && current.car !== driver.car ? [{ seasonId, customerId: driver.customerId, driver: driver.driver, classKey: current.classKey, team: current.team, car: driver.car }] : [] }); if (assignments.length) { await mutateGtAdmin({ action: 'saveAssignments', assignments }); await refresh(`${assignments.length} roster car assignment${assignments.length === 1 ? '' : 's'} updated from the race JSON.`); } setRosterMismatch(false) }}>Update roster cars from JSON</button></div>}
           <p>Class changes for existing roster drivers apply to this race only.</p>
           <div className="import-preview__summary">
             <strong>
@@ -1647,7 +1678,7 @@ function Importer({
             <button
               className="button"
               type="button"
-              disabled={!eventId || unassigned > 0 || publishing}
+              disabled={!eventId || unassigned > 0 || rosterMismatch || publishing}
               onClick={async () => {
                 setPublishing(true)
                 setPublishError('')
@@ -1678,6 +1709,7 @@ function Importer({
         </div>
       )}
       <h3>Published races</h3>
+      {deleteError && <p className="admin-notice admin-notice--error" role="alert">{deleteError}</p>}
       {events
         .filter((item) => item.status === 'completed')
         .map((item) => (
@@ -1693,13 +1725,23 @@ function Importer({
             <button
               className="admin-action--danger"
               type="button"
+              disabled={Number(item.official) === 1 || deletingEventId === item.id}
               onClick={async () => {
-                if (!confirm('Delete these GT race results?')) return
-                await mutateGtAdmin({ action: 'deleteResults', eventId: item.id })
-                await refresh('GT results deleted.')
+                if (!confirm('Delete these GT race results and their current adjustment projection? All stewarding decisions and appeals will be retained and reapplied automatically when you reimport the race JSON.')) return
+                setDeleteError('')
+                setDeletingEventId(item.id)
+                try {
+                  await mutateGtAdmin({ action: 'deleteResults', eventId: item.id })
+                  setViewId('')
+                  await refresh('GT results cleared. Stewarding decisions were preserved and will be reapplied when you reimport the JSON.')
+                } catch (reason) {
+                  setDeleteError(reason instanceof Error ? reason.message : 'Could not delete GT race results.')
+                } finally {
+                  setDeletingEventId('')
+                }
               }}
             >
-              Delete Results
+              {deletingEventId === item.id ? 'Deleting…' : Number(item.official) === 1 ? 'Reopen in Stewarding first' : 'Delete Results'}
             </button>
           </p>
         ))}

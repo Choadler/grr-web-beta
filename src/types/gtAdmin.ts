@@ -40,6 +40,7 @@ export type GtScheduledEvent = {
   format: GtRaceFormat
   status: 'scheduled' | 'completed'
   official?: number
+  hasStewardingAdjustments?: number | boolean
   subsessionId?: number
   logoId?: string | null
   logoDataUrl?: string

@@ -348,6 +348,16 @@ async function request<T>(method: string, body?: unknown): Promise<T> {
       const item = { ...(data.assignment as GtDriverAssignment), active: true }
       item.car = canonicalGtCarName(item.car)
       requireClass(item.seasonId, item.classKey)
+      const current = state.assignments.find(
+        (assignment) => assignment.seasonId === item.seasonId && assignment.customerId === item.customerId && assignment.active !== false,
+      )
+      const destination = state.assignments.find(
+        (assignment) => assignment.seasonId === item.seasonId && assignment.customerId === item.customerId && assignment.classKey === item.classKey,
+      )
+      const previousCar = [...state.assignments].reverse().find(
+        (assignment) => assignment.seasonId === item.seasonId && assignment.customerId === item.customerId && assignment.car,
+      )?.car
+      item.car = canonicalGtCarName(item.car || destination?.car || current?.car || previousCar || '')
       state.assignments.forEach((assignment) => {
         if (assignment.seasonId === item.seasonId && assignment.customerId === item.customerId)
           assignment.active = false
