@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fixture } from './fixtures.mjs'
+import { driver, fixture } from './fixtures.mjs'
 import { origin, serveReviewBuild } from './site.mjs'
 
 const playwright = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -53,6 +53,35 @@ try {
       assert.equal(new Set(requests).size,requests.length)
     }
     page.off('request', record)
+  })
+  await check('GT selectors use lightweight season lists and the archive links champions', async()=>{
+    const requests = []
+    const seasonList = url => url.origin === origin && url.pathname === '/api/gt' &&
+      ['schedule-seasons','seasons'].includes(url.searchParams.get('list'))
+    await page.route(seasonList, route => {
+      const url = new URL(route.request().url())
+      const list = url.searchParams.get('list')
+      requests.push(list)
+      if (list === 'schedule-seasons') return route.fallback()
+      const seasons = fixture(url, settings).seasons.map(season => season.status === 'archived'
+        ? { ...season, isComplete:1, champions:[{ classKey:'gtp', classLabel:'GTP', driver }] }
+        : season)
+      return route.fulfill({json:{seasons}})
+    })
+    try {
+      for (const path of ['/pages/gt-standings','/pages/gt-race-results','/pages/gt-schedule']) {
+        requests.length=0
+        await visit(path + '?season=archive')
+        assert.deepEqual(requests,['schedule-seasons'],path)
+        assert.equal(await page.getByRole('combobox',{name:'Select season'}).inputValue(),'archive')
+      }
+      requests.length=0
+      await visit('/pages/gt-archive')
+      assert.deepEqual(requests,['seasons'])
+      const champions = page.getByRole('group',{name:'Archived review season champions'})
+      const link = champions.getByRole('link',{name:driver})
+      assert.equal(await link.getAttribute('href'),'/driver-profile?' + new URLSearchParams({name:driver}))
+    } finally { await page.unroute(seasonList) }
   })
   await check('200% text, long table, 320px', async()=>{
     await visit('/pages/gt-standings')

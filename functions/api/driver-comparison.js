@@ -1,7 +1,7 @@
 import { canonicalGtTrackName } from '../_shared/gtTrackNames.js'
 import { classificationCache } from '../_shared/gtClassificationCache.js'
 import { observedAll } from '../_shared/d1Observability.js'
-import { loadGt } from './gt.js'
+import { gtSeasonsWithChampions, loadGtSeasonCatalog } from './gt.js'
 import { indyStandings } from './indycar.js'
 
 const json = (value, status = 200) =>
@@ -10,10 +10,10 @@ const json = (value, status = 200) =>
     headers: { 'Cache-Control': 'public, max-age=60' },
   })
 
-async function loadComparison({ env, request }) {
+async function loadComparison({ env }) {
   if (!env.INDYCAR_DB) return json({ error: 'GRR comparison data is not configured.' }, 503)
   const db = env.INDYCAR_DB
-  const [cupSeasons, cupRaces, cupResults, gtSeasons, gtRaces, gtResults, indySeasons, indyRaces, indyResults, indyTitleResults, rallySeasons, rallyRaces, rallyResults] = await Promise.all([
+  const [cupSeasons, cupRaces, cupResults, gtCatalog, gtRaces, gtResults, indySeasons, indyRaces, indyResults, indyTitleResults, rallySeasons, rallyRaces, rallyResults] = await Promise.all([
     observedAll(db.prepare(`SELECT s.id,s.name,
       (SELECT st.srh_driver_id FROM cup_standings st WHERE st.season_id=s.id AND st.championship_position=1 AND s.is_complete=1) AS championId
       FROM cup_seasons s WHERE s.status<>'draft' ORDER BY s.srh_season_id`), env, '/api/driver-comparison', 'cup-seasons'),
@@ -40,7 +40,7 @@ async function loadComparison({ env, request }) {
       LEFT JOIN verified_iracing_drivers v ON v.cup_driver_key=CAST(r.srh_driver_id AS TEXT)
       LEFT JOIN stage_totals st ON st.event_id=race.event_id AND st.srh_driver_id=r.srh_driver_id
       WHERE race.session_type='RACE' ORDER BY race.event_id,r.finish_position`), env, '/api/driver-comparison', 'cup-results'),
-    loadGt({ env, request: new Request(new URL('/api/gt?list=seasons', request.url)) }).then((response) => response.json()),
+    loadGtSeasonCatalog(env),
     observedAll(db
       .prepare(
         "SELECT e.id,e.season_id AS seasonId,e.round_number AS round,e.race_date AS date,e.track FROM gt_events e JOIN gt_seasons s ON s.id=e.season_id WHERE e.status='completed' AND s.status<>'draft' ORDER BY e.race_date,e.round_number",
@@ -48,7 +48,12 @@ async function loadComparison({ env, request }) {
       , env, '/api/driver-comparison', 'gt-races'),
     observedAll(db
       .prepare(
-        'SELECT event_id AS eventId,customer_id AS customerId,driver_name AS driver,original_driver_name AS originalDriver,(SELECT c.label FROM gt_season_classes c WHERE c.season_id=gt_classified_results.season_id AND c.class_key=gt_classified_results.class_key) AS classLabel,class_key AS classKey,class_position AS classPosition,overall_position AS overallPosition,start_position AS start,laps_led AS lapsLed,status,pole,fastest_lap AS fastestLap,total_points AS points FROM gt_classified_results ORDER BY event_id,overall_position',
+        `SELECT id,season_id,championship_deduction,event_id AS eventId,customer_id AS customerId,
+          driver_name AS driver,original_driver_name AS originalDriver,
+          (SELECT c.label FROM gt_season_classes c WHERE c.season_id=gt_classified_results.season_id AND c.class_key=gt_classified_results.class_key) AS classLabel,
+          class_key AS classKey,class_position AS classPosition,overall_position AS overallPosition,
+          start_position AS start,laps_led AS lapsLed,status,pole,fastest_lap AS fastestLap,total_points AS points
+          FROM gt_classified_results ORDER BY event_id,overall_position`,
       )
       , env, '/api/driver-comparison', 'gt-results'),
     observedAll(db.prepare("SELECT id,name FROM indy_seasons WHERE status<>'draft' ORDER BY created_at"), env, '/api/driver-comparison', 'indy-seasons'),
@@ -100,11 +105,22 @@ async function loadComparison({ env, request }) {
         CASE WHEN SUM(is_feature)=0 THEN 'DNQ' ELSE COALESCE(MAX(CASE WHEN main_result=1 AND is_feature=1 THEN status END),'DNS') END AS status
       FROM ranked GROUP BY event_id,driver_key ORDER BY event_id,finish`), env, '/api/driver-comparison', 'grrx-results'),
   ])
+  // Reuse the comparison's classified rows and completed races for titles.
+  // Keep the three calculation-only columns out of the public result payload.
+  const titleRows = []
+  const publicGtResults = gtResults.results.map(({ id, season_id, championship_deduction, ...row }) => {
+    titleRows.push({
+      id, season_id, championship_deduction, event_id: row.eventId, customer_id: row.customerId,
+      driver_name: row.driver, class_key: row.classKey, class_position: row.classPosition, total_points: row.points,
+    })
+    return row
+  })
+  const gtSeasons = gtSeasonsWithChampions(gtCatalog, titleRows, gtRaces.results)
   return json({
     cup: { seasons: cupSeasons.results.map(({ championId, ...season }) => ({
       ...season, champions: championId == null ? [] : [{ driverId: championId }],
     })), races: cupRaces.results, results: cupResults.results },
-    gt: { seasons: [...gtSeasons.seasons].reverse(), races: gtRaces.results.map((race) => ({ ...race, track: canonicalGtTrackName(race.track) })), results: gtResults.results },
+    gt: { seasons: gtSeasons.reverse(), races: gtRaces.results.map((race) => ({ ...race, track: canonicalGtTrackName(race.track) })), results: publicGtResults },
     indycar: {
       seasons: indySeasons.results.map((season) => {
         const winner = indyStandings(indyTitleResults.results.filter((row) => row.season_id === season.id))[0]

@@ -95,16 +95,16 @@ function useCupSeasons(scheduleOnly = false) {
   return orderSeasons(seasons)
 }
 
-function useGtSeasons(scheduleOnly = false) {
+function useGtSeasons(detail: 'summary' | 'champions' = 'summary') {
   const [seasons, setSeasons] = useState<GtSeasonSummary[]>([])
   useEffect(() => {
     const controller = new AbortController()
-    fetch(scheduleOnly ? '/api/gt?list=schedule-seasons' : '/api/gt?list=seasons', { signal: controller.signal, headers: { Accept: 'application/json' } })
+    fetch(detail === 'champions' ? '/api/gt?list=seasons' : '/api/gt?list=schedule-seasons', { signal: controller.signal, headers: { Accept: 'application/json' } })
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Season list unavailable')))
       .then((payload: { seasons?: GtSeasonSummary[] }) => setSeasons(payload.seasons ?? []))
       .catch(() => undefined)
     return () => controller.abort()
-  }, [scheduleOnly])
+  }, [detail])
   return orderSeasons(seasons)
 }
 
@@ -159,7 +159,7 @@ function PageShell({
 }
 
 function GtArchiveSection() {
-  const seasons = useGtSeasons().filter((season) => season.status !== 'active')
+  const seasons = useGtSeasons('champions').filter((season) => season.status !== 'active')
   if (!seasons.length) return <EmptyState title="No archived GT seasons are available yet." />
   return <section className="gt-archive" aria-labelledby="gt-archive-title">
     <div className="section-heading"><p className="eyebrow">Season history</p><h2 id="gt-archive-title">Past GT Seasons</h2></div>
@@ -571,7 +571,7 @@ export function GtBroadcastPage() {
 }
 
 export const GtSchedulePage = () => {
-  const seasons = useGtSeasons(true)
+  const seasons = useGtSeasons()
   const requested = new URLSearchParams(window.location.search).get('season')
   const selected = !seasons.length || seasons.some((season) => season.id === requested)
     ? requested
